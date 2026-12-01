@@ -2837,6 +2837,7 @@
       changed = true;
     }
     if (homeDraft) {
+      const playing = trackInfo(nativePlayer());
       for (const card of $('ymc-builder-cards').children) {
         const key = card.dataset.block;
         card.querySelector('input[type=checkbox]').checked = homeEnabled(HOME_BLOCKS[key][2]);
@@ -2844,17 +2845,22 @@
         card.dataset.present = String(homeBlocks.has(key));
         const active = key === $('ymc-builder-block').value;
         const adjust = $('ymc-builder-adjust');
+        if (active) {
+          $('ymc-builder-clock-tilt').closest('label').hidden = key !== 'clock';
+          $('ymc-builder-clock-tilt').value = theme.clockTilt;
+        }
         if (active && adjust.parentElement !== card) { card.append(adjust); adjust.hidden = false; }
         card.querySelector('button').setAttribute('aria-expanded', String(active && !adjust.hidden));
-        const target = homeBlocks.get(key)?.node, preview = card.querySelector('span');
+        const target = homeBlocks.get(key)?.node || hero?.querySelector(HOME_BLOCKS[key][1]), preview = card.querySelector('span');
         if (key.startsWith('cover') || key === 'portrait') {
           const img = target?.matches('img') ? target : target?.querySelector('img');
-          const source = img?.currentSrc || img?.src || (key.startsWith('cover') ? cover : '');
+          const source = img?.currentSrc || img?.src || (key.startsWith('cover') ? playing.cover : '');
           preview.toggleAttribute('data-silhouette',key==='portrait' && !source);
           preview.style.backgroundImage = source ? 'url('+JSON.stringify(source)+')' : '';
           setText(preview, source ? '' : key === 'portrait' ? '' : '♫');
         } else if (['title','heading','trackName','trackArtist','clock','timecode','caption'].includes(key)) {
-          setText(preview,target?.textContent.trim() || '—');
+          const fallback = {title:playing.artist,trackArtist:playing.artist,trackName:playing.title,heading:'Моя волна'};
+          setText(preview,target?.textContent.trim() || fallback[key] || '—');
         }
       }
     }
@@ -3030,6 +3036,19 @@
       };
       slider.onchange = () => { editing = false; };
     }
+    const tilt = get('clock-tilt');
+    let tilting = false;
+    tilt.oninput = () => {
+      if (!homeDraft || picker.value !== 'clock') return;
+      if (!tilting) {
+        homeOriginal.clockTilt ??= theme.clockTilt;
+        remember();
+      }
+      tilting = true;
+      theme = {...theme,clockTilt:Number(tilt.value)};
+      apply(); queueHomeLayout();
+    };
+    tilt.onchange = () => { tilting = false; };
     const opacity = get('opacity');
     let opacityChanging = false;
     opacity.oninput = () => {
@@ -5637,8 +5656,10 @@
     #ymc-builder-cards .widget:is([data-block^=cover],[data-block=portrait]) span{width:76px;height:76px;background:#888 center/cover no-repeat;color:#ddd}
     #ymc-builder-cards .widget span[data-silhouette]{background:radial-gradient(circle at 50% 34%,#afb1b4 0 17%,transparent 18%),radial-gradient(ellipse at 50% 100%,#afb1b4 0 37%,transparent 38%),#5c6065}
     .widget input[type=range]{position:static;width:100%}
-    #ymc-builder-adjust{padding:0 16px 14px}
-    #ymc-builder-adjust label{display:grid;grid-template-columns:6em 1fr;align-items:center;margin-bottom:8px}
+    #ymc-builder-adjust{padding:0 16px 14px;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:8px}
+    #ymc-builder-adjust>label{grid-column:1/-1;grid-template-columns:subgrid}
+    #ymc-builder-adjust>button{grid-column:1/-1;justify-self:start}
+    #ymc-builder-adjust label{display:grid;align-items:center;margin-bottom:8px}
     @media(prefers-reduced-motion:no-preference){#ymc-builder-adjust:not([hidden]){animation:ymc-panel-enter .2s ease-out}}
     .widget b{font-size:11px;font-weight:560}
     .widget input{position:absolute;right:6px;top:6px;accent-color:var(--accent)}
@@ -5928,6 +5949,7 @@
         <div id="ymc-builder-adjust">${[['size','Размер'],['width','Ширина'],['height','Высота']].map(([id,label])=>
           '<label>'+label+' <input id="ymc-builder-'+id+'" type="range" min="15" max="400" step="1"></label>').join('')}
 
+        <label hidden>Перспектива <input id="ymc-builder-clock-tilt" type="range" min="-48" max="48"></label>
         <label>Непрозрачность <input id="ymc-builder-opacity" type="range" min="0" max="100"></label>
         <button class="btn" id="ymc-builder-one-reset">Вернуть блок на место</button></div>
         <button class="btn" id="ymc-builder-reset">Сбросить раскладку</button>
