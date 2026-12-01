@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.10.3 for Windows and macOS. MIT.
+ * YMusic Customizer v0.11.0 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.10.3';
+  const version = '0.11.0';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -62,6 +62,8 @@
     dots: { label: 'Россыпь точек', settings: { spectrumStyle: 'dots', spectrumBands: 56, spectrumGradient: 'horizontal',
       spectrumLayout: 'flow', spectrumOverlay: 'none', spectrumGlow: 44, spectrumResponse: 58 } }
   };
+  const waveKeys = ['Play','Previous','Next','Like','Dislike','Volume','Menu','Repeat'];
+  const waveEntries = make => Object.fromEntries(waveKeys.flatMap(key => make('wave'+key)));
   const SMART_GROUPS = {
     smartAccent: { label: 'Акцент', fields: ['accent', 'accentHover', 'accentPress'] },
     smartBackground: { label: 'Основной фон', fields: ['background'] },
@@ -72,7 +74,6 @@
     smartPortrait: { label: 'Аура портрета', fields: ['portraitColor'] },
     smartSpectrum: { label: 'Эквалайзер', fields: ['spectrumStart', 'spectrumMid', 'spectrumEnd'] },
     smartPlaylist: { label: 'Шапка плейлиста', fields: ['playlistStart', 'playlistEnd'] },
-    smartGlass: { label: 'Оттенок и блики Liquid Glass', fields: ['glassTint', 'glassLight'] },
     smartClock: { label: 'Часы и их подложка', fields: ['clockColor', 'clockFill', 'clockAccent'] },
     smartFrame: { label: 'Светящаяся рамка', fields: ['edgeGlowStart', 'edgeGlowEnd'] },
     smartButtons: { label: 'Кнопки и стрелки', fields: [
@@ -85,18 +86,12 @@
   };
   const smartGroups = Object.keys(SMART_GROUPS);
   const DEFAULT = Object.freeze({
+    ...waveEntries(k => [[k+'Custom',false],[k+'Fill','#211A31'],[k+'Opacity',70],[k+'Blur',0],[k+'Round',32]]),
+    navCustomColor:false, navSeparateHome: true, navOpacity: 83, navBlur:15, navRound:16, navHomeOpacity:83,
     version: 2, name: 'Purple Glass', enabled: true,
     accent: '#A855F7', background: '#100C1B', panel: '#1D1730',
     text: '#F7F4FF', textSecondary: '#CDC2E0', mode: 'gradient', gradientEnd: '#392057',
     blur: 15, round: 16, panelOpacity: 83, backgroundDim: 15,
-    liquidGlass: 'off', glassBackdrop: false,
-    glassNav: true, glassPlayer: true, glassTrack: true, glassCustom: false,
-    glassTint: '#46738B', glassLight: '#BBEBFF', glassTintAmount: 24, glassOpacity: 74,
-    glassBlur: 13, glassSaturation: 122, glassShine: 42, glassRim: 34, glassDepth: 26, glassRadius: 25, glassAngle: 145,
-    glassReflection: 'soft', glassRimWidth: 1, glassSeparate: false,
-    glassNavMaterial: 'regular', glassPlayerMaterial: 'regular', glassTrackMaterial: 'regular',
-    glassNavOpacity: 74, glassPlayerOpacity: 74, glassTrackOpacity: 74,
-    glassNavBlur: 13, glassPlayerBlur: 13, glassTrackBlur: 13,
     gradientAngle: 140, font: 'native', scale: 100, manualScale: false,
     separateSurfaces: false, sidebar: '#20182F', player: '#1D1730',
     cardRound: 16, widePlayer: false, playerOverlay: true,
@@ -105,7 +100,7 @@
     vibeAnimation: true, hideVibeTrack: false, hideVibeControls: false, appMediaEnabled: true,
     showVibePortrait: true, showVibeHeading: true,
     waveClock: 'off', waveClockSize: 82, waveAlbumCard: false,
-    clockFont: 'rounded', clockWeight: 650, clockSpacing: -5, clockPosition: 'topRight',
+    clockTilt: 0, clockFont: 'rounded', clockWeight: 650, clockSpacing: -5, clockPosition: 'topRight',
     clockX: 20, clockY: 18, clockFormat: '24', clockSeconds: false,
     clockDatePosition: 'below', clockDateSize: 28, clockCustom: false,
     clockColor: '#E4F3FF', clockFill: '#101C30', clockAccent: '#A5EEEF',
@@ -189,20 +184,10 @@
   const PRESETS = {
     'Purple Glass': { accent:'#B56CFF',background:'#0E0918',panel:'#211630',text:'#FBF6FF',gradientEnd:'#54247A',
       likedCustom:true,likedColor:'#FF6AAE',portraitEffect:'glow',portraitIntensity:65,panelOpacity:70,blur:22,motionEnabled:true },
-    'Liquid Glass': {
-      liquidGlass:'regular',glassBackdrop:true,glassOpacity:62,glassCustom:true,glassTint:'#567C8E',glassLight:'#E2F4FF',
-      accent:'#B6E8F1',background:'#101927',panel:'#202D3D',
-      text:'#F4F8FB',textSecondary:'#C7D8E7',gradientEnd:'#25213B',gradientAngle:145,blur:18,round:26,cardRound:20,
-      panelOpacity:55,barLayout:'floating',barProgressMode:'always',sidebarDock:'top',sidebarAlign:'center',sidebarCompact:true,
-      sidebarSize:56,sidebarInset:14,showVibeHeading:false,waveNativeOpacity:38,
-      portraitEffect:'bloom',portraitIntensity:65,portraitSpread:30,portraitBeat:true,portraitBeatStrength:95,
-      vibeAdaptiveCover:true,vibeAdaptiveCoverSize:76,vibeHideCoverWithPortrait:true,likedCustom:true,likedColor:'#F79ECD'
-    },
     'Вкусно — и точка': {
       navBrand:'vkusno',patternEnabled:true,patternStyle:'fries',patternOpacity:22,patternDensity:36,patternSize:84,accent:'#FF9A40',background:'#13271C',gradientEnd:'#264F36',panel:'#203D2B',
       text:'#FFF6E9',textSecondary:'#DECDB6',likedCustom:true,likedColor:'#FB471F',
-      liquidGlass:'regular',glassCustom:true,glassTint:'#264F36',glassLight:'#FFD4AA',
-      glassOpacity:62,glassShine:28,glassRim:26,barLayout:'floating',barProgressMode:'always',
+      barLayout:'floating',barProgressMode:'always',
       sidebarDock:'native',sidebarAlign:'center',sidebarSize:56,sidebarInset:12,sidebarCompact:false,waveNativeOpacity:30,
       edgeGlow:'wave',edgeGlowStyle:'corners',edgeGlowStrength:46,edgeGlowCustom:true,edgeGlowStart:'#EE7203',
       edgeGlowEnd:'#FB471F',edgeGlowHalo:24,edgeGlowWidth:1,cardRound:18,portraitEffect:'glow'
@@ -274,7 +259,7 @@
       text:'#F6FFE7',textSecondary:'#CBDDB7',gradientEnd:'#24432C',edgeGlowStart:'#DBFF79',edgeGlowEnd:'#91F67D' }
   };
   const PRESET_CATEGORIES = {
-    'Purple Glass':'Стекло','Liquid Glass':'Стекло','Вкусно — и точка':'Тёплые','Deep Blue':'Природа','Forest':'Природа','Pure AMOLED':'Минимализм',
+    'Purple Glass':'Стекло','Вкусно — и точка':'Тёплые','Deep Blue':'Природа','Forest':'Природа','Pure AMOLED':'Минимализм',
     'Закат':'Природа','Северное сияние':'Динамика','Киберпанк':'Неон','Снежный день':'Светлые',
     'Сакура':'Светлые','Песок и кофе':'Тёплые','Ночной монохром':'Минимализм','Гранат':'Тёплые',
     'Неоновый лайм':'Неон','Ультрафиолет':'Неон','Лазерная волна':'Неон','Красный импульс':'Динамика',
@@ -293,18 +278,6 @@
     georgia: 'Georgia, serif', mono: mac ? 'Menlo, monospace' : 'Consolas, monospace',
     arial: 'Arial, sans-serif', verdana: 'Verdana, sans-serif'
   };
-  const GLASS_MATERIALS = Object.freeze({
-    regular: { label:'Мягкое стекло', opacity:.58, blur:1, shine:1 },
-    clear: { label:'Прозрачное стекло', opacity:.24, blur:.55, shine:.85 },
-    frosted: { label:'Матовое стекло', opacity:.84, blur:1.35, shine:.65 },
-    crystal: { label:'Хрусталь', opacity:.18, blur:.25, shine:1.45 },
-    smoked: { label:'Дымчатое стекло', opacity:.76, blur:.8, shine:.75, smoke:true }
-  });
-  const GLASS_SURFACES = [
-    ['Nav', 'Навигация'], ['Player', 'Нижний плеер'], ['Track', 'Строка трека']
-  ];
-  const glassMaterialOptions = Object.entries(GLASS_MATERIALS)
-    .map(([key, { label }]) => `<option value="${key}">${label}</option>`).join('');
   const CHOICE = {
     waveStyle: ['native', 'custom'], wavePalette: ['auto', 'cover', 'custom'],
     sidebarDock: ['native', 'left', 'right', 'top', 'bottom'], sidebarAlign: ['start', 'center', 'end'],
@@ -319,13 +292,10 @@
     portraitEffect: ['off', 'glow', 'outline', 'both', 'bloom'], portraitColorSource: ['theme', 'background', 'custom'],
     vibeTrackLayout: ['native', 'noArtist', 'artist', 'time'],
     waveClock: ['off', 'time', 'date'], edgeGlow: ['off', 'app', 'wave'],
-    liquidGlass: ['off', ...Object.keys(GLASS_MATERIALS)],
-    glassNavMaterial: Object.keys(GLASS_MATERIALS), glassPlayerMaterial: Object.keys(GLASS_MATERIALS),
-    glassTrackMaterial: Object.keys(GLASS_MATERIALS), glassReflection: ['soft', 'diagonal', 'top', 'off'],
     edgeGlowStyle: ['full', 'horizontal', 'vertical', 'corners'],
     clockPosition: ['topLeft', 'topCenter', 'topRight', 'bottomLeft', 'bottomCenter', 'bottomRight'],
     clockFont: ['system', 'rounded', 'mono', 'serif'], clockFormat: ['24', '12'], clockDatePosition: ['above', 'below'],
-    clockStyle: ['editorial','digital', 'tiles', 'stacked', 'outline', 'analog', 'orbit'], clockMarks: ['none', 'hours', 'minutes'],
+    clockStyle: ['folio','metro','editorial','digital', 'tiles', 'stacked', 'outline', 'analog', 'orbit'], clockMarks: ['none', 'hours', 'minutes'],
     navBrand: ['native', 'custom', 'vkusno'],
     patternStyle: [...Object.keys(PATTERNS), ...Object.keys(LINE_PATTERNS)], patternScope: ['app', 'wave'], patternPalette: ['theme', 'custom'],
     patternMotion: ['still', 'drift', 'shimmer', 'both'], patternDirection: Object.keys(PATTERN_DIRECTIONS),
@@ -334,27 +304,24 @@
     motionCurve: ['smooth', 'soft', 'snappy', 'linear'], barLayout: ['native', 'compact', 'center', 'spacious', 'floating'],
     barProgressMode: ['native', 'always', 'minimal']
   };
-  const COLORS = ['waveTint', 'accent', 'background', 'panel', 'text', 'textSecondary', 'gradientEnd', 'sidebar', 'player',
+  const COLORS = [...waveKeys.map(k=>'wave'+k+'Fill'),'waveTint', 'accent', 'background', 'panel', 'text', 'textSecondary', 'gradientEnd', 'sidebar', 'player',
     'sidebarEnd', 'spectrumStart', 'spectrumMid', 'spectrumEnd', 'vibeIcon', 'vibeTransport', 'playlistStart', 'playlistEnd', 'likedColor',
     'accentHover', 'accentPress', 'vibeFill', 'vibeHover', 'vibePlayFill', 'playlistPrimary', 'playlistPrimaryText',
     'playlistSecondary', 'playlistSecondaryText', 'playlistFilter', 'playlistFilterText', 'playlistFilterBorder', 'playlistSelected',
     'playlistButtonHover', 'playlistSearchFill', 'playlistSearchText', 'barButtonFill', 'barButtonText', 'barButtonHover',
     'portraitColor', 'navigationFill', 'navigationText', 'patternPrimary', 'patternSecondary', 'sidebarEdgeColor',
-    'edgeGlowStart', 'edgeGlowEnd', 'glassTint', 'glassLight', 'clockColor', 'clockFill', 'clockAccent'];
+    'edgeGlowStart', 'edgeGlowEnd', 'clockColor', 'clockFill', 'clockAccent'];
   const RANGES = {
+    ...waveEntries(k => [[k+'Opacity',[0,100,'%']],[k+'Blur',[0,32,'px']],[k+'Round',[0,64,'px']]]),
+    navOpacity:[0,100,'%'], navHomeOpacity:[0,100,'%'], navBlur:[0,40,'px'], navRound:[0,60,'px'],
     waveNativeOpacity: [0, 100, '%'], waveOpacity: [0, 100, '%'], waveTone: [10, 100, '%'], waveBeat: [0, 180, '%'], waveSensitivity:[10,100,'%'], waveRelease:[100,900,'мс'],
     vibeAdaptiveCoverSize: [35, 100, '%'], sidebarSize: [44, 120, 'px'], sidebarGap: [0, 28, 'px'], sidebarInset: [0, 36, 'px'],
     sidebarIconSize: [14, 38, 'px'],
     waveClockSize: [35, 190, '%'], clockWeight: [200, 850, ''], clockSpacing: [-8, 18, '%'],
     clockX: [0, 100, 'px'], clockY: [0, 120, 'px'], clockDateSize: [12, 62, '%'],
-    clockOpacity: [10, 100, '%'], clockPlate: [0, 100, '%'], clockRadius: [0, 48, 'px'], clockGlow: [0, 40, 'px'],
+    clockTilt: [-48,48,'°'], clockOpacity: [10, 100, '%'], clockPlate: [0, 100, '%'], clockRadius: [0, 48, 'px'], clockGlow: [0, 40, 'px'],
     edgeGlowStrength: [0, 100, '%'], edgeGlowInset: [0, 40, 'px'], edgeGlowRadius: [0, 60, 'px'],
     edgeGlowWidth: [0, 12, 'px'], edgeGlowHalo: [0, 100, '%'], edgeGlowSpread: [0, 80, 'px'], edgeGlowAngle: [0, 360, '°'],
-    glassTintAmount: [0, 100, '%'], glassOpacity: [0, 100, '%'], glassBlur: [0, 24, 'px'], glassSaturation: [75, 180, '%'],
-    glassShine: [0, 100, '%'], glassRim: [0, 100, '%'], glassDepth: [0, 100, '%'], glassRadius: [0, 48, 'px'], glassAngle: [0, 360, '°'],
-    glassRimWidth: [0, 5, 'px'],
-    ...Object.fromEntries(GLASS_SURFACES.flatMap(([part]) =>
-      [['glass' + part + 'Opacity', [0, 100, '%']], ['glass' + part + 'Blur', [0, 24, 'px']]])),
     blur: [0, 40, 'px'], round: [0, 40, 'px'], panelOpacity: [0, 100, '%'], barOpacity: [0, 100, '%'],
     backgroundDim: [0, 80, '%'], gradientAngle: [0, 360, '°'], cardRound: [0, 40, 'px'], scale: [85, 125, '%'],
     vibeCoverOpacity: [0, 100, '%'], vibeTrackOpacity: [0, 100, '%'], vibeControlsOpacity: [0, 100, '%'],
@@ -384,12 +351,12 @@
     barTextScale: [70, 140, '%'], barGap: [0, 36, 'px'], barProgressSize: [1, 12, 'px'],
     contrastLevel: [30, 70, ':1'], navigationOpacity: [0, 100, '%'], navigationRound: [0, 48, 'px']
   };
-  const TOGGLES = ['enabled', 'manualScale', 'separateSurfaces', 'widePlayer', 'playerOverlay', 'visualizer', 'addonEnabled', 'addonPalette',
+  const TOGGLES = ['navSeparateHome','navCustomColor',...waveKeys.map(k=>'wave'+k+'Custom'),'enabled', 'manualScale', 'separateSurfaces', 'widePlayer', 'playerOverlay', 'visualizer', 'addonEnabled', 'addonPalette',
     'vibeAnimation', 'hideVibeTrack', 'hideVibeControls', 'appMediaEnabled', 'barCustom', 'barSpectrum', 'sidebarGradient',
     'showVibePortrait', 'showVibeHeading', 'showCornerAppVersion', 'showCornerLoaderVersion',
     'showCornerAudioFormat', 'patternEnabled', 'portraitBeat', 'waveClearRail', 'vibeAdaptiveCover', 'vibeHideCoverWithPortrait',
-    'sidebarCompact', 'sidebarCollapsed', 'waveAlbumCard', 'edgeGlowCustom', 'glassBackdrop', 'glassCustom',
-    'glassNav', 'glassPlayer', 'glassTrack', 'glassSeparate', 'clockCustom', 'clockSeconds',
+    'sidebarCompact', 'sidebarCollapsed', 'waveAlbumCard', 'edgeGlowCustom',
+    'clockCustom', 'clockSeconds',
     'sidebarEdgeHint', 'sidebarEdgeCustom',
     'customVibeIcons', 'aiTrackCards', 'showVibeWheel', 'playlistButtons', 'likedCustom', 'likedTintImage',
     'customAccentStates', 'spectrumPeaks', 'customVibeButtons', 'hideVibeVolume', 'hideVibeMenu', 'hideVibeLike',
@@ -436,6 +403,10 @@
       if (!(key in value) && value.hideVibeSkip === true) safe[key] = true;
     }
     if (value.vibeAdaptiveCover === true && !Object.hasOwn(value, 'vibeHideCoverWithPortrait')) safe.vibeHideCoverWithPortrait = true;
+    for (const [key,old] of [['navOpacity','panelOpacity'],['navHomeOpacity','panelOpacity'],['navBlur','blur'],['navRound','round']]) {
+      if (!(key in value)) safe[key] = safe[old];
+    }
+    if (!('navCustomColor' in value)) safe.navCustomColor = safe.separateSurfaces;
     if (value.vibeCoverFocus === true) safe.vibeAdaptiveCover = true;
     if (safe.vibeTrackLayout === 'native' && (value.vibeCoverFocus === true || value.showVibeArtist === false)) {
       safe.vibeTrackLayout = 'noArtist';
@@ -587,7 +558,7 @@
     hideBarArtist: SELECTOR.barArtist
   };
 
-  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',');
+  const rgb = hex => { const n = parseInt(hex.slice(1),16); return (n >> 16)+','+(n >> 8 & 255)+','+(n & 255); };
   const rgba = (hex, percent) => `rgba(${rgb(hex)},${percent / 100})`;
   const linearChannel = Array.from({ length: 256 }, (_, i) => {
     const n = i / 255;
@@ -614,7 +585,16 @@
       return Math.round(a + (b - a) * amount).toString(16).padStart(2, '0');
     }).join('').toUpperCase();
   };
-  function tintedInk(ink, surfaces, minimum = 4.5) {
+  const contrastCache = new Map();
+  function tintedInk(ink,surfaces,minimum=4.5) {
+    const key = ink + '/' + surfaces.join('/') + '/' + minimum;
+    if (contrastCache.has(key)) return contrastCache.get(key);
+    const color = resolveTintedInk(ink,surfaces,minimum);
+    if (contrastCache.size >= 256) contrastCache.clear();
+    contrastCache.set(key,color);
+    return color;
+  }
+  function resolveTintedInk(ink, surfaces, minimum) {
     const levels = surfaces.map(luminance);
     const score = color => {
       const inkLevel = luminance(color) + .05;
@@ -990,6 +970,12 @@
       }
       ${scoped('[data-ymc-clock-date][hidden]')} { display:none; }
       ${scoped('[data-ymc-clock-period]')} {font-size:.31em; letter-spacing:.02em; vertical-align:baseline;}
+      ${t.clockTilt ? `${scoped('[data-ymc-wave-clock] > *')} {transform:perspective(6em) rotateY(${t.clockTilt}deg)}` : ''}
+      ${t.clockStyle === 'folio' ? `${scoped('[data-ymc-clock-time]')} {font-family:Georgia,serif;font-style:italic;letter-spacing:-.06em}
+        ${scoped('[data-ymc-clock-date]')} {border-top:1px solid currentColor;padding-top:.4em;letter-spacing:.1em}` : ''}
+      ${t.clockStyle === 'metro' ? `${scoped('[data-ymc-clock-time]')} {display:flex;align-items:center;gap:.07em}
+        ${scoped('[data-ymc-clock-number]')} {padding:0 .09em;border-bottom:.06em solid var(--ymc-clock-accent)}
+        ${scoped('[data-ymc-clock-separator]')} {font-size:.42em}` : ''}
       ${t.clockStyle === 'editorial' ? `
         ${scoped('[data-ymc-clock-time]')} {display:flex;align-items:baseline;line-height:.94;font-stretch:condensed;}
         ${scoped('[data-ymc-clock-number="minute"]')} {color:var(--ymc-clock-accent);}
@@ -1091,87 +1077,6 @@
     return frame + clock + card;
   }
 
-  function liquidGlassStyles(t, sidebar, player, paint) {
-    if (t.liquidGlass === 'off') return '';
-    const usesTint = t.glassCustom || smartOn(t, 'smartGlass');
-    const tint = usesTint ? t.glassTint : t.accent;
-    const highlight = usesTint ? t.glassLight : mixHex(t.accent, '#FFFFFF', .78);
-    const settings = part => ({
-      material: GLASS_MATERIALS[t.glassSeparate ? t['glass' + part + 'Material'] : t.liquidGlass],
-      opacity: t.glassSeparate ? t['glass' + part + 'Opacity'] : t.glassOpacity,
-      blur: t.glassSeparate ? t['glass' + part + 'Blur'] : t.glassBlur
-    });
-    const surfaceColor = (base, material) => {
-      const tinted = mixHex(base, tint, t.glassTintAmount / 100);
-      return material.smoke ? mixHex(tinted, '#101116', .38) : tinted;
-    };
-    const glass = (base, surfaceOpacity, { material, opacity, blur }, customBackground) => {
-      const fill = surfaceColor(base, material);
-      const bright = luminance(fill) > .44;
-      const shine = t.glassShine * material.shine;
-      const rim = t.glassRim;
-      const reflections = {
-        soft: () => `linear-gradient(${t.glassAngle + 35}deg,${paint(rgba(highlight, shine * .4))},transparent 32% 70%,${paint(rgba(tint, shine * .24))}),
-          linear-gradient(${t.glassAngle}deg,transparent 10%,${paint(rgba(highlight, shine * .26))} 30%,transparent 54% 76%,${paint(rgba(highlight, shine * .18))})`,
-        diagonal: () => `linear-gradient(${t.glassAngle}deg,transparent 24%,${paint(rgba(highlight, shine * .12))} 35%,
-          ${paint(rgba(highlight, shine * .56))} 46%,transparent 48% 64%,${paint(rgba(tint, shine * .22))} 85%,transparent)`,
-        top: () => `linear-gradient(180deg,${paint(rgba(highlight, shine * .57))},transparent 45%,${paint(rgba(tint, shine * .09))})`
-      };
-      return `
-        background-color:${paint(rgba(fill, customBackground ? 0 : opacity * material.opacity * surfaceOpacity))} !important;
-        background-image:${reflections[t.glassReflection]?.() ?? 'none'} !important;
-        border-radius:${t.glassRadius}px !important;
-        backdrop-filter:${blur || t.glassSaturation !== 100 ? `blur(${Math.min(24, blur * material.blur)}px) saturate(${t.glassSaturation}%)` : 'none'} !important;
-        box-shadow:${t.glassRimWidth ? `inset 0 0 0 ${t.glassRimWidth}px ${paint(rgba(highlight, rim))},
-          inset 0 1px 1px 0 ${paint(rgba(highlight, rim * .84))},
-          ` : ''}
-          inset 0 -3px 4px -2px ${paint(rgba(bright ? tint : '#000000', t.glassDepth))},
-          0 ${t.glassDepth / 7}px ${t.glassDepth * .55}px rgba(0,0,0,${t.glassDepth / 260});
-      `;
-    };
-    const progress = SELECTOR.vibeTrack;
-    const nav = SELECTOR.navbar;
-    const bar = SELECTOR.player;
-    const painted = [];
-    const surface = (selector, base, opacity, part, custom = false) => {
-      painted.push(selector);
-      return `${scoped(selector)} { ${glass(base, opacity, settings(part), custom)} }`;
-    };
-    const navRules = t.glassNav && t.panelOpacity > 0
-      ? surface(nav, sidebar, t.panelOpacity / 100, 'Nav') : '';
-    const barRules = t.glassPlayer && (t.barCustom ? t.barOpacity > 0 : t.panelOpacity > 0) ? `
-      ${surface(t.barCustom ? bar + ' > [data-ymc-bar-backdrop]' : bar, player, t.panelOpacity / 100, 'Player', t.barCustom)}
-      ${scoped(bar)} { border-radius:${t.glassRadius}px !important; }
-      ${scoped(bar + ' ' + SELECTOR.barRow)} { border-radius:inherit !important; border-color:transparent !important; }
-      ${scoped(bar + ' :is(' + SELECTOR.barTitle + ',' + SELECTOR.barArtist + ')')} {
-        text-shadow:0 1px 4px ${luminance(player) > .44 ? '#fff8' : '#000b'};
-      }` : '';
-    const glassInk = (base, part, surfaceOpacity) => {
-      const { material, opacity } = settings(part);
-      const fill = surfaceColor(base, material);
-      const surfaces = [t.background, ...(t.mode === 'gradient' ? [t.gradientEnd] : [])]
-        .map(behind => blendedFill(fill, opacity * material.opacity * surfaceOpacity, behind));
-      return tintedInk(t.text, surfaces, Math.max(4.5, t.contrastGuard ? t.contrastLevel / 10 : 0));
-    };
-    const vibeTint = glassInk(t.panel, 'Track', t.vibeTrackOpacity / 100);
-    const trackRules = t.glassTrack && t.vibeTrackOpacity ? `
-      ${surface(progress, t.panel, t.vibeTrackOpacity / 100, 'Track')}
-      ${scoped(progress)} { color:${paint(vibeTint)} !important; --accent-color:${paint(vibeTint)} !important; }
-      ${scoped(progress + ' ' + VIBE_TRACK_NAME)} {
-        color:inherit !important; text-shadow:0 1px 5px ${paint(rgba(readableText(vibeTint, vibeTint), 70))};
-      }` : '';
-    const navInk = navRules ? paint(glassInk(sidebar, 'Nav', t.panelOpacity / 100)) : '';
-    const labels = navRules ? `${scoped('[data-ymc-nav-dock] [data-ymc-nav-action]')} {
-      color:${navInk} !important;
-    }` : '';
-    return navRules + labels + barRules + trackRules + (painted.length ? `
-      @media (prefers-reduced-transparency:reduce) {
-        ${scoped(painted.join(', '))} {
-          backdrop-filter:none !important; background-color:${paint(t.panel)} !important;
-        }
-      }
-    ` : '');
-  }
 
   function waveButtonInk(t, paint, ordinaryInk, playInk) {
     const controls = VIBE_TRANSPORT + ' :is(button,[role="button"])';
@@ -1192,7 +1097,7 @@
 
   function waveStyles(t) {
     const wavePage = '[data-ymc-on-wave]';
-    const clear = t.waveClearRail && t.vibeAnimation && (t.liquidGlass === 'off' || !t.glassNav || t.addonEnabled && t.addonPalette);
+    const clear = t.navSeparateHome && t.waveClearRail && t.vibeAnimation;
     const custom = recoloredWave(t);
     const smartLight = smartLightWave(t);
     const tint = custom || smartLight ? 'url(#ymc-native-wave-tint) ' : '';
@@ -1465,7 +1370,7 @@
     const now = new Date();
     waveClock.dateTime = now.toISOString();
     const digits = waveClock.firstElementChild;
-    if (['editorial','digital', 'tiles', 'stacked'].includes(theme.clockStyle)) {
+    if (['folio','metro','editorial','digital', 'tiles', 'stacked'].includes(theme.clockStyle)) {
       const parts = clockFormat.formatToParts(now);
       if (digits.dataset.format !== formatKey || digits.childElementCount !== parts.length) {
         digits.replaceChildren(...parts.map(({ type }) => {
@@ -2300,24 +2205,15 @@
   function makeStyles(t, cover = '', portraitBackground = '', paint = literal) {
     if (!t.enabled) return '';
     const gradient = () => `linear-gradient(${t.gradientAngle}deg,${paint(t.background)},${paint(t.gradientEnd)})`;
-    const glassBackdrop = t.liquidGlass !== 'off' && t.glassBackdrop && t.mode === 'gradient' && !(t.appMediaEnabled && vibeMedia);
-    const smartGlass = smartOn(t, 'smartGlass');
-    const light = (hex, alpha) => paint(rgba(hex, alpha));
-    const reflections = glassBackdrop ? `
-      radial-gradient(ellipse 67% 82% at 103% -13%,${light(smartGlass ? t.glassLight : t.likedColor, 23)},transparent 73%),
-      radial-gradient(ellipse 60% 92% at -4% 31%,${light(smartGlass ? t.glassTint : t.accent, 31)},transparent 74%),
-      radial-gradient(ellipse 52% 66% at 77% 124%,${light(mixHex(t.accent, t.gradientEnd, .45), 43)},transparent 88%),
-      linear-gradient(152deg,transparent 34%,${light(t.text, 5)} 51%,transparent 59%),
-    ` : '';
     const image = t.mode === 'image' ? t.wallpaper : t.mode === 'cover' ? cover : '';
     const tint = image ? paint(rgba(t.background, t.backgroundDim)) : '';
     const backdrop = image ? `linear-gradient(${tint},${tint}),${assetPaint(image, paint)},${gradient()}`
-      : t.mode === 'solid' ? 'none' : reflections + gradient();
+      : t.mode === 'solid' ? 'none' : gradient();
     const surface = hex => `background-color:${paint(rgba(hex, t.panelOpacity))} !important;
       backdrop-filter:${t.panelOpacity ? `blur(${t.blur}px)` : 'none'} !important; border-radius:${t.round}px !important;`;
     const separate = t.separateSurfaces || smartOn(t, 'smartPanels');
     const player = separate ? t.player : t.panel;
-    const sidebar = separate ? t.sidebar : t.panel;
+    const sidebar = t.navCustomColor || smartOn(t,'smartPanels') ? t.sidebar : t.panel;
     const useCustomizerPalette = !(t.addonEnabled && t.addonPalette);
     const replacement = t.likedCustom ? likedMask(t) : '';
     const portraitColor = portraitEffectColor(t, portraitBackground);
@@ -2405,13 +2301,22 @@
       ${smartText ? `
         ${scoped(SELECTOR.vibeTrack)} { --accent-color:${paint(bodyText)} !important; color:${paint(bodyText)} !important; }
       ` : ''}
-      ${scoped(SELECTOR.sidebar)} { ${surface(sidebar)}
+      ${scoped(SELECTOR.sidebar)} { background-color:${paint(rgba(sidebar,t.navOpacity))} !important;
+        border-radius:${t.navRound}px !important;backdrop-filter:${t.navOpacity && t.navBlur ? 'blur('+t.navBlur+'px)' : 'none'} !important;
         ${textTokens(panelText, panelSecondary)}
-        ${t.separateSurfaces && t.sidebarGradient ? `background:linear-gradient(${t.sidebarAngle}deg,${paint(rgba(sidebar,t.panelOpacity))},${paint(rgba(t.sidebarEnd,t.panelOpacity))}) !important;` : ''}
+        ${t.navCustomColor && t.sidebarGradient ? `background:linear-gradient(${t.sidebarAngle}deg,${paint(rgba(sidebar,t.navOpacity))},${paint(rgba(t.sidebarEnd,t.navOpacity))}) !important;` : ''}
       }
+      ${t.navSeparateHome && !t.waveClearRail ? `${scoped(SELECTOR.sidebar).replaceAll(ACTIVE,ACTIVE+'[data-ymc-on-wave]')} {background-color:${paint(rgba(sidebar,t.navHomeOpacity))} !important;}` : ''}
       ${scoped(SELECTOR.player)} { ${surface(player)}
         ${textTokens(playerText, playerSecondary)}
       }
+      ${scoped(SELECTOR.player+' [class*="PlayerBarDesktopWithBackgroundProgressBar_playerBar__"]')} {border-radius:inherit !important}
+      ${scoped(SELECTOR.player+' [class*="PlayerBarDesktopWithBackgroundProgressBar_root__"]')} {background:transparent !important;border-radius:inherit !important}
+      ${scoped(SELECTOR.player+' '+SELECTOR.barRow)}, ${scoped(SELECTOR.player+' '+SELECTOR.barRow)}::before {
+        background:transparent !important; backdrop-filter:none !important; border-radius:inherit !important;
+      }
+      ${smartButtons || smartText ? `${scoped(SELECTOR.player+' '+VIBE_VISIBILITY.hideVibeDislike)} {color:${paint(playerText)} !important;--accent-color:currentColor !important}
+        ${scoped(SELECTOR.player+' '+VIBE_VISIBILITY.hideVibeDislike+' svg')} {color:inherit !important;fill:currentColor}` : ''}
       ${scoped(SELECTOR.cards)} { border-radius:${t.cardRound}px !important; }
       ${FONTS[t.font] ? `${scoped('button, input, textarea, select')} { font-family:${FONTS[t.font]} !important; }` : ''}
     ` : '';
@@ -2431,7 +2336,7 @@
         ${scoped(SEARCH_BOX + ' [class*="AnimatedSearchInputText_gradientStop_"]')} { stop-color:${paint(searchInk)} !important; }
       ` : ''}
       ${t.sidebarEdgeCustom ? `${scoped('[data-ymc-nav-edge]')} { --ymc-edge-color:${paint(t.sidebarEdgeColor)}; }` : ''}
-      ${t.panelOpacity === 0 ? `${scoped('[class*="DefaultLayout_navbar__"], ' + SELECTOR.sidebar)} {
+      ${t.navOpacity === 0 ? `${scoped('[class*="DefaultLayout_navbar__"], ' + SELECTOR.sidebar)} {
         background:transparent !important; backdrop-filter:none !important; box-shadow:none !important;
       }` : ''}
       ${useCustomizerPalette ? `
@@ -2459,7 +2364,14 @@
             transition-timing-function:${motionCurve(t.motionCurve)} !important;
           }
           ${t.motionCards ? `
-            ${scoped(SELECTOR.cards)} { transition:translate ${t.motionDuration}ms ${motionCurve(t.motionCurve)}, scale ${t.motionDuration}ms ${motionCurve(t.motionCurve)} !important; }
+            ${scoped(SELECTOR.player+' [class*="PlayerBarDesktopWithBackgroundProgressBar_playerBar__"]')} {border-radius:inherit !important}
+      ${scoped(SELECTOR.player+' [class*="PlayerBarDesktopWithBackgroundProgressBar_root__"]')} {background:transparent !important;border-radius:inherit !important}
+      ${scoped(SELECTOR.player+' '+SELECTOR.barRow)}, ${scoped(SELECTOR.player+' '+SELECTOR.barRow)}::before {
+        background:transparent !important; backdrop-filter:none !important; border-radius:inherit !important;
+      }
+      ${smartButtons || smartText ? `${scoped(SELECTOR.player+' '+VIBE_VISIBILITY.hideVibeDislike)} {color:${paint(playerText)} !important;--accent-color:currentColor !important}
+        ${scoped(SELECTOR.player+' '+VIBE_VISIBILITY.hideVibeDislike+' svg')} {color:inherit !important;fill:currentColor}` : ''}
+      ${scoped(SELECTOR.cards)} { transition:translate ${t.motionDuration}ms ${motionCurve(t.motionCurve)}, scale ${t.motionDuration}ms ${motionCurve(t.motionCurve)} !important; }
             ${scoped(SELECTOR.cards.split(', ').map(s => s + ':hover').join(', '))} {
               translate:0 -${t.motionCardLift}px !important; scale:${t.motionCardScale / 100} !important;
             }
@@ -2553,6 +2465,16 @@
         }, paint)}
       ` : ''}
       ${useCustomizerPalette || t.customVibeIcons || styleVibeButtons || smartText ? waveButtonInk(t, paint, vibeInk, playInk) : ''}
+      ${waveKeys.filter(key=>t['wave'+key+'Custom']).map(key=>{
+        const prop='wave'+key, target=VIBE_VISIBILITY['hideVibe'+key] || 'button:is([data-test-id*="REPEAT"],[aria-label*="повтор" i],[aria-label*="repeat" i])';
+        const selector=VIBE_TRANSPORT+VIBE_TRANSPORT+' '+target;
+        const fill=smartButtons ? (key==='Play' ? t.vibePlayFill : t.vibeFill) : t[prop+'Fill'];
+        const opacity=t[prop+'Opacity'];
+        const ink=buttonInk(key==='Play' ? t.vibeTransport : t.vibeIcon,blendedFill(fill,opacity,t.background));
+        return buttonRules(selector,{fill,ink,hover:t.vibeHover,opacity,radius:t[prop+'Round'],behind:t.background,minimum,tonal:smartButtons},paint)
+          +`${scoped(selector)}{backdrop-filter:${t[prop+'Blur']?'blur('+t[prop+'Blur']+'px)':'none'} !important;--accent-color:${paint(ink)} !important}
+            ${scoped(selector+' svg')} {color:${paint(ink)} !important}`;
+      }).join('')}
       ${scoped('[class*="VibePage_bigCardPanel_opened__"] [class*="VibePage_vibeAnimation__"]')} { opacity:0 !important; }
       ${t.hideVibeTrack ? `${scoped(SELECTOR.vibeTrack)} { visibility:hidden !important; pointer-events:none !important; }` : ''}
       ${t.hideVibeControls ? `${scoped(`${SELECTOR.vibe} ${SELECTOR.vibeButtons}, ${SELECTOR.vibeControls}`)} {
@@ -2579,7 +2501,6 @@
         }` : ''}
       ` : ''}
       ${barLayoutStyles(t, player, paint)}
-      ${useCustomizerPalette ? liquidGlassStyles(t, sidebar, player, paint) : ''}
       ${t.widePlayer ? `${ACTIVE} [data-ymc-wide] { grid-template-areas:var(--ymc-wide-areas) !important; }` : ''}
     `;
   }
@@ -2787,8 +2708,8 @@
     const result = {};
     for (const key of Object.keys(HOME_BLOCKS)) {
       const entry = parsed?.[key] ?? (key.startsWith('cover') ? parsed?.cover : null);
-      if (Array.isArray(entry) && [3, 4].includes(entry.length) && entry.every(Number.isFinite)) {
-        result[key] = entry.map((n, i) => i < 2 ? bounded(n, 0, 1000, 500) : bounded(n, 40, 180, 100));
+      if (Array.isArray(entry) && [3, 4, 5].includes(entry.length) && entry.every(Number.isFinite)) {
+        result[key] = entry.map((n, i) => i < 2 ? bounded(n, 0, 1000, 500) : i === 4 ? bounded(n,0,100,100) : bounded(n, 15, 400, 100));
       }
     }
     return result;
@@ -2856,8 +2777,8 @@
       if (homeDraft) homeBounds.set(key, { x: x - width / 2, y: y - height / 2, width, height });
     }
     for (const { item, dx, dy, sx, sy, entry } of edits) {
-      if (Math.abs(item.x - dx) < .07 && Math.abs(item.y - dy) < .07 && item.sx === sx && item.sy === sy && Boolean(entry) === Boolean(item.effect)) continue;
-      Object.assign(item, { x: dx, y: dy, sx, sy });
+      if (Math.abs(item.x - dx) < .07 && Math.abs(item.y - dy) < .07 && item.sx === sx && item.sy === sy && item.opacity === (entry?.[4] ?? 100) && Boolean(entry) === Boolean(item.effect)) continue;
+      Object.assign(item, { x: dx, y: dy, sx, sy, opacity:entry?.[4] ?? 100 });
       if (item.inline && Boolean(entry) !== item.node.hasAttribute('data-ymc-layout-inline')) {
         item.node.toggleAttribute('data-ymc-layout-inline', Boolean(entry));
         queueHomeLayout();
@@ -2865,6 +2786,7 @@
       if (!entry) { item.effect?.cancel(); item.effect = null; }
       else {
         const pose = { translate: dx + 'px ' + dy + 'px', scale: sx + ' ' + sy, composite: 'add' };
+        if (item.opacity < 100) pose.filter = 'opacity('+item.opacity+'%)';
         if (item.effect) item.effect.effect.setKeyframes([pose, pose]);
         else { item.effect = item.node.animate([pose, pose], { duration: 1, fill: 'both' }); item.effect.finish(); }
       }
@@ -2873,7 +2795,7 @@
     if (!homeDraft) return;
     const key = picker.value, rect = homeBounds.get(key);
     frame.hidden = !rect;
-    for (const id of ['size', 'width', 'height']) $('ymc-builder-' + id).disabled = !rect;
+    for (const id of ['size', 'width', 'height','opacity']) $('ymc-builder-' + id).disabled = !rect;
     const warning = $('ymc-builder-warning');
     if (!rect) { setText(warning, 'Блок появится, когда его покажет плеер.'); return; }
     Object.assign(frame.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.width + 'px', height: rect.height + 'px' });
@@ -2882,6 +2804,7 @@
     for (const [id, value] of [['size', item.sx], ['width', item.sx], ['height', item.sy]]) {
       $('ymc-builder-' + id).value = String(Math.round(value * 100));
     }
+    $('ymc-builder-opacity').value = String(item.opacity);
     const collisions = [];
     for (const [other, b] of homeBounds) {
       const node = homeBlocks.get(other).node;
@@ -2916,9 +2839,23 @@
     if (homeDraft) {
       for (const card of $('ymc-builder-cards').children) {
         const key = card.dataset.block;
-        card.querySelector('input').checked = homeEnabled(HOME_BLOCKS[key][2]);
+        card.querySelector('input[type=checkbox]').checked = homeEnabled(HOME_BLOCKS[key][2]);
         card.setAttribute('aria-current', String(key === $('ymc-builder-block').value));
         card.dataset.present = String(homeBlocks.has(key));
+        const active = key === $('ymc-builder-block').value;
+        const adjust = $('ymc-builder-adjust');
+        if (active && adjust.parentElement !== card) { card.append(adjust); adjust.hidden = false; }
+        card.querySelector('button').setAttribute('aria-expanded', String(active && !adjust.hidden));
+        const target = homeBlocks.get(key)?.node, preview = card.querySelector('span');
+        if (key.startsWith('cover') || key === 'portrait') {
+          const img = target?.matches('img') ? target : target?.querySelector('img');
+          const source = img?.currentSrc || img?.src || (key.startsWith('cover') ? cover : '');
+          preview.toggleAttribute('data-silhouette',key==='portrait' && !source);
+          preview.style.backgroundImage = source ? 'url('+JSON.stringify(source)+')' : '';
+          setText(preview, source ? '' : key === 'portrait' ? '' : '♫');
+        } else if (['title','heading','trackName','trackArtist','clock','timecode','caption'].includes(key)) {
+          setText(preview,target?.textContent.trim() || '—');
+        }
       }
     }
     if (hero && (changed || changedLayout || homeDraft)) queueHomeLayout();
@@ -2934,6 +2871,18 @@
   function wireHomeEditor() {
     const get = id => $('ymc-builder-' + id);
     const picker = get('block'), frame = get('frame'), area = get('area'), cards = get('cards');
+    const grip = get('grip'), tools = get('tools');
+    const resizePanel = width => {
+      width = limit(width, Math.min(290, innerWidth-24), Math.max(290,innerWidth*.7));
+      tools.style.setProperty('--widget-width', width+'px');
+      localStorage.setItem('ymc-widget-width', String(Math.round(width)));
+    };
+    if (Number(localStorage.getItem('ymc-widget-width'))) resizePanel(Number(localStorage.getItem('ymc-widget-width')));
+    grip.onpointerdown = e => { grip.setPointerCapture(e.pointerId); e.preventDefault(); };
+    grip.onpointermove = e => { if (grip.hasPointerCapture(e.pointerId)) resizePanel(tools.getBoundingClientRect().right-e.clientX); };
+    grip.onkeydown = e => {
+      if (['ArrowLeft','ArrowRight'].includes(e.key)) { e.preventDefault(); resizePanel(tools.offsetWidth + (e.key==='ArrowLeft'?20:-20)); }
+    };
     const undos = [], redos = [];
     const capture = () => ({
       layout: { ...homeDraft },
@@ -2966,8 +2915,9 @@
     const setPose = (key, x, y, sx, sy = sx) => {
       const field = homeScene.getBoundingClientRect();
       if (!field.width || !field.height) return;
-      const entry = [bounded((x - field.x) * 1000 / field.width, 0, 1000, 500), bounded((y - field.y) * 1000 / field.height, 0, 1000, 500), bounded(sx, 40, 180, 100)];
-      if (Math.round(sy) !== entry[2]) entry.push(bounded(sy, 40, 180, 100));
+      const entry = [bounded((x - field.x) * 1000 / field.width, 0, 1000, 500), bounded((y - field.y) * 1000 / field.height, 0, 1000, 500), bounded(sx, 15, 400, 100)];
+      if (Math.round(sy) !== entry[2]) entry.push(bounded(sy, 15, 400, 100));
+      if (homeDraft[key]?.[4] != null) { entry[3] ??= entry[2]; entry[4] = homeDraft[key][4]; }
       homeDraft[key] = entry;
       queueHomeLayout();
     };
@@ -3001,12 +2951,16 @@
       picker.add(new Option(name, key));
       const card = document.createElement('div');
       card.className = 'widget'; card.dataset.block = key; card.draggable = true;
-      card.innerHTML = '<button type="button"><span aria-hidden="true"></span><b></b></button><input type="checkbox">';
+      card.innerHTML = '<button type="button"><b></b><span aria-hidden="true"></span></button><input type="checkbox">';
       card.querySelector('span').textContent = glyph;
       card.querySelector('b').textContent = name;
       const check = card.querySelector('input');
       check.setAttribute('aria-label', 'Показывать · ' + name);
-      card.querySelector('button').onclick = () => select(key);
+      card.querySelector('button').onclick = () => {
+        const expanded = picker.value === key && !get('adjust').hidden;
+        select(key); get('adjust').hidden = expanded;
+        card.querySelector('button').setAttribute('aria-expanded', String(!expanded));
+      };
       check.onchange = () => { remember(); setVisible(key, check.checked); select(key); };
       card.ondragstart = e => { e.dataTransfer.setData('application/x-ymc-widget', key); e.dataTransfer.effectAllowed = 'copyMove'; };
       cards.append(card);
@@ -3034,7 +2988,7 @@
       for (const id of ['tools', 'area']) get(id).hidden = false;
       syncHomeLayoutOnOpen();
       window.addEventListener('scroll', queueHomeLayout, true);
-      picker.focus();
+      get('fold').focus();
     };
     function syncHomeLayoutOnOpen() {
       homeScene = activeHero;
@@ -3076,11 +3030,23 @@
       };
       slider.onchange = () => { editing = false; };
     }
+    const opacity = get('opacity');
+    let opacityChanging = false;
+    opacity.oninput = () => {
+      const pose = getPose(picker.value);
+      if (!pose) return;
+      if (!opacityChanging) remember();
+      opacityChanging=true;
+      setPose(pose.key,pose.x,pose.y,pose.sx,pose.sy);
+      const entry=homeDraft[pose.key];
+      entry[3] ??= entry[2]; entry[4]=Number(opacity.value);
+    };
+    opacity.onchange=()=>{ opacityChanging=false; };
     function beginDrag(e, key, handle) {
       const pose = getPose(key);
       if (!pose || e.button !== 0 || homeDrag) return;
       select(key); frame.focus({ preventScroll: true }); handle.setPointerCapture(e.pointerId);
-      homeDrag = { ...pose, id: e.pointerId, startX: e.clientX, startY: e.clientY, resize: e.target.hasAttribute('data-resize') };
+      homeDrag = { ...pose, id: e.pointerId, startX: e.clientX, startY: e.clientY, resize: e.target.dataset.resize, edge: e.target.dataset.edge };
       e.preventDefault();
     }
     frame.onpointerdown = e => beginDrag(e, picker.value, frame);
@@ -3098,7 +3064,14 @@
         remember();
         d.changed = true;
       }
-      if (d.resize) {
+      if (d.edge) {
+        const horizontal = ['left','right'].includes(d.edge);
+        const sign = ['left','top'].includes(d.edge) ? -1 : 1;
+        const size = horizontal ? d.width : d.height, scale = horizontal ? d.sx : d.sy;
+        const next = limit(scale * (1 + sign * (horizontal ? dx : dy) / size), 15, 400);
+        const shift = sign * size * (next / scale - 1) / 2;
+        setPose(d.key, d.x + (horizontal ? shift : 0), d.y + (horizontal ? 0 : shift), horizontal ? next : d.sx, horizontal ? d.sy : next);
+      } else if (d.resize) {
         const ratio = 1 + 2 * (dx * d.width + dy * d.height) / (d.width ** 2 + d.height ** 2 || 1);
         setPose(d.key, d.x, d.y, d.sx * ratio, d.sy * ratio);
       } else setPose(d.key, d.x + dx, d.y + dy, d.sx, d.sy);
@@ -3125,7 +3098,7 @@
         }
       }
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); finish(false); return; }
-      if (!path.includes(get('tools')) && !path.includes(frame)) { e.preventDefault(); e.stopImmediatePropagation(); picker.focus(); }
+      if (!path.includes(get('tools')) && !path.includes(frame)) { e.preventDefault(); e.stopImmediatePropagation(); get('fold').focus(); }
     }, true);
     for (const node of [get('tools'), frame, area]) {
       for (const type of ['keydown', 'keyup', 'click', 'dblclick', 'auxclick', 'pointerdown', 'pointerup', 'contextmenu']) {
@@ -3199,8 +3172,11 @@
   let persistTimer;
   const $ = id => shadow?.getElementById(id);
 
+  const sheetCache = new WeakMap();
   function setSheet(sheet, css) {
-    if (sheet.textContent !== css) sheet.textContent = css;
+    if (sheetCache.get(sheet) === css) return;
+    sheet.textContent = css;
+    sheetCache.set(sheet, css);
   }
   const paintNames = [];
   let lastPaint = [];
@@ -3257,6 +3233,7 @@
       return value && CSS.supports('color', value) && value !== 'transparent' ? value : fallback;
     };
     const panel = color('--ym-background-color-primary-enabled-popover', styledTheme.panel);
+    if (activeDialog === 'editor') root.style.setProperty('--ymc-title-bg',panel);
     host.style.setProperty('--bg', panel);
     const distinctPlayer = styledTheme.separateSurfaces || smartOn(styledTheme, 'smartPanels');
     host.style.setProperty('--player-bg', distinctPlayer && !nativePalette ? styledTheme.player : panel);
@@ -4729,8 +4706,6 @@
       sidebar: t.separateSurfaces ? t.sidebar : t.panel,
       player: t.separateSurfaces ? t.player : t.panel,
       portraitColor: portraitEffectColor(t, portraitBackgroundColor()),
-      glassTint: t.glassCustom ? t.glassTint : t.accent,
-      glassLight: t.glassCustom ? t.glassLight : mixHex(t.accent, '#FFFFFF', .78),
       clockColor: t.clockCustom ? t.clockColor : t.text,
       clockFill: t.clockCustom ? t.clockFill : t.panel,
       clockAccent: t.clockCustom ? t.clockAccent : t.accent,
@@ -4758,7 +4733,6 @@
       accentHover: mixHex(palette.accent, '#FFFFFF', .15),
       accentPress: mixHex(palette.accent, '#000000', .2),
       portraitColor: palette.portraitAccent,
-      glassTint: palette.accent, glassLight: mixHex(palette.accent, '#FFFFFF', .67),
       clockColor: palette.text, clockFill: palette.panel, clockAccent: palette.accent,
       edgeGlowStart: palette.accent, edgeGlowEnd: palette.portraitAccent,
       vibeIcon: palette.vibeIcon, vibeTransport: palette.vibeTransport,
@@ -5626,7 +5600,7 @@
     #ymc-builder-frame [data-resize]{position:absolute;right:-7px;bottom:-7px;width:18px;height:18px;border:2px solid var(--bg);border-radius:50%;background:var(--accent);cursor:nwse-resize}
     #ymc-builder-area{inset:0;pointer-events:auto;touch-action:none;cursor:crosshair}
     #ymc-builder-frame{min-height:0;min-width:0}
-    #ymc-builder-tools{position:fixed;right:12px;top:clamp(12px,5vh,54px);max-height:90dvh;width:min(280px,80vw);pointer-events:auto;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:20px;background:var(--bg);color:var(--fg);box-shadow:0 12px 44px #0004}
+    #ymc-builder-tools{position:fixed;right:12px;top:clamp(12px,5vh,54px);max-height:90dvh;width:min(var(--widget-width,clamp(340px,31vw,560px)),calc(100vw - 24px));pointer-events:auto;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:20px;background:var(--bg);color:var(--fg);box-shadow:0 12px 44px #0004}
     #ymc-builder-tools header,#ymc-builder-tools footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px}
     #ymc-builder-tools header strong{font-size:18px}
     #ymc-builder-tools footer{border-top:1px solid var(--border)}
@@ -5649,6 +5623,23 @@
     .line>input[type=checkbox]:checked::after{translate:13px 0;background:var(--store-cta-fg)}
     @media(prefers-reduced-motion:no-preference){.line>input[type=checkbox],.line>input[type=checkbox]::after{transition:translate .2s cubic-bezier(.2,.8,.25,1),background-color .18s}}
     @media(forced-colors:active){.line>input[type=checkbox]{appearance:auto}.line>input[type=checkbox]::after{display:none}}
+    #ymc-builder-frame [data-edge]{position:absolute}
+    [data-edge=left],[data-edge=right]{top:8%;height:84%;width:12px;cursor:ew-resize}
+    [data-edge=left]{left:-6px}[data-edge=right]{right:-6px}
+    [data-edge=top],[data-edge=bottom]{left:8%;width:84%;height:12px;cursor:ns-resize}
+    [data-edge=top]{top:-6px}[data-edge=bottom]{bottom:-6px}
+    #ymc-builder-grip{position:absolute;inset:0 auto 0 0;width:10px;cursor:ew-resize;touch-action:none;z-index:2}
+    #ymc-builder-cards{display:flex;flex-direction:column;max-height:none;overflow:visible;gap:12px}
+    #ymc-builder-tools footer{flex-wrap:wrap}
+    #ymc-builder-cards .widget>button{padding:16px;min-height:110px;gap:10px;overflow:hidden}
+    #ymc-builder-cards .widget>button b{font-size:14px}
+    #ymc-builder-cards .widget>button span{font-size:clamp(20px,2vw,32px);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #ymc-builder-cards .widget:is([data-block^=cover],[data-block=portrait]) span{width:76px;height:76px;background:#888 center/cover no-repeat;color:#ddd}
+    #ymc-builder-cards .widget span[data-silhouette]{background:radial-gradient(circle at 50% 34%,#afb1b4 0 17%,transparent 18%),radial-gradient(ellipse at 50% 100%,#afb1b4 0 37%,transparent 38%),#5c6065}
+    .widget input[type=range]{position:static;width:100%}
+    #ymc-builder-adjust{padding:0 16px 14px}
+    #ymc-builder-adjust label{display:grid;grid-template-columns:6em 1fr;align-items:center;margin-bottom:8px}
+    @media(prefers-reduced-motion:no-preference){#ymc-builder-adjust:not([hidden]){animation:ymc-panel-enter .2s ease-out}}
     .widget b{font-size:11px;font-weight:560}
     .widget input{position:absolute;right:6px;top:6px;accent-color:var(--accent)}
     #ymc-builder-warning{margin:4px 14px;font-size:12px;color:var(--fg);border-inline-start:2px solid var(--accent);padding-inline-start:8px}
@@ -5663,6 +5654,7 @@
     .head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
     .btn.primary{background:var(--hover);border-color:var(--accent)}
     .shade{position:fixed;inset:0;background:#090610ad;pointer-events:auto}
+
     #ymc-editor{position:fixed;inset:var(--ymc-editor-top,0px) 0 0 auto;width:var(--ymc-dock);pointer-events:auto;display:flex;flex-direction:column;-webkit-app-region:no-drag}
     .panel{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-left:1px solid var(--border);padding:0 clamp(10px,2vw,20px) 24px}
     #ymc-resize{position:absolute;inset:0 auto 0 -6px;width:12px;z-index:5;cursor:ew-resize;touch-action:none;user-select:none}
@@ -5834,13 +5826,12 @@
     .sidebar-items li{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:5px}
     .sidebar-items li span{overflow-wrap:anywhere}
     .sidebar-items .btn{padding:5px 8px;min-height:32px}
-    [data-auto-locked]{display:none !important}
+    [data-auto-locked]{opacity:.60;filter:grayscale(.85)}
     .settings-group + .settings-group{margin-top:18px}
     .settings-group > .section-label{margin:0 0 6px 4px}
-    [data-section-lock] .section-toggle{opacity:1;cursor:default}
+    [data-section-lock] .section-toggle{opacity:1}
     [data-section-lock] .section-toggle small{display:none}
     [data-section-lock] .section-toggle strong::after{content:"Умная тема";margin-inline-start:8px;font-size:10px;color:var(--muted);font-weight:500}
-    [data-section-lock] .section-arrow{visibility:hidden}
     .release-dialog{pointer-events:auto;box-sizing:border-box;width:min(510px,calc(100vw - 32px));max-height:calc(100dvh - 40px);
       border:1px solid var(--border,#8887);border-radius:22px;padding:24px;color:var(--fg,#f8f6ff);background:var(--bg,#21182e);
       box-shadow:0 20px 80px #0006;}
@@ -5927,17 +5918,18 @@
     data-appearance-preview="${kind}" aria-controls="${sample}" aria-pressed="false">Предпросмотр</button>`;
   const MARKUP = `
     <div id="ymc-builder-area" hidden aria-hidden="true"></div>
-    <div id="ymc-builder-frame" hidden role="group" tabindex="0"><span data-resize title="Изменить размер"></span></div>
+    <div id="ymc-builder-frame" hidden role="group" tabindex="0"><span data-resize="both" title="Пропорциональный размер"></span>${['left','right','top','bottom'].map(side => '<i data-edge="'+side+'"></i>').join('')}</div>
     <aside id="ymc-builder-tools" hidden aria-label="Конструктор главного экрана">
-      <header><strong>Виджеты</strong><button class="btn" id="ymc-builder-fold" aria-expanded="true">Свернуть</button></header>
+      <div id="ymc-builder-grip" role="separator" aria-label="Ширина панели виджетов" tabindex="0"></div><header><strong>Виджеты</strong><button class="btn" id="ymc-builder-fold" aria-expanded="true">Свернуть</button></header>
       <div class="widget-scroll">
         <p class="muted">Перетащите блок на «Мою волну». Галочка управляет его видимостью.</p>
         <div id="ymc-builder-cards"></div>
-        <label>Выбранный блок <select id="ymc-builder-block"></select></label>
-        ${[['size','Размер'],['width','Ширина'],['height','Высота']].map(([id,label])=>
-          '<label>'+label+' <input id="ymc-builder-'+id+'" type="range" min="40" max="180" step="1"></label>').join('')}
+        <label hidden>Выбранный блок <select id="ymc-builder-block"></select></label>
+        <div id="ymc-builder-adjust">${[['size','Размер'],['width','Ширина'],['height','Высота']].map(([id,label])=>
+          '<label>'+label+' <input id="ymc-builder-'+id+'" type="range" min="15" max="400" step="1"></label>').join('')}
 
-        <button class="btn" id="ymc-builder-one-reset">Вернуть блок на место</button>
+        <label>Непрозрачность <input id="ymc-builder-opacity" type="range" min="0" max="100"></label>
+        <button class="btn" id="ymc-builder-one-reset">Вернуть блок на место</button></div>
         <button class="btn" id="ymc-builder-reset">Сбросить раскладку</button>
       </div>
       <p id="ymc-builder-warning" role="status"></p>
@@ -5958,6 +5950,7 @@
           </nav>
           <div class="editor-tools">
             <input id="ymc-settings-search" type="search" aria-label="Поиск настроек" placeholder="Найти настройку">
+            <button class="btn" id="ymc-pick-setting" aria-pressed="false" title="Выбрать элемент на экране">⌖</button><button class="btn" id="ymc-clear-pick" aria-label="Выйти из выбора элемента" hidden>×</button>
             <button id="ymc-settings-changed" class="btn" aria-pressed="false" title="Показать настройки, которые отличаются от стандартной темы">Изменённые</button>
             <button id="ymc-compare" class="btn" aria-pressed="false" title="Сравнить свою тему со штатным оформлением">Оригинал</button>
           </div>
@@ -6095,41 +6088,11 @@
           </section>
           <section id="ymc-theme-surfaces"><h3>Панели и карточки</h3>
             ${swatch('panel', 'Общий цвет панелей')}
-            ${check('separateSurfaces', 'Отдельные цвета боковой панели и плеера')}
-            ${whenAvailable('sidebar', 'separateSurfaces', `
-              <div class="grid">${swatch('sidebar', 'Боковая панель')}${swatch('player', 'Плеер')}</div>
-              ${check('sidebarGradient', 'Градиент боковой панели')}
-              ${whenAvailable('sidebarAngle', 'sidebarGradient', `${swatch('sidebarEnd', 'Конец градиента панели')}${range('sidebarAngle', 'Угол градиента панели')}`)}
-            `)}
+            ${check('separateSurfaces','Отдельный цвет плеера')}
+            ${whenAvailable('player','separateSurfaces',swatch('player','Цвет плеера'))}
             ${range('panelOpacity', 'Непрозрачность панелей')}${range('blur', 'Размытие панелей')}
             ${range('round', 'Скругление панелей')}${range('cardRound', 'Скругление карточек')}
             ${range('glowIntensity', 'Свечение акцентных кнопок')}
-            <details class="settings-more"><summary>Liquid Glass</summary>
-              <label>Основной материал<select data-prop="liquidGlass"><option value="off">Выключен</option>
-                ${glassMaterialOptions}</select></label>
-              ${whenAvailable('glassOpacity', 'liquidGlass', `
-                ${check('glassNav', 'Стекло на панели навигации')}${check('glassPlayer', 'На нижнем плеере')}
-                ${check('glassTrack', 'На строке трека «Моей волны»')}
-                ${whenAvailable('glassSurfaces', 'liquidGlass', check('glassSeparate', 'Свои материалы для каждой поверхности'))}
-                ${whenAvailable('glassCommon', 'glassSeparate', range('glassOpacity', 'Плотность стекла') + range('glassBlur', 'Размытие за стеклом'))}
-                ${GLASS_SURFACES.map(([part, label]) => whenAvailable('glass' + part + 'Material', 'glassSeparate', `
-                  <details class="settings-more"><summary>${label}</summary>
-                    <label>Материал<select data-prop="glass${part}Material">${glassMaterialOptions}</select></label>
-                    ${range('glass' + part + 'Opacity', 'Плотность')}${range('glass' + part + 'Blur', 'Размытие')}
-                  </details>`)).join('')}
-                ${range('glassSaturation', 'Насыщенность за стеклом')}${range('glassRadius', 'Скругление стекла')}
-                <label>Рисунок блика<select data-prop="glassReflection"><option value="soft">Мягкий</option>
-                  <option value="diagonal">Диагональный</option><option value="top">По верхнему краю</option>
-                  <option value="off">Без блика</option></select></label>
-                ${whenAvailable('glassShine', 'glassReflection', range('glassShine', 'Яркость блика') +
-                  whenAvailable('glassAngle', 'glassReflection', range('glassAngle', 'Направление блика')))}
-                ${range('glassRimWidth', 'Толщина кромки')}${whenAvailable('glassRim', 'glassRimWidth', range('glassRim', 'Чёткость кромки'))}
-                ${range('glassDepth', 'Глубина тени')}
-                ${range('glassTintAmount', 'Сила оттенка')}${check('glassCustom', 'Свои оттенок и блик')}
-                ${whenAvailable('glassTint', 'glassCustom', `<div class="grid">${swatch('glassTint', 'Оттенок стекла')}${swatch('glassLight', 'Цвет блика')}</div>`)}
-                ${whenAvailable('glassBackdrop', 'liquidGlass', check('glassBackdrop', 'Цветные блики на градиентном фоне'))}
-              `)}
-            </details>
             <details class="settings-more"><summary>Светящаяся рамка</summary>
               <label>Где показывать<select data-prop="edgeGlow">
                 <option value="off">Выключена</option><option value="app">Во всём приложении</option>
@@ -6242,7 +6205,7 @@
               </select></label>
               ${whenAvailable('waveClockSize', 'waveClock', `
                 <div class="grid">
-                  <label>Вид часов<select data-prop="clockStyle"><option value="editorial">Акцент · крупные цифры</option><option value="digital">Цифровые</option>
+                  <label>Вид часов<select data-prop="clockStyle"><option value="folio">Альманах · антиква</option><option value="metro">Метро · световые метки</option><option value="editorial">Акцент · крупные цифры</option><option value="digital">Цифровые</option>
                     <option value="tiles">Табло с секциями</option><option value="stacked">Цифры в столбик</option>
                     <option value="outline">Контурные цифры</option><option value="analog">Стрелочные</option><option value="orbit">Орбита · минутное кольцо</option></select></label>
                   <label>Положение<select data-prop="clockPosition"><option value="topLeft">Сверху слева</option>
@@ -6253,7 +6216,7 @@
                     <option value="rounded">Скруглённый</option><option value="mono">Моноширинный</option><option value="serif">С засечками</option></select></label>
                   <label>Формат<select data-prop="clockFormat"><option value="24">24 часа</option><option value="12">12 часов</option></select></label>
                 </div>
-                ${whenAvailable('clockMarks', 'clockStyle', `<label>Деления на циферблате<select data-prop="clockMarks">
+                ${range('clockTilt','Поворот в перспективе')}${whenAvailable('clockMarks', 'clockStyle', `<label>Деления на циферблате<select data-prop="clockMarks">
                   <option value="none">Без делений</option><option value="hours">Часовые</option>
                   <option value="minutes">Минутные</option></select></label>`)}
                 ${check('clockSeconds', 'Показывать секунды')}
@@ -6279,7 +6242,12 @@
             ${whenAvailable('vibeFill', 'customVibeButtons', `
               <div class="grid">${swatch('vibeFill', 'Обычные кнопки')}${swatch('vibePlayFill', 'Кнопка воспроизведения')}${swatch('vibeHover', 'При наведении')}</div>
               ${range('vibeButtonRound', 'Скругление кнопок')}`)}
-            ${range('vibeControlsOpacity', 'Непрозрачность подложек')}
+            ${range('vibeControlsOpacity', 'Общая непрозрачность подложек')}
+            ${waveKeys.map((key,i)=>{
+              const k='wave'+key, title=['Пуск и пауза','Предыдущий трек','Следующий трек','Лайк','Дизлайк','Громкость','Меню','Повтор'][i];
+              return `<details class="settings-more"><summary>${title}</summary>${check(k+'Custom','Отдельное оформление')}
+                ${whenAvailable(k+'Opacity',k+'Custom',swatch(k+'Fill','Цвет подложки')+range(k+'Opacity','Непрозрачность')+range(k+'Blur','Размытие фона')+range(k+'Round','Скругление'))}</details>`;
+            }).join('')}
           </section>
           <section id="ymc-home-visibility"><h3>Видимость кнопок</h3>
             ${check('hideVibeControls', 'Скрыть все кнопки «Моей волны»')}
@@ -6291,6 +6259,15 @@
               ${check('hideVibeVolume', 'Скрыть громкость')}${check('hideVibeMenu', 'Скрыть контекстное меню')}`)}
           </section>
           <section id="ymc-home-sidebar"><h3>Панель навигации</h3>
+            ${check('navCustomColor','Свой цвет панели навигации')}
+            ${whenAvailable('sidebar', 'navCustomColor', `
+              <div class="grid">${swatch('sidebar', 'Боковая панель')}</div>
+              ${check('sidebarGradient', 'Градиент боковой панели')}
+              ${whenAvailable('sidebarAngle', 'sidebarGradient', `${swatch('sidebarEnd', 'Конец градиента панели')}${range('sidebarAngle', 'Угол градиента панели')}`)}
+            `)}
+            ${range('navOpacity','Непрозрачность панели')}${range('navBlur','Размытие панели')}${range('navRound','Скругление панели')}
+            ${check('navSeparateHome','Отдельное оформление на «Моей волне»')}
+            ${whenAvailable('waveClearRail','navSeparateHome',check('waveClearRail','Прозрачная панель поверх волны')+whenAvailable('navHomeOpacity','waveClearRail',range('navHomeOpacity','Непрозрачность на главном экране')))}
             <div class="buttons"><button class="btn" id="ymc-logo-pick">Загрузить логотип</button>
               <button class="btn" id="ymc-logo-clear">Вернуть штатный</button>
               <input type="file" accept="image/png,image/jpeg,image/webp" id="ymc-logo-file" hidden></div>
@@ -6319,7 +6296,7 @@
             ${whenAvailable('waveStyle', 'vibeAnimation', `
               <label>Вид анимации<select data-prop="waveStyle"><option value="native">Штатная</option>
                 <option value="custom">Кастомная анимация «Моей волны»</option></select></label>
-              ${check('waveClearRail', 'Прозрачная панель поверх волны')}
+
               ${whenAvailable('waveNativeOpacity', 'waveStyle', range('waveNativeOpacity', 'Видимость штатной анимации'))}
               ${whenAvailable('wavePalette', 'waveStyle', `
                 <label>Цвет анимации<select data-prop="wavePalette"><option value="auto">Авто: по фону или обложке</option>
@@ -6700,7 +6677,7 @@
     'ymc-theme-background': ['Градиент, сплошной цвет или обложка'],
     'ymc-theme-media': ['Свои фото, GIF и видео', 'appMediaEnabled'],
     'ymc-theme-pattern': ['Звёзды, геометрия, ноты и свои символы', 'patternEnabled'],
-    'ymc-theme-surfaces': ['Liquid Glass, прозрачность и светящаяся рамка'],
+    'ymc-theme-surfaces': ['Прозрачность, форма и светящаяся рамка'],
     'ymc-theme-contrast': ['Проверка текста и иконок', 'contrastGuard'],
     'ymc-theme-fonts': ['Шрифт и размер интерфейса'],
     'ymc-theme-heart': ['Цвет, форма и анимация лайка', 'likedCustom'],
@@ -6765,7 +6742,7 @@
 
   function setSettingsSection(section, open, immediate = false) {
     const button = section?.querySelector('.section-toggle');
-    if (!button || (open && section.hasAttribute('data-section-lock'))) return;
+    if (!button) return;
     if (button.getAttribute('aria-expanded') !== String(open)) button.setAttribute('aria-expanded', String(open));
     if (setFold($(button.getAttribute('aria-controls')), open, immediate)) syncSpectrumAnimation();
   }
@@ -6829,9 +6806,11 @@
         'Интерфейс': ['theme-surfaces', 'theme-fonts', 'theme-contrast']
       },
       layout: {
-        'Экран «Моя волна»': ['home-builder', 'home-clock', 'home-hero', 'home-track', 'home-animation', 'home-portrait'],
-        'Управление': ['home-buttons', 'home-visibility', 'home-wave'],
-        'Панель и детали': ['home-sidebar', 'home-badges', 'home-motion']
+        'Раскладка и виджеты': ['home-builder','home-clock','home-wave'],
+        'Исполнитель и трек': ['home-hero','home-portrait','home-track'],
+        'Кнопки волны': ['home-buttons','home-visibility'],
+        'Движение': ['home-animation','home-motion'],
+        'Навигация и значки': ['home-sidebar','home-badges']
       },
       player: {
         'Нижний плеер': ['player-layout', 'player-buttons', 'theme-bar'],
@@ -6944,9 +6923,13 @@
     for (const [group, { fields }] of Object.entries(SMART_GROUPS)) {
       if (smartGroupEnabled(t, group)) for (const key of fields) lockedManualFields.add(key);
     }
+    if (smartGroupEnabled(t,'smartButtons')) {
+      for (const key of waveKeys) lockedManualFields.add('wave'+key+'Fill');
+      lockedManualFields.add('customVibeIcons');
+    }
     if (smartGroupEnabled(t, 'smartAccent')) lockedManualFields.add('customAccentStates');
     if (smartGroupEnabled(t, 'smartPortrait')) lockedManualFields.add('portraitColorSource');
-    for (const [group, toggle] of [['smartGlass','glassCustom'], ['smartClock','clockCustom'], ['smartFrame','edgeGlowCustom']]) {
+    for (const [group, toggle] of [['smartClock','clockCustom'], ['smartFrame','edgeGlowCustom']]) {
       if (smartGroupEnabled(t, group)) lockedManualFields.add(toggle);
     }
     if (smartOwnsBackdrop(t)) {
@@ -6962,11 +6945,7 @@
     for (const [id, locked] of Object.entries(sections)) {
       const section = $(id);
       const toggle = section.querySelector('.section-toggle');
-      if (locked) {
-        setSettingsSection(section, false, true);
-        section.setAttribute('data-section-lock', '');
-      } else section.removeAttribute('data-section-lock');
-      toggle.disabled = locked;
+      section.toggleAttribute('data-section-lock',locked);
       toggle.title = locked ? 'Управляется умной темой' : '';
     }
   }
@@ -6998,7 +6977,7 @@
       patternBeatStrength: t.patternBeatEffect === 'off', patternBeatSensitivity: t.patternBeatEffect === 'off',
       patternBeatRelease: t.patternBeatEffect === 'off',
       patternNativeOpacity: !t.vibeAnimation || t.waveStyle !== 'native',
-      waveStyle: !t.vibeAnimation, waveClearRail: !t.vibeAnimation, waveNativeOpacity: !t.vibeAnimation || customWave,
+      waveStyle: !t.vibeAnimation, waveClearRail: !t.navSeparateHome, navHomeOpacity: !t.navSeparateHome || t.waveClearRail, waveNativeOpacity: !t.vibeAnimation || customWave,
       wavePalette: !customWave, waveTint: !customWave || t.wavePalette !== 'custom',
       waveOpacity: !customWave, waveTone: !customWave, waveBeat: !customWave, waveSensitivity: !customWave || !t.waveBeat, waveRelease: !customWave || !t.waveBeat,
       sidebarAlign: t.sidebarDock === 'native', sidebarSize: t.sidebarDock === 'native',
@@ -7009,8 +6988,8 @@
       hideVibePlay: t.hideVibeControls, hideVibePrevious: t.hideVibeControls, hideVibeNext: t.hideVibeControls,
       hideVibeLike: t.hideVibeControls, hideVibeDislike: t.hideVibeControls,
       hideVibeVolume: t.hideVibeControls, hideVibeMenu: t.hideVibeControls,
-      sidebar: !t.separateSurfaces, player: !t.separateSurfaces,
-      sidebarEnd: !t.sidebarGradient, sidebarAngle: !(t.separateSurfaces && t.sidebarGradient),
+      sidebar: !t.navCustomColor, player: !t.separateSurfaces,
+      sidebarEnd: !t.sidebarGradient, sidebarAngle: !(t.navCustomColor && t.sidebarGradient),
       barOpacity: !t.barCustom, barFit: !t.barWallpaper, barImagePosition: !t.barWallpaper,
       barButtonFill: !t.barButtonsCustom, barButtonText: !t.barButtonsCustom,
       barButtonHover: !t.barButtonsCustom, barButtonOpacity: !t.barButtonsCustom,
@@ -7042,14 +7021,6 @@
       motionBackground: backgroundMotionUnavailable, motionBackgroundSpeed: backgroundMotionUnavailable || !t.motionBackground,
       playerOverlayDetails: !t.playerOverlay,
       contrastThreshold: !t.contrastGuard,
-      glassOpacity: t.liquidGlass === 'off', glassTint: t.liquidGlass === 'off' || !t.glassCustom,
-      glassSurfaces: !(t.glassNav || t.glassPlayer || t.glassTrack),
-      glassCommon: t.glassSeparate || !(t.glassNav || t.glassPlayer || t.glassTrack), glassShine: t.glassReflection === 'off',
-      glassAngle: !['soft', 'diagonal'].includes(t.glassReflection), glassRim: !t.glassRimWidth,
-      ...Object.fromEntries(GLASS_SURFACES.map(([part]) => [
-        'glass' + part + 'Material', !t.glassSeparate || !t['glass' + part]
-      ])),
-      glassBackdrop: t.liquidGlass === 'off' || t.mode !== 'gradient' || withMedia || (t.addonEnabled && t.addonPalette),
       edgeGlowStrength: t.edgeGlow === 'off', edgeGlowStart: t.edgeGlow === 'off' || !t.edgeGlowCustom,
       waveClockSize: t.waveClock === 'off', clockX: t.clockPosition.endsWith('Center'),
       clockMarks: !['analog','orbit'].includes(t.clockStyle), clockWeight: ['analog','orbit'].includes(t.clockStyle),
@@ -7082,12 +7053,17 @@
       'Selected', 'ButtonHover', 'ButtonOpacity', 'ButtonRound']) {
       unavailable['playlist' + key] = !t.playlistButtons || !t.playlistCustomButtons;
     }
+    for (const key of waveKeys) unavailable['wave'+key+'Opacity'] = !t['wave'+key+'Custom'];
     syncSmartLocks(t);
     for (const el of shadow.querySelectorAll('[data-prop], [data-number], [data-setting]')) {
       const key = el.dataset.prop || el.dataset.number || el.dataset.setting;
       const locked = lockedManualFields.has(key);
       const row = el.closest('.line') || el.closest('label');
-      if (row && !el.dataset.number) row.toggleAttribute('data-auto-locked', locked);
+      if (row && !el.dataset.number) {
+        row.toggleAttribute('data-auto-locked', locked);
+        if (locked) row.title='Цветом управляет умная тема';
+        else if (row.title==='Цветом управляет умная тема') row.removeAttribute('title');
+      }
       if (el.dataset.setting) {
         if (locked) el.disabled = true;
         else if (el.hasAttribute('data-smart-locked')) el.disabled = false;
@@ -7105,7 +7081,7 @@
     $('ymc-addon-clear').disabled = !t.addonSheets.length;
     $('ymc-addon-name').textContent = t.addonSheets.map(sheet => sheet.name).join(', ') || 'CSS дополнения не выбран.';
     for (const group of shadow.querySelectorAll('[data-available]')) {
-      setFold(group, !unavailable[group.dataset.available] && !lockedManualFields.has(group.dataset.available), !group.hasAttribute('aria-hidden'));
+      setFold(group, (!unavailable[group.dataset.available] || lockedManualFields.has(group.dataset.available) && group.querySelector('[data-prop]')), !group.hasAttribute('aria-hidden'));
     }
     const spectrumProfile = Object.entries(SPECTRUM_PROFILES).find(([, { settings }]) =>
       Object.entries(settings).every(([key, value]) => t[key] === value));
@@ -7254,6 +7230,34 @@
     const changed = $('ymc-settings-changed');
     const results = $('ymc-settings-results');
     const index = [];
+    let pickedSections = null, picking = false;
+    const pick = $('ymc-pick-setting'), clear = $('ymc-clear-pick');
+    const endPick = () => { picking=false; document.documentElement.removeAttribute('data-ymc-picking'); pick.setAttribute('aria-pressed','false'); };
+    const resetPick = () => { endPick(); pickedSections=null; clear.hidden=true; render(); };
+    pick.onclick = () => {
+      if (picking) return resetPick();
+      picking=true;clear.hidden=false;pick.setAttribute('aria-pressed','true'); document.documentElement.setAttribute('data-ymc-picking','');
+    };
+    clear.onclick = resetPick;
+    const groups = [
+      [PORTRAIT,'home-portrait home-hero home-builder'],[SELECTOR.vibeArtist,'home-hero home-builder'],
+      ['[data-ymc-wave-clock]','home-clock home-builder'],[coverBlock,'home-track home-builder'],
+      [VIBE_TRANSPORT,'home-buttons home-visibility home-track home-builder'],[SELECTOR.vibeWheel,'home-wave home-builder'],
+      [SELECTOR.sidebar,'home-sidebar'],[SELECTOR.navigation,'playlists-navigation'],[SELECTOR.liked,'theme-heart'],
+      [SELECTOR.player,'player-buttons player-layout theme-bar theme-surfaces theme-spectrum'],
+      [SELECTOR.vibe,'home-animation home-builder home-hero'],[PLAYLIST,'playlists-gradient playlists-buttons playlists-details'],
+      [SELECTOR.cards,'theme-surfaces theme-fonts home-motion']
+    ];
+    const intercept = e => {
+      if (!picking || e.composedPath().includes(host)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.type !== 'click') return;
+      const ids = groups.filter(([selector])=>e.target.closest?.(selector)).flatMap(([,ids])=>ids.split(' '));
+      pickedSections = new Set((ids.length ? ids : ['theme-palette','theme-background','theme-pattern','theme-fonts']).map(id=>'ymc-'+id));
+      endPick(); render();
+    };
+    for (const event of ['pointerdown','mousedown','pointerup','mouseup','click']) window.addEventListener(event, intercept, true);
+    window.addEventListener('keydown',e=>{ if (e.key==='Escape' && (picking || pickedSections)) {e.preventDefault();e.stopImmediatePropagation();resetPick();} },true);
     const resetButtons = [];
     for (const section of shadow.querySelectorAll('[data-pane] section[id]')) {
       const pane = section.closest('[data-pane]').dataset.pane;
@@ -7268,7 +7272,7 @@
           .map(node => node.textContent).join('').trim();
         const name = control.dataset.find || labelText || control.getAttribute('aria-label') || control.textContent.trim();
         const context = `${PANES[mainPane(pane)][0]} · ${title}`;
-        index.push({ control, pane, heading, name, context, key: settingKey(control),
+        index.push({ section, control, pane, heading, name, context, key: settingKey(control),
           searchable: normalizeSearch([name, context, settingAliases[section.id]].join(' ')) });
       }
       if (!keys.length) continue;
@@ -7287,16 +7291,17 @@
     const render = () => {
       const tokens = normalizeSearch(search.value).split(/\s+/).filter(Boolean);
       const changedOnly = changed.getAttribute('aria-pressed') === 'true';
-      results.hidden = !tokens.length && !changedOnly;
+      results.hidden = !pickedSections && !tokens.length && !changedOnly;
       if (results.hidden) {
         results.replaceChildren();
         return;
       }
       const fragment = document.createDocumentFragment();
       for (const entry of index) {
-        if (lockedManualFields.has(entry.key) || entry.control.closest('[data-section-lock]')) continue;
-        if (changedOnly && !isChanged(entry.key)) continue;
-        if (!tokens.every(token => entry.searchable.includes(token))) continue;
+        if (pickedSections && !pickedSections.has(entry.section.id)) continue;
+
+        if (!pickedSections && changedOnly && !isChanged(entry.key)) continue;
+        if (!pickedSections && !tokens.every(token => entry.searchable.includes(token))) continue;
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = entry.name;
@@ -7304,8 +7309,7 @@
         context.textContent = entry.context;
         button.append(context);
         button.addEventListener('click', () => {
-          search.value = '';
-          changed.setAttribute('aria-pressed', 'false');
+          if (!pickedSections) { search.value = ''; changed.setAttribute('aria-pressed', 'false'); }
           render();
           selectTab(entry.pane);
           const control = entry.control;
@@ -7567,7 +7571,7 @@
     ['theme', 'ymc-theme-pattern', 'Узоры на фоне',
       'Выберите звёзды, геометрию, ноты или свои символы. Размер, поворот и положение значков случайны, а «Перемешать» создаёт новую раскладку. Цвета, плотность, дрейф и мерцание настраиваются отдельно. В «Реакции на музыку» есть пульс, вибрация, эхо и изгиб линий. Настройте силу, чувствительность и затухание. Предпросмотр без трека использует пробный ритм.'],
     ['theme', 'ymc-theme-surfaces', 'Панели и карточки',
-      'Выберите обычное или прозрачное стекло Liquid Glass. Для градиентного фона можно добавить цветные блики. Непрозрачность и размытие регулируются отдельно. Светящуюся рамку можно включить во всём окне или только в «Моей волне».'],
+      'Прицел рядом с поиском находит настройки по щелчку на элементе. Крестик завершает выбор. Здесь меняются форма и плотность поверхностей. Непрозрачность и размытие регулируются отдельно. Светящуюся рамку можно включить во всём окне или только в «Моей волне».'],
     ['theme', 'ymc-theme-contrast', 'Читаемость и стрелки',
       'Выберите порог и посмотрите, какие пары цветов не проходят проверку. Автозащита подбирает видимый цвет во время оформления. «Исправить слабый контраст» записывает улучшенные цвета в тему. Настройки стрелок находятся во вкладке «Плейлисты».'],
     ['theme', 'ymc-theme-fonts', 'Шрифты и масштаб',
@@ -7575,17 +7579,17 @@
     ['theme', 'ymc-theme-heart', 'Отметка «Нравится»',
       'Включите оформление закрашенной отметки. Выберите цвет, размер, непрозрачность и форму. Настройте пульс или мерцание и длительность цикла. Можно загрузить картинку и оставить её цвета или перекрасить цветом лайка.'],
     ['layout', 'ymc-home-builder', 'Конструктор главного экрана',
-      'Перетащите виджет из правой панели на «Мою волну». Галочка меняет его видимость. За угол можно изменить общий размер, а ползунками — ширину и высоту отдельно. Пересечения подсвечиваются подсказкой. Сохраните раскладку или отмените правки.'],
+      'Перетащите виджет из правой панели на «Мою волну». Галочка меняет его видимость. Нажмите карточку для настройки. Тяните за угол для общего масштаба или за сторону для ширины и высоты. Левый край панели меняет её ширину. Пересечения подсвечиваются подсказкой. Сохраните раскладку или отмените правки.'],
     ['layout', 'ymc-home-clock', 'Часы',
-      'Выберите цифровое табло или циферблат. У «Орбиты» кольцо показывает прошедшую часть часа. Цвет деталей можно связать с обложкой в умной теме.'],
+      'Выберите «Альманах», «Метро» или циферблат. Поворот в перспективе приближает один край часов. У «Орбиты» кольцо показывает прошедшую часть часа. Цвет деталей можно связать с обложкой в умной теме.'],
     ['layout', 'ymc-home-hero', 'Фото и заголовок «Моя волна»',
       'Здесь можно по отдельности скрыть портрет и верхнюю надпись «Моя волна».'],
     ['layout', 'ymc-home-buttons', 'Оформление кнопок «Моей волны»',
-      'Включите свои цвета иконок. Цвет запуска, паузы и переключения треков теперь следует настройкам транспорта. На светлом фоне умная тема приглушает штатную анимацию, чтобы она не мешала тексту и кнопкам. Своими подложками можно настроить обычные кнопки, кнопку запуска и наведение, а затем изменить непрозрачность и скругление.', 'layout'],
+      'Раскройте нужную кнопку для отдельной настройки подложки, прозрачности и размытия. При включённой группе умных цветов ручной цвет заблокирован. Цвет запуска, паузы и переключения треков теперь следует настройкам транспорта. На светлом фоне умная тема приглушает штатную анимацию, чтобы она не мешала тексту и кнопкам. Своими подложками можно настроить обычные кнопки, кнопку запуска и наведение, а затем изменить непрозрачность и скругление.', 'layout'],
     ['layout', 'ymc-home-visibility', 'Видимость кнопок',
       'Скройте весь ряд или отдельные кнопки воспроизведения, переключения, лайка, дизлайка, громкости и меню. Снимите нужную галочку, чтобы вернуть элемент. Нижний плеер настраивается отдельно.'],
     ['layout', 'ymc-home-sidebar', 'Панель навигации',
-      'Выберите край окна, выравнивание и размер значков. В узком окне горизонтальная панель прокручивается колесом. Значок внутри панели переключает подписи. Стрелки в списке меняют порядок. Кнопка у профиля сворачивает панель. Наведите на полоску у края или нажмите на неё, чтобы вернуть панель. Цвет полоски можно настроить, а саму полоску скрыть.'],
+      'Включите отдельное оформление главной страницы или используйте общую панель. Выберите край окна, выравнивание и размер значков. В узком окне горизонтальная панель прокручивается колесом. Значок внутри панели переключает подписи. Стрелки в списке меняют порядок. Кнопка у профиля сворачивает панель. Наведите на полоску у края или нажмите на неё, чтобы вернуть панель. Цвет полоски можно настроить, а саму полоску скрыть.'],
     ['layout', 'ymc-home-animation', 'Анимация «Моей волны»',
       'Кастомная анимация перекрашивает штатную «Мою волну». В режиме «Авто» цветной фон даёт близкий оттенок, тёмный нейтральный фон подсвечивается серым, а светлый берёт цвет из обложки. Настройте видимость, контраст и реакцию на бас. При 0% реакции штатное движение сохраняется. Прозрачная навигация оставляет рисунок видимым у края.'],
     ['layout', 'ymc-home-wave', 'Колесо и подсказки',
@@ -7628,6 +7632,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.11.0', notes:['Крупные виджеты с предпросмотром, регулировка за края и поиск настроек по элементу.','Часы с перспективой, независимые кнопки волны и отдельная панель навигации.'], steps:['ymc-home-builder','ymc-home-clock','ymc-home-buttons','ymc-home-sidebar','ymc-theme-surfaces'] },
     { version: '0.5.6', notes: ['Проверка и установка обновлений из Customizer.'],
       steps: ['ymc-theme-status', 'ymc-discord'] },
     { version: '0.5.7', notes: ['Узоры, изменение ширины редактора, пульсация ауры и настройки значков.'],
@@ -7685,16 +7690,15 @@
       'Плавающая компоновка нижнего плеера и три темы в категории «Неон».'
     ], steps: ['ymc-theme-surfaces', 'ymc-home-hero', 'ymc-home-track', 'ymc-player-layout'] },
     { version: '0.8.9', notes: [
-      'Тема Liquid Glass и два режима стекла для навигации, нижнего плеера и строки трека.',
       'Пульсация меняет яркость и радиус ауры по силуэту портрета.'
     ], steps: ['ymc-theme-surfaces', 'ymc-home-portrait'] },
     { version: '0.8.10', notes: [
-      'Liquid Glass, часы и рамка получили отдельные настройки и могут менять цвета вместе с умной темой.',
+      'Часы и рамка получили отдельные настройки и могут менять цвета вместе с умной темой.',
       'В магазине появилась тема «Вкусно — и точка» с фирменным логотипом.'
     ], steps: ['ymc-theme-surfaces', 'ymc-home-hero', 'ymc-theme-smart', 'ymc-home-sidebar'] },
     { version: '0.8.11', notes: [
       'Штатные кнопки навигации остаются доступны на странице поиска.',
-      'Пять видов часов, хрустальное и дымчатое стекло, отдельные материалы и размытие для поверхностей.'
+      'Пять видов часов.'
     ], steps: ['ymc-theme-surfaces', 'ymc-home-hero', 'ymc-theme-smart', 'ymc-home-sidebar'] },
     { version:'0.9.0', notes:[
       'Конструктор на главной позволяет перемещать и масштабировать блоки «Моей волны».',
@@ -8134,6 +8138,7 @@
 
   function showDialog(name, trigger) {
     if (name && homeDraft) { stopHomeEditor(); apply(); refresh(); syncControls(true); }
+    if (name !== 'editor' && $('ymc-clear-pick') && !$('ymc-clear-pick').hidden) $('ymc-clear-pick').click();
     if (name !== 'editor') finishAppearancePreview();
     if (name !== 'editor') closeGuide(false);
     if (name !== 'editor' && compareNative) {
@@ -8938,10 +8943,12 @@
         width:2.75rem; justify-content:center; padding:0;
       }
       ${SELECTOR.navbar}:has([class*="NavbarDesktopUserWidget_userMeta_collapsed__"]) [data-ymc-launcher] span { display:none; }
+      html[data-ymc-picking],html[data-ymc-picking] body *{cursor:crosshair !important}
       :root { --ymc-dock:0px; --ymc-reserved-width:0px; --ymc-native-titlebar-height:32px; }
       body:has([class*="TitleBar_root__"]) { --ymc-native-titlebar-height:max(32px,var(--ym-spacer-size-xxxl,32px)); }
       /* Keep the editor out of Electron's native drag region and window buttons. */
       body:has([class*="TitleBar_root__"]) { --ymc-editor-top:var(--ymc-native-titlebar-height); }
+      html[data-ymc-editor-open] [class*="TitleBar_root__"] {position:fixed !important;z-index:2147483641 !important;background-image:linear-gradient(to left,var(--ymc-title-bg,#15131c) 0 var(--ymc-dock),transparent var(--ymc-dock))}
       html[data-ymc-editor-open] { --ymc-reserved-width:var(--ymc-dock); }
       html[data-ymc-editor-open] ${SELECTOR.layout} { width:calc(100% - var(--ymc-dock)) !important; min-width:0 !important; }
       body:has(> [data-ymc-app-backdrop],> [data-ymc-pattern],> [data-ymc-page-spectrum]) { isolation:isolate; }

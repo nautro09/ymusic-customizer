@@ -105,7 +105,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       Object.defineProperty(navigator, 'platform', { value: navigatorPlatform });
       window.ymMods = {
         checkUpdate: async () => {
-          const version = localStorage.getItem('test:next-version') ?? '0.10.4';
+          const version = localStorage.getItem('test:next-version') ?? '0.11.1';
           return { available: Boolean(version), version, notes: 'Проверка новой версии' };
         },
         installUpdate: async () => {
@@ -120,7 +120,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await searchAudioSmoke(page, ui, platform);
     const toast = ui.locator('#ymc-update-toast');
     await toast.waitFor();
-    assert.match(await toast.textContent(), /Вышел Customizer 0\.10\.4/);
+    assert.match(await toast.textContent(), /Вышел Customizer 0\.11\.1/);
     assert.equal(await ui.locator('#ymc-editor').isHidden(), true);
     const toastRect = await toast.boundingBox();
     assert.ok(toastRect.x > 800 && toastRect.y < 65, 'the toast starts in the top right');
@@ -128,7 +128,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await toast.waitFor({ state: 'hidden' });
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#ymusic-customizer-root')?.shadowRoot
-      .querySelector('#ymc-update-label').textContent.includes('0.10.4'));
+      .querySelector('#ymc-update-label').textContent.includes('0.11.1'));
     assert.equal(await toast.isHidden(), true, 'the same release stays dismissed');
 
     const nextRelease = async version => {
@@ -137,15 +137,15 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       await toast.waitFor();
       assert.match(await ui.locator('#ymc-update-toast-title').textContent(), new RegExp(version.replaceAll('.', '\\.')));
     };
-    await nextRelease('0.10.5');
+    await nextRelease('0.11.2');
     const label = await ui.locator('#ymc-update-toast-title').boundingBox();
     await page.mouse.move(label.x + 8, label.y + label.height / 2);
     await page.mouse.down();
     await page.mouse.move(label.x + 113, label.y + label.height / 2, { steps: 6 });
     await page.mouse.up();
     await toast.waitFor({ state: 'hidden' });
-    assert.equal(await page.evaluate(() => localStorage.getItem('ymc:update:dismissed')), '0.10.5');
-    await nextRelease('0.10.6');
+    assert.equal(await page.evaluate(() => localStorage.getItem('ymc:update:dismissed')), '0.11.2');
+    await nextRelease('0.11.3');
     await ui.locator('#ymc-update-toast-open').click();
     const editor = ui.locator('#ymc-editor');
     await editor.waitFor();
@@ -861,30 +861,28 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     const redNext = await nextIcon.evaluate(el => getComputedStyle(el).color);
     assert.notEqual(redNext, 'rgb(153, 153, 153)');
     assert.equal(await nextIcon.locator('path').evaluate(el => getComputedStyle(el).stroke), redNext);
-    await update({ liquidGlass: 'regular', glassCustom: true, waveClock: 'time', clockPlate: 55, clockCustom: true,
-      edgeGlow: 'app', edgeGlowCustom: true, edgeGlowStart: '#123456', smartFrame: true, smartGlass: true, smartClock: true });
+    await update({ waveClock: 'time', clockPlate: 55, clockCustom: true,
+      edgeGlow: 'app', edgeGlowCustom: true, edgeGlowStart: '#123456', smartFrame: true, smartClock: true });
     const details = () => page.evaluate(() => [
       getComputedStyle(document.querySelector('[data-ymc-window-glow]'), '::before').backgroundImage,
-      getComputedStyle(document.querySelector('[data-ymc-wave-clock]')).backgroundColor,
-      getComputedStyle(document.querySelector('[data-test-id=VIBE_PLAYERBAR_TIMECODE_SLIDER]')).backgroundImage
+      getComputedStyle(document.querySelector('[data-ymc-wave-clock]')).backgroundColor
     ]);
     const redDetails = await details();
     await testCover('#205af2');
     await page.waitForFunction(prior => getComputedStyle(document.querySelector('button[aria-label=Пауза] svg')).color !== prior, redPause);
     await page.waitForFunction(prior => [
       getComputedStyle(document.querySelector('[data-ymc-window-glow]'), '::before').backgroundImage,
-      getComputedStyle(document.querySelector('[data-ymc-wave-clock]')).backgroundColor,
-      getComputedStyle(document.querySelector('[data-test-id=VIBE_PLAYERBAR_TIMECODE_SLIDER]')).backgroundImage
+      getComputedStyle(document.querySelector('[data-ymc-wave-clock]')).backgroundColor
     ].every((color, i) => color !== prior[i]), redDetails);
     await update({ smartFrame: false });
     assert.match((await details())[0], /18, 52, 86/);
-    await update({ liquidGlass: 'off', waveClock: 'off', edgeGlow: 'off', glassCustom: false });
+    await update({ waveClock: 'off', edgeGlow: 'off' });
     await ui.locator('[data-tab=theme]').click();
     await update({ smartStrength: 92 });
     for (const section of ['palette', 'background', 'media']) {
       const toggle = ui.locator('#ymc-theme-' + section + ' .section-toggle');
-      assert.equal(await toggle.isDisabled(), true);
-      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await toggle.isEnabled(), true);
+      assert.equal(await toggle.getAttribute('title'), 'Управляется умной темой');
     }
     assert.equal(await ui.locator('[data-prop=background]').isDisabled(), true);
     assert.equal(await ui.locator('[data-prop=mode]').isDisabled(), true);
@@ -918,28 +916,6 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     assert.equal(await pattern.count(), 0);
     await ui.locator('#ymc-compare').click();
     await pattern.waitFor();
-
-    const lowerBar = page.locator('.PlayerBarDesktop_root__demo');
-    const barMaterial = () => lowerBar.evaluate(el => {
-      const { backgroundColor, backgroundImage, backdropFilter } = getComputedStyle(el);
-      return { backgroundColor, backgroundImage, backdropFilter };
-    });
-    await update({ liquidGlass: 'regular', glassBackdrop: true, barLayout: 'floating' });
-    const regularGlass = await barMaterial();
-    assert.match(regularGlass.backgroundImage, /linear-gradient/);
-    assert.match(regularGlass.backdropFilter, /blur.*saturate/);
-    await update({ liquidGlass: 'clear' });
-    const clearGlass = await barMaterial();
-    assert.ok(Number(clearGlass.backgroundColor.split(',').at(-1).trim().slice(0, -1)) <
-      Number(regularGlass.backgroundColor.split(',').at(-1).trim().slice(0, -1)));
-    await update({ glassSeparate: true, glassPlayerMaterial: 'crystal', glassPlayerBlur: 12,
-      glassNavMaterial: 'smoked', glassNavBlur: 16, glassReflection: 'top' });
-    const crystal = await barMaterial();
-    assert.match(crystal.backgroundImage, /^linear-gradient\(.*45%.*\)$/);
-    assert.match(crystal.backdropFilter, /blur\(3px\)/);
-    assert.match(await navRoot.evaluate(el => getComputedStyle(el).backdropFilter), /blur\(12.8px\)/);
-    await update({ liquidGlass: 'off', glassBackdrop: false, barLayout: 'native', glassSeparate: false, glassReflection: 'soft' });
-    assert.equal((await barMaterial()).backgroundImage, 'none');
 
     await ui.locator('#ymc-home-portrait .section-toggle').click();
     const aura = ui.locator('[data-prop=portraitEffect]');
