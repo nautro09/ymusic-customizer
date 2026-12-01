@@ -2309,6 +2309,7 @@
       ${t.navSeparateHome && !t.waveClearRail ? `${scoped(SELECTOR.sidebar).replaceAll(ACTIVE,ACTIVE+'[data-ymc-on-wave]')} {background-color:${paint(rgba(sidebar,t.navHomeOpacity))} !important;}` : ''}
       ${scoped(SELECTOR.player)} { ${surface(player)}
         ${textTokens(playerText, playerSecondary)}
+        ${smartButtons || smartText ? `--ym-controls-color-secondary-text-disabled:${paint(tintedInk(mixHex(playerSecondary,player,.45),[panelFill(t,player)],3))} !important;` : ''}
       }
       ${scoped(SELECTOR.player+' [class*="PlayerBarDesktopWithBackgroundProgressBar_playerBar__"]')} {border-radius:inherit !important}
       ${scoped(SELECTOR.player+' [class*="PlayerBarDesktopWithBackgroundProgressBar_root__"]')} {background:transparent !important;border-radius:inherit !important}
@@ -2364,14 +2365,7 @@
             transition-timing-function:${motionCurve(t.motionCurve)} !important;
           }
           ${t.motionCards ? `
-            ${scoped(SELECTOR.player+' [class*="PlayerBarDesktopWithBackgroundProgressBar_playerBar__"]')} {border-radius:inherit !important}
-      ${scoped(SELECTOR.player+' [class*="PlayerBarDesktopWithBackgroundProgressBar_root__"]')} {background:transparent !important;border-radius:inherit !important}
-      ${scoped(SELECTOR.player+' '+SELECTOR.barRow)}, ${scoped(SELECTOR.player+' '+SELECTOR.barRow)}::before {
-        background:transparent !important; backdrop-filter:none !important; border-radius:inherit !important;
-      }
-      ${smartButtons || smartText ? `${scoped(SELECTOR.player+' '+VIBE_VISIBILITY.hideVibeDislike)} {color:${paint(playerText)} !important;--accent-color:currentColor !important}
-        ${scoped(SELECTOR.player+' '+VIBE_VISIBILITY.hideVibeDislike+' svg')} {color:inherit !important;fill:currentColor}` : ''}
-      ${scoped(SELECTOR.cards)} { transition:translate ${t.motionDuration}ms ${motionCurve(t.motionCurve)}, scale ${t.motionDuration}ms ${motionCurve(t.motionCurve)} !important; }
+            ${scoped(SELECTOR.cards)} { transition:translate ${t.motionDuration}ms ${motionCurve(t.motionCurve)}, scale ${t.motionDuration}ms ${motionCurve(t.motionCurve)} !important; }
             ${scoped(SELECTOR.cards.split(', ').map(s => s + ':hover').join(', '))} {
               translate:0 -${t.motionCardLift}px !important; scale:${t.motionCardScale / 100} !important;
             }
