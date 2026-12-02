@@ -311,6 +311,13 @@ assert.ok(channels(paletteFromSample(photo, 'balanced').background)[0] >
   channels(paletteFromSample(seal, 'balanced').background)[0] + 20);
 const portraitOnPaper = pixelSample((x, y) => (y < 12 || x > 38) ? [248, 246, 245, 255] : [109, 72, 49, 255]);
 assert.ok(portraitOnPaper.brightBackdrop && portraitOnPaper.neutralBackdrop);
+const lettering = pixelSample((x, y) => {
+  if (y >= 15 && y < 19 && x >= 18 && x < 30) return [158, 60, 63, 255];
+  return y < 13 || x > 38 ? [239, 240, 240, 255] : [148, 103, 73, 255];
+});
+const printed = paletteFromSample(lettering, 'balanced');
+assert.ok(lettering.brightBackdrop && withinHue(printed.accent, 358, 8, 60),
+  'lettering on a pale sleeve should survive the larger warm area');
 const jade = pixelSample(() => [48, 204, 139, 255]);
 for (const style of styleNames) {
   const palette = paletteFromSample(jade, style);

@@ -4574,10 +4574,10 @@
     }
     if (!colors.length && backdrop) colors.push(backdrop);
     const strongest = inks[0];
-    const vivid = inks.find(ink => ink.chroma > Math.max(.32, strongest.chroma * 1.35) && ink.score >= strongest.score * .60
+    const vivid = inks.find(ink => ink.chroma > Math.max(.32, strongest.chroma * 1.22) && ink.score >= strongest.score * .56
       && hueDistance(ink.hue, strongest.hue) >= 16) || strongest;
     const top = inks.find(ink => ink.top >= .32 && ink.share >= .08 && ink.chroma >= vivid.chroma * .76
-      && ink.score >= vivid.score * .67);
+      && ink.score >= vivid.score * .67 && (vivid === strongest || hueDistance(ink.hue, vivid.hue) < 16));
     const mean = lightSum / count;
     const neutralMean = neutral.frame ? (neutral.red + neutral.green + neutral.blue) / (3 * neutral.frame) : 0;
     const neutralBias = [neutral.red, neutral.green, neutral.blue].map(sum =>
