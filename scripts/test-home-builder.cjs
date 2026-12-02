@@ -32,6 +32,17 @@ async function check(browser, platform) {
   await find('builder-cards').locator('[data-block="timeline"] > button').click();
   await waitPaint();
   const initial = await block.boundingBox();
+  assert.ok(await find('builder-cards').locator('[data-block=wheel] svg').count() >= 3);
+  const tilt = find('builder-clock-tilt');
+  await tilt.fill('36');
+  await waitPaint();
+  assert.match(await block.evaluate(el=>getComputedStyle(el).transform),/matrix3d/);
+  const projected = await block.boundingBox(), selected = await frame.boundingBox();
+  assert.ok(Math.abs(projected.width-selected.width)<2 && Math.abs(projected.x-selected.x)<2);
+  await find('builder-undo').click();
+  await waitPaint();
+  assert.ok(Math.abs((await block.boundingBox()).width-initial.width)<1);
+
   const grip = find('builder-grip');
   const panel = find('builder-tools');
   const before = await panel.boundingBox();

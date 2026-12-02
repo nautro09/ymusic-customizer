@@ -85,7 +85,7 @@ async function run() {
     assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile);
     assert.equal(await page.evaluate(() => location.host), 'desktop');
     assert.equal(await page.evaluate(() => YMusicCustomizer.diagnostics().themeSheet), true);
-    assert.equal(await page.evaluate(() => YMusicCustomizer.diagnostics().version), '0.11.0');
+    assert.equal(await page.evaluate(() => YMusicCustomizer.diagnostics().version), '0.11.1');
     assert.equal(await page.evaluate(async () => (await window.ymcMac.getState()).config.discordShowAlbum), false);
 
     await page.keyboard.press('Meta+Shift+Y');
@@ -98,7 +98,7 @@ async function run() {
     const titlebar = page.locator('[class*="TitleBar_root__"]').first();
     if (await titlebar.isVisible()) {
       const bar = await titlebar.boundingBox();
-      assert.ok(closeRect.y >= bar.y + bar.height);
+      assert.ok((await editor.boundingBox()).y < 1);
     }
     await page.mouse.click(closeRect.x + closeRect.width - 4, closeRect.y + 4);
     await editor.waitFor({ state: 'hidden' });

@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.11.0 for Windows and macOS. MIT.
+ * YMusic Customizer v0.11.1 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.11.0';
+  const version = '0.11.1';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -1219,8 +1219,8 @@
     const contrast = recoloredWave(t) ? t.waveTone / 100 : .60;
     const fallback = recoloredWave(t) && backgroundTone.chroma < .055 ? t.accent : base;
     const seed = waveNeedsCover(t, background) && coverInk
-      ? source === 'auto' ? mixHex(coverInk, fallback, bright ? .12 : .27) : coverInk
-      : fallback;
+      ? coverInk
+      : source === 'auto' && smartOn(t,'smartSpectrum') ? t.spectrumMid : fallback;
     const ink = source === 'custom' ? t.waveTint : tintedInk(seed, [background], 1.8 + contrast * 3);
     const gain = 1.25 + contrast * 2.45;
     const cutoff = (bright ? .20 : .075) + contrast * .055;
@@ -2702,8 +2702,8 @@
     const result = {};
     for (const key of Object.keys(HOME_BLOCKS)) {
       const entry = parsed?.[key] ?? (key.startsWith('cover') ? parsed?.cover : null);
-      if (Array.isArray(entry) && [3, 4, 5].includes(entry.length) && entry.every(Number.isFinite)) {
-        result[key] = entry.map((n, i) => i < 2 ? bounded(n, 0, 1000, 500) : i === 4 ? bounded(n,0,100,100) : bounded(n, 15, 400, 100));
+      if (Array.isArray(entry) && [3, 4, 5, 6].includes(entry.length) && entry.every(Number.isFinite)) {
+        result[key] = entry.map((n, i) => i < 2 ? bounded(n, 0, 1000, 500) : i === 5 ? bounded(n,-48,48,0) : i === 4 ? bounded(n,0,100,100) : bounded(n, 15, 400, 100));
       }
     }
     return result;
@@ -2751,6 +2751,8 @@
     const byNode = new Map([...homeBlocks.values()].map(item => [item.node, item]));
     const parents = new Set();
     homeBounds.clear();
+    // Measure the flat layout first, including children of tilted groups.
+    for (const item of homeBlocks.values()) if (item.lens) item.lens.currentTime = 0;
     for (const [key, item] of homeBlocks) {
       const { box, ink } = measureHome(key, item.node);
       if (!box.width || !box.height) continue;
@@ -2786,10 +2788,26 @@
       }
       if (parents.has(item)) queueHomeLayout();
     }
+    for (const [key,item] of homeBlocks) {
+      const angle = layout[key]?.[5] || 0;
+      if (angle !== item.angle) {
+        item.lens?.cancel(); item.lens=null; item.angle=angle;
+        if (angle) {
+          const depth = Math.max(240,item.node.offsetWidth*1.35);
+          item.lens=item.node.animate([{transform:'none'},{transform:`perspective(${depth}px) rotateY(${angle}deg)`}],
+            {duration:1,fill:'both',composite:'add'});
+          item.lens.pause();
+        }
+      }
+      if (item.lens) item.lens.currentTime=1;
+    }
+    if (homeDraft && [...homeBlocks.values()].some(item=>item.lens)) {
+      for (const [key,item] of homeBlocks) if (homeBounds.has(key)) homeBounds.set(key,measureHome(key,item.node).ink);
+    }
     if (!homeDraft) return;
     const key = picker.value, rect = homeBounds.get(key);
     frame.hidden = !rect;
-    for (const id of ['size', 'width', 'height','opacity']) $('ymc-builder-' + id).disabled = !rect;
+    for (const id of ['size', 'width', 'height','opacity','clock-tilt']) $('ymc-builder-' + id).disabled = !rect;
     const warning = $('ymc-builder-warning');
     if (!rect) { setText(warning, 'Блок появится, когда его покажет плеер.'); return; }
     Object.assign(frame.style, { left: rect.x + 'px', top: rect.y + 'px', width: rect.width + 'px', height: rect.height + 'px' });
@@ -2798,6 +2816,7 @@
     for (const [id, value] of [['size', item.sx], ['width', item.sx], ['height', item.sy]]) {
       $('ymc-builder-' + id).value = String(Math.round(value * 100));
     }
+    $('ymc-builder-clock-tilt').value = key==='clock' ? theme.clockTilt : layout[key]?.[5] || 0;
     $('ymc-builder-opacity').value = String(item.opacity);
     const collisions = [];
     for (const [other, b] of homeBounds) {
@@ -2807,6 +2826,24 @@
         Math.min(rect.y + rect.height, b.y + b.height) - Math.max(rect.y, b.y) > 2) collisions.push(HOME_BLOCKS[other][0]);
     }
     setText(warning, collisions.length ? 'Перекрытие с «' + collisions.join('», «') + '». Можно разнести блоки или оставить так.' : '');
+  }
+  // Static fallback glyphs from the desktop client's app/icons/sprite.svg.
+  const wheelArt = ["<svg viewBox=\"0 0 24 24\" fill=\"none\">\n<path d=\"M23.781 9.35725L23.7157 8.8734L19.7701 7.94806L21.8082 4.90962L21.5673 4.58021L18.3891 6.14249L18.7401 1.89305L18.3891 1.71809L16.4163 5.12968L14.0939 0H13.6558L14.2245 5.02033L8.41633 0.374509L7.91293 0.50709L12.3837 6.14249L3.50748 3.17102L3.09116 3.63301L11.0245 8.14625L0.110204 9.07159L0 9.73176L11.3537 10.9646L1.86395 18.7596L2.30204 19.3542L13.5456 13.1885L11.332 24H12.0109L16.351 13.8281L18.9809 21.7762L19.4408 21.4235L18.4544 13.4536L22.4653 18.0106L22.7075 17.5486L19.7265 11.9118L23.9565 13.4099L24 12.9465L20.4721 10.1063L23.781 9.35725Z\" fill=\"currentColor\" />\n</svg>", "<svg viewBox=\"0 0 24 24\" fill=\"none\">\n<path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M2.2635 19.9911L2.24879 19.9948L1.75168 18.006C2.00239 17.9433 2.11112 17.916 2.21454 17.8875C4.10738 17.3646 5.77327 16.2364 6.96045 14.6803L8.1557 16.4579C6.7377 18.0938 4.86302 19.2827 2.76035 19.8635C2.62985 19.8995 2.49565 19.9331 2.26392 19.991L2.26362 19.9911L2.2635 19.9911ZM12.0518 16.8758C12.4618 17.4213 12.8597 17.8501 13.3473 18.1763C13.6212 18.3596 13.9124 18.5154 14.2168 18.6416C15.1395 19.0243 16.1654 19.0257 17.6312 19.025C17.069 19.7242 16.6353 20.652 16.4827 21.8728L18.5168 22.1271C18.7154 20.5383 19.5677 19.8068 20.374 19.4274C20.7968 19.2285 21.2155 19.1258 21.5327 19.0741C21.6895 19.0485 21.8164 19.0361 21.9 19.0302C21.9416 19.0272 21.972 19.0259 21.9894 19.0254L22.0055 19.0249L22.0038 19.0249L22.0023 19.0249H22.0014C22.0009 19.0249 22.0005 19.0249 22.0005 17.9999C22.0005 16.9749 22.0009 16.9749 22.0014 16.9749L22.0023 16.9749L22.0038 16.9749L22.0055 16.975L21.9894 16.9745C21.972 16.9739 21.9416 16.9726 21.9 16.9697C21.8164 16.9638 21.6895 16.9514 21.5327 16.9258C21.2155 16.8741 20.7968 16.7714 20.374 16.5725C19.5677 16.1931 18.7154 15.4616 18.5168 13.8728L16.4827 14.1271C16.6353 15.3478 17.069 16.2757 17.6312 16.9748C16.0436 16.973 15.4829 16.9474 15.002 16.748C14.8218 16.6733 14.6494 16.581 14.4873 16.4725C14.035 16.1699 13.6923 15.6892 12.7164 14.2253L11.2329 12.0001L12.7163 9.77486C13.6923 8.31082 14.035 7.83007 14.4873 7.52742C14.6495 7.41893 14.8219 7.32665 15.0021 7.25193C15.4829 7.05253 16.0437 7.02697 17.631 7.02518C17.0689 7.72432 16.6353 8.65213 16.4827 9.87281L18.5168 10.1271C18.7155 8.53823 19.5676 7.80671 20.3737 7.42738C20.7964 7.22847 21.215 7.12582 21.5321 7.07405C21.6889 7.04845 21.8158 7.0361 21.8993 7.03019C21.9409 7.02725 21.9713 7.02593 21.9887 7.02535L21.9945 7.0252L21.9951 7.02518L21.996 7.02519L21.9985 7.0252L21.9997 7.0252L22.0007 7.0252L22.0007 7.02503L22.0048 7.02493L22.0031 7.02493L22.0016 7.02494L22.0007 7.02494L22.0008 6.0002L22.0008 5.73998C22.0009 4.9752 22.0014 4.9752 22.0018 4.9752L22.0027 4.9752L22.0042 4.9752L22.0059 4.97521L21.9988 4.97502L21.9987 4.97494L21.9976 4.97494L21.9959 4.97495L21.995 4.97495L21.9898 4.97479C21.9724 4.97421 21.942 4.97289 21.9004 4.96994C21.817 4.96402 21.6901 4.95167 21.5334 4.92607C21.2164 4.87428 20.7979 4.7716 20.3753 4.57269C19.5695 4.19334 18.7174 3.46177 18.5188 1.8728L16.4846 2.12708C16.6372 3.34788 17.0709 4.27577 17.633 4.97498C16.1663 4.9742 15.1399 4.97551 14.2168 5.35829C13.9124 5.48451 13.6212 5.64037 13.3473 5.82361C12.5128 6.38201 11.9408 7.24092 11.1215 8.47119L11.0106 8.63775L10.0009 10.1523L9.14123 8.86273L9.13286 8.85019L9.1328 8.85008L9.1327 8.84994C9.00004 8.65096 8.92325 8.53577 8.84533 8.4249C7.37551 6.33346 5.22461 4.81777 2.76063 4.13713C2.62997 4.10104 2.49561 4.06746 2.26345 4.00943L2.24878 4.00576L1.75166 5.99457C2.00252 6.05728 2.11131 6.08454 2.2148 6.11313C4.22062 6.66721 5.97158 7.90107 7.16809 9.60362C7.22983 9.69146 7.2921 9.78474 7.43554 9.99989L8.25703 11.2321L12.0518 16.8758Z\" fill=\"currentColor\" />\n</svg>", "<svg viewBox=\"0 0 20 20\" fill=\"none\">\n<g clip-path=\"url(#vibe_xxs_clip0_27015_13964)\">\n<path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M12.7576 3.55701C13.2137 3.43232 13.7099 3.2242 14.2108 2.97375C15.4141 2.37206 16.5749 2.29879 17.5177 2.81757C18.4425 3.32642 18.9492 4.29193 19.1053 5.32491C19.4176 7.3905 18.4199 10.0824 15.9039 11.8952L14.9296 10.543C16.997 9.05343 17.666 6.95369 17.4574 5.57404C17.3531 4.88439 17.0525 4.46388 16.7143 4.27779C16.3941 4.10163 15.8361 4.02448 14.9561 4.46446C14.4022 4.74143 13.798 5.0004 13.197 5.16469C12.6043 5.32672 11.9518 5.41435 11.3296 5.28385C10.6719 5.1459 10.0927 4.77147 9.70254 4.11262C9.63227 3.99395 9.56938 3.86822 9.5136 3.73556C8.689 4.52693 7.79955 5.09785 6.79611 5.30561C5.37028 5.60082 3.93202 5.12293 2.42006 4.00296L3.41211 2.6637C4.71265 3.62707 5.67036 3.83668 6.4582 3.67356C7.28573 3.50222 8.14849 2.87805 9.15116 1.67485L9.1668 1.68788L9.16678 1.66675H10.8334C10.8334 2.5082 10.9774 2.99443 11.1366 3.2634C11.2762 3.49913 11.4473 3.60561 11.6717 3.65268C11.9317 3.7072 12.2932 3.68395 12.7576 3.55701ZM16.9987 17.3055C15.6989 16.3426 14.7408 16.1342 13.9522 16.2984C13.1234 16.471 12.2596 17.097 11.2569 18.3003L11.244 18.2896L11.244 18.3025H9.57737C9.57737 17.461 9.43346 16.9748 9.27418 16.7058C9.13459 16.4701 8.96352 16.3636 8.7391 16.3166C8.47915 16.262 8.11766 16.2853 7.65326 16.4122C7.19712 16.5369 6.70094 16.745 6.20005 16.9955C4.99667 17.5972 3.83594 17.6704 2.89309 17.1517C1.96828 16.6428 1.46164 15.6773 1.30548 14.6443C0.993214 12.5787 1.99092 9.88681 4.50688 8.07402L5.48118 9.42625C3.41382 10.9158 2.74485 13.0155 2.95342 14.3952C3.05768 15.0848 3.35833 15.5054 3.69654 15.6914C4.01671 15.8676 4.57473 15.9448 5.45469 15.5048C6.00862 15.2278 6.61278 14.9688 7.21379 14.8045C7.80656 14.6425 8.45904 14.5549 9.08122 14.6854C9.73892 14.8233 10.3181 15.1978 10.7083 15.8566C10.7789 15.9759 10.8421 16.1024 10.8981 16.2359C11.7218 15.4459 12.6103 14.8754 13.6124 14.6667C15.0388 14.3697 16.4781 14.8457 17.9908 15.9662L16.9987 17.3055ZM12.5018 10.3219V9.97479H12.5019V9.62756C9.89769 8.75951 9.02963 7.54423 9.02963 7.54423H8.33519V9.97468H8.33518V12.4052H9.02962C9.02962 12.4052 9.89768 11.19 12.5018 10.3219Z\" fill=\"currentColor\" />\n</g>\n<defs>\n\n</defs>\n</svg>"];
+  function previewWheel(preview, target) {
+    const rows = [...(target?.querySelectorAll('[data-test-id="WHEEL_ITEM_TITLE"]') || [])].slice(0,3);
+    const entries = rows.length ? rows.map(row=>{
+      const img=row.closest('[class*="WheelItem_root"]')?.querySelector('img');
+      return [row.textContent.trim(), img?.currentSrc || img?.src || ''];
+    }) : [['Моя волна',''],['Встряхнуть Мою волну',''],['В стиле артиста','']];
+    const signature=JSON.stringify(entries);
+    if (preview.dataset.items===signature) return;
+    preview.dataset.items=signature; preview.replaceChildren();
+    entries.forEach(([label,src],index)=>{
+      const row=document.createElement('i');
+      if (src) {const image=new Image();image.src=src;row.append(image);}
+      else row.innerHTML=wheelArt[index];
+      row.append(document.createTextNode(label));preview.append(row);
+    });
   }
   function syncHomeLayout(hero) {
     if (homeDraft && hero !== homeScene) { stopHomeEditor(); apply(); }
@@ -2826,7 +2863,7 @@
         !el.closest('[hidden]') && getComputedStyle(el).visibility === 'visible') : null;
       const prev = homeBlocks.get(key);
       if (prev?.node === node || !node && !prev) continue;
-      if (prev) { prev.node.removeAttribute('data-ymc-layout-inline'); prev.effect?.cancel(); homeResize.unobserve(prev.node); homeBlocks.delete(key); }
+      if (prev) { prev.node.removeAttribute('data-ymc-layout-inline'); prev.lens?.cancel(); prev.effect?.cancel(); homeResize.unobserve(prev.node); homeBlocks.delete(key); }
       if (node) { homeBlocks.set(key, { node, x: 0, y: 0, sx: 1, sy: 1, inline: getComputedStyle(node).display === 'inline' }); homeResize.observe(node); }
       changed = true;
     }
@@ -2840,13 +2877,22 @@
         const active = key === $('ymc-builder-block').value;
         const adjust = $('ymc-builder-adjust');
         if (active) {
-          $('ymc-builder-clock-tilt').closest('label').hidden = key !== 'clock';
-          $('ymc-builder-clock-tilt').value = theme.clockTilt;
+          $('ymc-builder-clock-tilt').closest('label').hidden = false;
+          $('ymc-builder-clock-tilt').value = key === 'clock' ? theme.clockTilt : homeDraft[key]?.[5] || 0;
         }
         if (active && adjust.parentElement !== card) { card.append(adjust); adjust.hidden = false; }
         card.querySelector('button').setAttribute('aria-expanded', String(active && !adjust.hidden));
         const target = homeBlocks.get(key)?.node || hero?.querySelector(HOME_BLOCKS[key][1]), preview = card.querySelector('span');
-        if (key.startsWith('cover') || key === 'portrait') {
+        if (key==='wheel') previewWheel(preview,target);
+        else if (key==='clock') {
+          const now=new Date();
+          preview.dataset.face=theme.clockStyle;
+          if (['analog','orbit'].includes(theme.clockStyle)) {
+            setText(preview,'');
+            preview.style.setProperty('--hour',((now.getHours()%12+now.getMinutes()/60)*30)+'deg');
+            preview.style.setProperty('--minute',now.getMinutes()*6+'deg');
+          } else setText(preview,now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:theme.clockFormat==='12'}));
+        } else if (key.startsWith('cover') || key === 'portrait') {
           const img = target?.matches('img') ? target : target?.querySelector('img');
           const source = img?.currentSrc || img?.src || (key.startsWith('cover') ? playing.cover : '');
           preview.toggleAttribute('data-silhouette',key==='portrait' && !source);
@@ -2918,6 +2964,7 @@
       const entry = [bounded((x - field.x) * 1000 / field.width, 0, 1000, 500), bounded((y - field.y) * 1000 / field.height, 0, 1000, 500), bounded(sx, 15, 400, 100)];
       if (Math.round(sy) !== entry[2]) entry.push(bounded(sy, 15, 400, 100));
       if (homeDraft[key]?.[4] != null) { entry[3] ??= entry[2]; entry[4] = homeDraft[key][4]; }
+      if (homeDraft[key]?.[5]) entry[5] = homeDraft[key][5];
       homeDraft[key] = entry;
       queueHomeLayout();
     };
@@ -3033,7 +3080,17 @@
     const tilt = get('clock-tilt');
     let tilting = false;
     tilt.oninput = () => {
-      if (!homeDraft || picker.value !== 'clock') return;
+      if (!homeDraft) return;
+      if (picker.value !== 'clock') {
+        const pose=getPose(picker.value);
+        if (!pose) return;
+        if (!tilting) remember();
+        tilting=true;
+        setPose(pose.key,pose.x,pose.y,pose.sx,pose.sy);
+        const entry=homeDraft[pose.key];
+        entry[3] ??= entry[2]; entry[4] ??= 100; entry[5]=Number(tilt.value);
+        return;
+      }
       if (!tilting) {
         homeOriginal.clockTilt ??= theme.clockTilt;
         remember();
@@ -4522,7 +4579,7 @@
     for (const color of achromatic ? [] : [...candidates, ...regional]) {
       if (!color || color.area < count * .05 || (color.area < count * .075 && color.share < .30)) continue;
       // Once a color has enough support, let chroma outrank sheer coverage.
-      const score = color.chroma * (.55 + .45 * color.saturation) * Math.sqrt(Math.min(.18, color.area / count));
+      const score = (color.centerShare >= .20 ? 1.18 : 1) * color.chroma * (.55 + .45 * color.saturation) * Math.sqrt(Math.min(.18, color.area / count));
       if (score > vividScore) {
         vivid = color;
         vividScore = score;
@@ -4623,7 +4680,7 @@
     const dominant = sample.colors[0];
     const center = sample.center || dominant;
     const top = !achromatic && sample.top?.share >= .26 && sample.top.centerShare >= .30
-      && sample.top.chroma >= (sample.vivid?.chroma || 0) * .56 ? sample.top : null;
+      && sample.top.chroma >= (sample.vivid?.chroma || 0) * .76 ? sample.top : null;
     const feature = top || sample.vivid || center;
     const alternate = !achromatic && sample.colors.find(color => hueDistance(color.hue, feature.hue) >= 22);
     const backdrop = sample.backdrop;
@@ -4631,7 +4688,7 @@
     const secondary = alternate || feature;
     const neutral = light => neutralTone(sample.neutralBias, light);
     const tone = (color, light, strength = saturation) => achromatic ? neutral(light) : coverTone(color, strength, light);
-    const surfaceTone = (color, light) => neutralBackdrop ? neutral(light) : tone(color, light);
+    const surfaceTone = (color, light) => neutralBackdrop ? neutral(light) : tone(color, light, saturation * (.76 + .18 * color.saturation));
     const background = surfaceTone(backdrop, surface);
     const gradientEnd = neutralBackdrop ? neutral(surface + depth) : coverGradient(backdropEnd, recipe, surface + depth);
     const panel = surfaceTone(backdrop, surface + depth * .5);
@@ -4647,13 +4704,16 @@
     const secondaryTint = mixHex(text, tone(secondary, textLight + (lightSurface ? .08 : -.09), vivid * .71), .52);
     const textSecondary = tintedInk(secondaryTint, [background, gradientEnd, panel], 4.5);
     const range = lightSurface ? -.07 : .07;
+    // Keep the spectrum in the background family, lifting its brightness.
+    // Avoid a grey RGB midpoint when the foreground and background are complementary.
     const spectrumColor = !neutralBackdrop && hueDistance(backdrop.hue, feature.hue) > 24 ? backdrop : feature;
+    const auraColor = top || sample.vivid || dominant;
     return {
       sample,
       accent, background, gradientEnd, panel, text, textSecondary,
       sidebar: surfaceTone(backdrop, surface + depth * .36), sidebarEnd: surfaceTone(backdropEnd, surface + depth * .77),
       player: surfaceTone(backdrop, surface + depth * .43),
-      portraitAccent: featuredTone(top || sample.vivid || dominant, accentLight + range),
+      portraitAccent: tintedInk(featuredTone(auraColor, accentLight + range), [background], 2.8),
       likedColor: featuredTone(feature, accentLight + range),
       playlistStart: surfaceTone(backdrop, surface + depth * .86), playlistEnd: surfaceTone(backdropEnd, surface + depth * .27),
       vibeIcon: tintedInk(textSecondary, [panel]), vibeTransport: tintedInk(text, [accent]),
@@ -5649,6 +5709,13 @@
     #ymc-builder-cards .widget>button span{font-size:clamp(20px,2vw,32px);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #ymc-builder-cards .widget:is([data-block^=cover],[data-block=portrait]) span{width:76px;height:76px;background:#888 center/cover no-repeat;color:#ddd}
     #ymc-builder-cards .widget span[data-silhouette]{background:radial-gradient(circle at 50% 34%,#afb1b4 0 17%,transparent 18%),radial-gradient(ellipse at 50% 100%,#afb1b4 0 37%,transparent 38%),#5c6065}
+    .widget[data-block=wheel] span i{display:flex;gap:8px;align-items:center;font:550 14px/1.5 system-ui;color:var(--fg)}
+    .widget[data-block=wheel] span i:not(:nth-child(2)){opacity:.72;margin-left:10px}
+    .widget[data-block=wheel] span :is(svg,img){width:23px;height:23px;fill:currentColor;object-fit:cover}
+    .widget span:is([data-face=analog],[data-face=orbit]){position:relative;width:64px;height:64px;border:2px solid currentColor;border-radius:50%;background:var(--control)}
+    .widget span:is([data-face=analog],[data-face=orbit])::before,.widget span:is([data-face=analog],[data-face=orbit])::after{content:"";position:absolute;bottom:50%;left:49%;width:3px;height:30%;border-radius:4px;background:currentColor;transform-origin:bottom;transform:rotate(var(--hour))}
+    .widget span:is([data-face=analog],[data-face=orbit])::after{height:40%;width:2px;transform:rotate(var(--minute))}
+    .widget span[data-face=folio]{font-family:Georgia,serif!important;font-style:italic}
     .widget input[type=range]{position:static;width:100%}
     #ymc-builder-adjust{padding:0 16px 14px;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:8px}
     #ymc-builder-adjust>label{grid-column:1/-1;grid-template-columns:subgrid}
@@ -5670,7 +5737,7 @@
     .btn.primary{background:var(--hover);border-color:var(--accent)}
     .shade{position:fixed;inset:0;background:#090610ad;pointer-events:auto}
 
-    #ymc-editor{position:fixed;inset:var(--ymc-editor-top,0px) 0 0 auto;width:var(--ymc-dock);pointer-events:auto;display:flex;flex-direction:column;-webkit-app-region:no-drag}
+    #ymc-editor{position:fixed;inset:0 0 0 auto;width:var(--ymc-dock);pointer-events:auto;display:flex;flex-direction:column;-webkit-app-region:no-drag}
     .panel{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-left:1px solid var(--border);padding:0 clamp(10px,2vw,20px) 24px}
     #ymc-resize{position:absolute;inset:0 auto 0 -6px;width:12px;z-index:5;cursor:ew-resize;touch-action:none;user-select:none}
     #ymc-resize::after{content:"";position:absolute;top:50%;left:4px;width:4px;height:44px;translate:0 -50%;border-radius:6px;background:var(--muted);opacity:.45}
@@ -5694,7 +5761,7 @@
     .update-toast .muted{margin:2px 0 0}
     .update-toast .btn{padding:5px 9px;font-size:12px}
     #ymc-update-toast-open{margin-top:8px}
-    .head{position:sticky;top:0;background:var(--bg);padding:14px 0 9px;border-bottom:1px solid var(--border);z-index:2}
+    .head{position:sticky;top:0;background:var(--bg);padding:calc(14px + var(--ymc-editor-top,0px)) 0 9px;border-bottom:1px solid var(--border);z-index:2}
     .headrow,.line,.tabs{display:flex;align-items:center;gap:10px}
     .headrow,.line{justify-content:space-between}
     .head .headrow{flex-wrap:wrap;row-gap:6px}
@@ -8962,9 +9029,9 @@
       html[data-ymc-picking],html[data-ymc-picking] body *{cursor:crosshair !important}
       :root { --ymc-dock:0px; --ymc-reserved-width:0px; --ymc-native-titlebar-height:32px; }
       body:has([class*="TitleBar_root__"]) { --ymc-native-titlebar-height:max(32px,var(--ym-spacer-size-xxxl,32px)); }
-      /* Keep the editor out of Electron's native drag region and window buttons. */
+      ${mac ? `html[data-ymc-editor-open] [class*="TitleBar_root__"] {width:calc(100% - var(--ymc-dock)) !important;inset-inline-end:auto !important}` : `
       body:has([class*="TitleBar_root__"]) { --ymc-editor-top:var(--ymc-native-titlebar-height); }
-      html[data-ymc-editor-open] [class*="TitleBar_root__"] {position:fixed !important;z-index:2147483641 !important;background-image:linear-gradient(to left,var(--ymc-title-bg,#15131c) 0 var(--ymc-dock),transparent var(--ymc-dock))}
+      html[data-ymc-editor-open] [class*="TitleBar_root__"] {position:fixed !important;inset-inline:0 !important;width:100vw !important;z-index:2147483641 !important;background:linear-gradient(to left,var(--ymc-title-bg,#15131c) 0 var(--ymc-dock),transparent var(--ymc-dock)) !important}`}
       html[data-ymc-editor-open] { --ymc-reserved-width:var(--ymc-dock); }
       html[data-ymc-editor-open] ${SELECTOR.layout} { width:calc(100% - var(--ymc-dock)) !important; min-width:0 !important; }
       body:has(> [data-ymc-app-backdrop],> [data-ymc-pattern],> [data-ymc-page-spectrum]) { isolation:isolate; }
