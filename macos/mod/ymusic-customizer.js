@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.11.1 for Windows and macOS. MIT.
+ * YMusic Customizer v0.11.2 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.11.1';
+  const version = '0.11.2';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -4463,144 +4463,139 @@
   }
 
   function extractCoverColors(pixels, width, height) {
-    const binCount = 36;
-    const region = () => ({
-      bins: Array.from({ length: binCount }, () => ({ weight: 0, indices: [], middleCount: 0, rgb: [0, 0, 0] })),
-      count: 0, middleCount: 0
-    });
-    const all = region(), left = region(), right = region(), center = region(), top = region(), bottom = region();
-    const backdropBins = Array.from({ length: binCount }, () => ({ count: 0, red: 0, green: 0, blue: 0 }));
-    const backdropNeutral = { count: 0, red: 0, green: 0, blue: 0, light: 0 };
-    function add(area, index, red, green, blue, bucket, weight, inMiddle = false) {
-      area.count++;
-      if (inMiddle) area.middleCount++;
-      if (weight) {
-        const bin = area.bins[bucket];
-        bin.weight += weight;
-        bin.indices.push(index);
-        if (inMiddle) bin.middleCount++;
-        bin.rgb[0] += red * weight;
-        bin.rgb[1] += green * weight;
-        bin.rgb[2] += blue * weight;
-      }
-    }
-    let lightSum = 0, bottomLightSum = 0, squared = 0, achromaticCount = 0, brightNeutralCount = 0;
+    // Surface votes describe the frame. Accent votes describe visible ink and
+    // retain its location so that a small printed mark can beat scattered noise.
+    const bands = 36, grid = 6;
+    const bins = Array.from({ length: bands + 1 }, () => ({
+      frame: 0, surfaceArea: 0, red: 0, green: 0, blue: 0, light: 0,
+      ink: 0, inkRed: 0, inkGreen: 0, inkBlue: 0, area: 0, top: 0, aboveFooter: 0
+    }));
+    const neutral = bins[bands];
+    const lights = new Float64Array(64);
+    const cellSizes = new Uint32Array(grid * grid);
+    const inkCells = new Uint32Array(bands * cellSizes.length);
+    let count = 0, frameTotal = 0, topCount = 0, bottomCount = 0;
+    let lightSum = 0, squared = 0, bottomSum = 0, paper = 0;
+    let upperFrame = 0, paleFrame = 0, shadow = 0, paperLight = 0;
     for (let i = 0; i < pixels.length; i += 4) {
       if (pixels[i + 3] < 140) continue;
-      const red = pixels[i], green = pixels[i + 1], blue = pixels[i + 2];
-      const y = (Math.floor(i / (4 * width)) + .5) / height, x = (i / 4 % width + .5) / width;
-      const brightness = (red * .2126 + green * .7152 + blue * .0722) / 255;
-      lightSum += brightness;
-      squared += brightness ** 2;
-      const { hue, chroma, saturation, light } = hueOf(red, green, blue);
-      if (brightness >= .76 && chroma <= .105) brightNeutralCount++;
-      // Highlights and shadows need more chroma before they establish a hue.
-      const minimumChroma = .055 + .16 * (2 * Math.abs(brightness - .5)) ** 2;
-      const bucket = Math.round(hue * binCount / 360) % binCount;
-      // Count muted colors by area so shadows compete with smaller vivid details.
-      const backdropBin = chroma >= Math.max(.04, light * .085 + .02) ? backdropBins[bucket] : backdropNeutral;
-      backdropBin.count++;
-      backdropBin.red += red;
-      backdropBin.green += green;
-      backdropBin.blue += blue;
-      if (backdropBin === backdropNeutral) backdropNeutral.light += brightness;
-      const vividness = chroma * (.75 + .25 * saturation);
-      const weight = chroma < minimumChroma ? 0
-        : (.22 + vividness * (2.1 + 2.2 * vividness)) * (1 - 1.1 * Math.abs(light - .5));
-      if (!weight) achromaticCount++;
-      add(all, i, red, green, blue, bucket, weight);
-      if (x < .26) add(left, i, red, green, blue, bucket, weight);
-      if (x > .74) add(right, i, red, green, blue, bucket, weight);
-      if (x > .23 && x < .77 && y > .15 && y < .85) {
-        const focus = (1 - 2.5 * Math.abs(x - .5)) * (1 - 1.9 * Math.abs(y - .5));
-        add(center, i, red, green, blue, bucket, weight * focus);
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      const x = (i / 4 % width + .5) / width, y = (Math.floor(i / (4 * width)) + .5) / height;
+      const cell = Math.floor(y * grid) * grid + Math.floor(x * grid);
+      const level = (.2126 * r + .7152 * g + .0722 * b) / 255;
+      const { hue, chroma, saturation } = hueOf(r, g, b);
+      const band = Math.round(hue / 10) % bands;
+      const frame = Math.min(x, y, 1 - x, 1 - y) < .16 ? 1.65 : 1;
+      const surface = chroma < .042 + .08 * (2 * level - 1) ** 2 ? neutral : bins[band];
+      surface.frame += frame;
+      surface.surfaceArea++;
+      surface.red += frame * r;
+      surface.green += frame * g;
+      surface.blue += frame * b;
+      surface.light += frame * level;
+      frameTotal += frame;
+      lights[Math.min(63, Math.floor(level * 64))] += frame;
+      const pale = level >= .72 && chroma < .13;
+      if (pale) { paper += frame; paperLight += level * frame; }
+      if (surface === neutral && level < .23) shadow += frame;
+      if (y < .60 && Math.min(x, 1 - x, y) < .16) {
+        upperFrame += frame;
+        if (pale) paleFrame += frame;
       }
-      if (y < .34) add(top, i, red, green, blue, bucket, weight, x > .30 && x < .70);
-      if (y > .65) {
-        bottomLightSum += brightness;
-        add(bottom, i, red, green, blue, bucket, weight);
-      }
+      count++;
+      lightSum += level;
+      squared += level * level;
+      if (y > .65) { bottomSum += level; bottomCount++; }
+      const topCenter = y < .34 && x > .30 && x < .70;
+      if (topCenter) topCount++;
+      cellSizes[cell]++;
+      if (chroma < .06 + .08 * (2 * level - 1) ** 2) continue;
+      const bin = bins[band];
+      const weight = chroma * (.5 + saturation) * (.5 + chroma);
+      bin.ink += weight;
+      bin.inkRed += r * weight;
+      bin.inkGreen += g * weight;
+      bin.inkBlue += b * weight;
+      bin.area++;
+      inkCells[band * cellSizes.length + cell]++;
+      if (topCenter) bin.top++;
+      if (y < .91) bin.aboveFooter++;
     }
-    const { count } = all;
     if (!count) return null;
-    const backdropColors = backdropBins.flatMap((bin, index) => {
-      if (!bin.count) return [];
-      let area = 0, red = 0, green = 0, blue = 0;
-      for (let offset = -2; offset <= 2; offset++) {
-        const neighbor = backdropBins[(index + offset + binCount) % binCount];
-        area += neighbor.count;
-        red += neighbor.red;
-        green += neighbor.green;
-        blue += neighbor.blue;
+    const field = [], inks = [];
+    for (let i = 0; i < bands; i++) {
+      const current = bins[i];
+      if (!current.frame && !current.ink) continue;
+      const left = (i + bands - 1) % bands, right = (i + 1) % bands;
+      const sum = key => bins[left][key] + current[key] + bins[right][key];
+      const frame = sum('frame');
+      if (current.frame) {
+        field.push({ ...hueOf(sum('red') / frame, sum('green') / frame, sum('blue') / frame),
+          share: frame / frameTotal, coverage: sum('surfaceArea') / count, level: sum('light') / frame });
       }
-      return [{ ...hueOf(red / area, green / area, blue / area), share: area / count }];
-    }).sort((a, b) => b.share - a.share);
-    const leadingBackdrop = backdropColors[0];
-    const mutedBackdrop = leadingBackdrop?.share >= .58 && leadingBackdrop.chroma >= .055 ? leadingBackdrop : null;
-    function ranked({ bins, count: regionCount, middleCount }, minimum) {
-      return bins.map((bin, i) => {
-        if (!bin.indices.length) return null;
-        const before = bins[(i + binCount - 1) % binCount], after = bins[(i + 1) % binCount];
-        const area = bin.indices.length + before.indices.length + after.indices.length;
-        if (area < minimum) return null;
-        const weight = bin.weight + (before.weight + after.weight) * .56;
-        const [red, green, blue] = bin.rgb.map((value, channel) =>
-          (value + (before.rgb[channel] + after.rgb[channel]) * .56) / weight);
-        // Use a color present in the dominant band, even if its average falls between colors.
-        let closest = bin.indices[0], bestDistance = Infinity;
-        for (const index of bin.indices) {
-          const distance = (pixels[index] - red) ** 2 + (pixels[index + 1] - green) ** 2 + (pixels[index + 2] - blue) ** 2;
-          if (distance < bestDistance) {
-            closest = index;
-            bestDistance = distance;
-          }
-        }
-        return {
-          ...hueOf(pixels[closest], pixels[closest + 1], pixels[closest + 2]),
-          weight, area, share: area / regionCount,
-          centerShare: middleCount ? (bin.middleCount + before.middleCount + after.middleCount) / middleCount : 0
-        };
-      }).filter(Boolean).sort((a, b) => b.weight - a.weight);
+      const area = sum('area');
+      if (!current.ink || area < Math.max(2, count * .004)) continue;
+      let density = 0;
+      for (let j = 0; j < cellSizes.length; j++) {
+        const hits = inkCells[left * cellSizes.length + j] + inkCells[i * cellSizes.length + j]
+          + inkCells[right * cellSizes.length + j];
+        if (hits >= Math.max(2, count * .002)) density = Math.max(density, hits / cellSizes[j]);
+      }
+      const ink = sum('ink');
+      const color = hueOf(sum('inkRed') / ink, sum('inkGreen') / ink, sum('inkBlue') / ink);
+      const share = area / count, top = sum('top') / (topCount || 1);
+      if (share < .08 && (density < .17 || !sum('aboveFooter'))) continue;
+      // A concentrated burst of color (lettering, a stripe, a seal) can carry
+      // the identity of an otherwise neutral cover. Coverage quickly saturates.
+      const score = color.chroma * (.50 + .50 * color.saturation)
+        * (.48 + .52 * Math.sqrt(Math.min(1, share / .18))) * (.60 + .40 * density);
+      inks.push({ ...color, share, score, top });
     }
-    const candidates = ranked(all, Math.max(1, count * .028));
-    const dominant = area => ranked(area, Math.max(1, count * .018, area.count * .16))[0];
-    const leftColor = dominant(left), rightColor = dominant(right);
-    const centerColor = dominant(center), topColor = dominant(top), bottomColor = dominant(bottom);
-    const regional = [leftColor, rightColor, centerColor, topColor, bottomColor];
-    const substantialRegion = regional.some(color => color && color.area >= count * .045 && color.share >= .30);
-    const achromatic = !mutedBackdrop && (!candidates.length || (achromaticCount > count * .91 && !substantialRegion));
-    const distinct = [];
-    for (const color of achromatic ? [] : candidates) {
-      if (!distinct.some(other => hueDistance(other.hue, color.hue) < 24)) distinct.push(color);
-      if (distinct.length === 5) break;
-    }
-    if (mutedBackdrop && !distinct.length) distinct.push(mutedBackdrop);
-    let vivid, vividScore = 0;
-    for (const color of achromatic ? [] : [...candidates, ...regional]) {
-      if (!color || color.area < count * .05 || (color.area < count * .075 && color.share < .30)) continue;
-      // Once a color has enough support, let chroma outrank sheer coverage.
-      const score = (color.centerShare >= .20 ? 1.18 : 1) * color.chroma * (.55 + .45 * color.saturation) * Math.sqrt(Math.min(.18, color.area / count));
-      if (score > vividScore) {
-        vivid = color;
-        vividScore = score;
+    field.sort((a, b) => b.share - a.share);
+    const leading = field[0];
+    const neutralShare = neutral.frame / frameTotal;
+    const paperFrame = paper / frameTotal >= .24 && paleFrame >= upperFrame * .54 && upperFrame > 0;
+    const neutralBackdrop = !leading || neutralShare >= .58 || leading.share < .17
+      || paperFrame || shadow / frameTotal > .52;
+    const backdrop = neutralBackdrop ? undefined : leading;
+    const backdropEnd = backdrop && field.find(color => color.coverage >= Math.max(.19, backdrop.coverage * .60)
+      && hueDistance(color.hue, backdrop.hue) >= 42);
+    // Give a distinct color some extra weight when it sits on a large uniform field.
+    for (const ink of inks) {
+      if (backdrop) {
+        ink.score *= 1 + .65 * backdrop.share * Math.min(1, hueDistance(ink.hue, backdrop.hue) / 60);
       }
     }
+    inks.sort((a, b) => b.score - a.score);
+    const colors = [];
+    for (const ink of inks) {
+      if (colors.every(other => hueDistance(other.hue, ink.hue) >= 24)) colors.push(ink);
+      if (colors.length === 5) break;
+    }
+    if (!colors.length && backdrop) colors.push(backdrop);
+    const strongest = inks[0];
+    const vivid = inks.find(ink => ink.chroma > Math.max(.32, strongest.chroma * 1.35) && ink.score >= strongest.score * .60
+      && hueDistance(ink.hue, strongest.hue) >= 16) || strongest;
+    const top = inks.find(ink => ink.top >= .32 && ink.share >= .08 && ink.chroma >= vivid.chroma * .76
+      && ink.score >= vivid.score * .67);
     const mean = lightSum / count;
-    const brightBackdrop = brightNeutralCount >= count * .46 && backdropNeutral.count >= count * .52;
-    const neutralBackdrop = brightBackdrop || achromatic || !leadingBackdrop || leadingBackdrop.share < .18 || backdropNeutral.count >= count * .58;
-    const backdrop = neutralBackdrop ? undefined : leadingBackdrop;
-    const backdropEnd = backdrop && backdropColors.find(color =>
-      color.share >= Math.max(.19, backdrop.share * .60) && hueDistance(color.hue, backdrop.hue) >= 42);
-    const neutralRGB = [backdropNeutral.red, backdropNeutral.green, backdropNeutral.blue];
-    const neutralCount = backdropNeutral.count;
-    const neutralMean = neutralCount ? neutralRGB.reduce((sum, value) => sum + value, 0) / (3 * neutralCount) : 0;
-    const neutralBias = neutralCount ? neutralRGB.map(value => Math.max(-4, Math.min(4, (value / neutralCount - neutralMean) * .32))) : [0, 0, 0];
-    const backdropLight = neutralCount ? backdropNeutral.light / neutralCount : mean;
+    const neutralMean = neutral.frame ? (neutral.red + neutral.green + neutral.blue) / (3 * neutral.frame) : 0;
+    const neutralBias = [neutral.red, neutral.green, neutral.blue].map(sum =>
+      neutral.frame ? Math.max(-4, Math.min(4, (sum / neutral.frame - neutralMean) * .32)) : 0);
+    let cumulative = 0, median = 0;
+    for (; median < 63; median++) {
+      cumulative += lights[median];
+      if (cumulative >= frameTotal * .5) break;
+    }
+    const backdropLight = neutralBackdrop && neutral.frame ? neutral.light / neutral.frame : backdrop?.level ?? mean;
+    const frameMedian = (median + .5) / 64;
+    const fieldLight = paperFrame || paper / frameTotal >= .45 ? .82 * paperLight / paper + .18 * frameMedian
+      : .62 * frameMedian + .38 * backdropLight;
+    const brightBackdrop = paperFrame || paper / frameTotal >= .45 || fieldLight >= .59;
     return {
-      colors: distinct, achromatic, neutralBackdrop, brightBackdrop, neutralBias, backdrop, backdropEnd, backdropLight,
-      center: centerColor, top: topColor, vivid,
-      mean, bottomLight: bottom.count ? bottomLightSum / bottom.count : mean,
-      detail: Math.sqrt(Math.max(0, squared / count - mean ** 2))
+      colors, achromatic: !colors.length, neutralBackdrop, brightBackdrop, neutralBias, backdrop, backdropEnd,
+      backdropLight, fieldLight, top, vivid, mean, bottomLight: bottomCount ? bottomSum / bottomCount : mean,
+      detail: Math.sqrt(Math.max(0, squared / count - mean * mean))
     };
   }
 
@@ -4674,40 +4669,50 @@
     const achromatic = sample.achromatic || !sample.colors.length;
     const neutralBackdrop = achromatic || sample.neutralBackdrop || !sample.backdrop;
     const neutralRecipe = NEUTRAL_SURFACES[style] || NEUTRAL_SURFACES.balanced;
-    const [surface, depth] = neutralBackdrop
-      ? neutralRecipe[sample.brightBackdrop || sample.backdropLight >= .64 ? 'bright' : 'dim']
-      : [recipe.surface, recipe.depth];
+    const automatic = style === 'balanced' || style === 'calm' || style === 'contrast';
+    const lightSurface = style === 'light' || automatic && sample.brightBackdrop;
+    const [base, recipeDepth] = neutralBackdrop || lightSurface
+      ? neutralRecipe[lightSurface ? 'bright' : 'dim'] : [recipe.surface, recipe.depth];
+    // Map the image's exposure into a readable UI range, keeping a black sleeve,
+    // a mid-grey photograph and bright paper at different depths.
+    const exposure = sample.fieldLight;
+    let surface = base;
+    if (automatic) {
+      surface = lightSurface ? base - .55 * Math.max(0, .90 - exposure)
+        : Math.max(.030, Math.min(.32, base - .12 + exposure * .36));
+    }
+    const depth = neutralBackdrop && automatic && !lightSurface ? recipeDepth * (.46 + Math.min(.95, sample.detail * 2.8)) : recipeDepth;
     const dominant = sample.colors[0];
-    const center = sample.center || dominant;
-    const top = !achromatic && sample.top?.share >= .26 && sample.top.centerShare >= .30
-      && sample.top.chroma >= (sample.vivid?.chroma || 0) * .76 ? sample.top : null;
-    const feature = top || sample.vivid || center;
+    const feature = sample.top || sample.vivid || dominant;
     const alternate = !achromatic && sample.colors.find(color => hueDistance(color.hue, feature.hue) >= 22);
     const backdrop = sample.backdrop;
     const backdropEnd = sample.backdropEnd || backdrop;
     const secondary = alternate || feature;
     const neutral = light => neutralTone(sample.neutralBias, light);
     const tone = (color, light, strength = saturation) => achromatic ? neutral(light) : coverTone(color, strength, light);
-    const surfaceTone = (color, light) => neutralBackdrop ? neutral(light) : tone(color, light, saturation * (.76 + .18 * color.saturation));
+    const safeSurface = color => lightSurface || luminance(color) <= .158 ? color : tintedInk(color, ['#FFFFFF'], 5.05);
+    const surfaceTone = (color, light) => safeSurface(neutralBackdrop ? neutral(light) :
+      tone(color, light, Math.min(saturation, color.saturation * (lightSurface ? .92 : 1.2))));
     const background = surfaceTone(backdrop, surface);
-    const gradientEnd = neutralBackdrop ? neutral(surface + depth) : coverGradient(backdropEnd, recipe, surface + depth);
+    const gradientEnd = neutralBackdrop || lightSurface ? surfaceTone(backdropEnd, surface + depth)
+      : safeSurface(coverGradient(backdropEnd, { ...recipe, saturation: Math.min(saturation, backdropEnd.saturation * 1.28) }, surface + depth));
     const panel = surfaceTone(backdrop, surface + depth * .5);
-    const lightSurface = surface > .5;
     const accentLight = lightSurface ? Math.min(recipe.accent, .44) : recipe.accent;
     const textLight = lightSurface ? Math.min(recipe.text, .16) : recipe.text;
     const spectrumLight = lightSurface ? Math.min(recipe.spectrum, .40) : recipe.spectrum;
     const featuredTone = (color, light) => achromatic ? neutral(light) : coverAccentTone(color, light, vivid, lightSurface);
     const accent = tintedInk(featuredTone(feature, accentLight), [background, panel], 3);
-    const ink = !achromatic && (top || sample.vivid) && !lightSurface
+    const ink = !achromatic && (sample.top || sample.vivid) && !lightSurface
       ? featuredTone(feature, textLight) : tone(feature, textLight, vivid * .85);
-    const text = tintedInk(ink, [background, gradientEnd, panel], lightSurface ? 6 : 4.5);
+    const textInk = !achromatic && feature.share < .08 ? mixHex(ink, neutral(textLight), .58) : ink;
+    const text = tintedInk(textInk, [background, gradientEnd, panel], lightSurface ? 6 : 4.5);
     const secondaryTint = mixHex(text, tone(secondary, textLight + (lightSurface ? .08 : -.09), vivid * .71), .52);
     const textSecondary = tintedInk(secondaryTint, [background, gradientEnd, panel], 4.5);
     const range = lightSurface ? -.07 : .07;
     // Keep the spectrum in the background family, lifting its brightness.
     // Avoid a grey RGB midpoint when the foreground and background are complementary.
     const spectrumColor = !neutralBackdrop && hueDistance(backdrop.hue, feature.hue) > 24 ? backdrop : feature;
-    const auraColor = top || sample.vivid || dominant;
+    const auraColor = feature;
     return {
       sample,
       accent, background, gradientEnd, panel, text, textSecondary,
@@ -4734,6 +4739,7 @@
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 48;
       const draw = canvas.getContext('2d', { willReadFrequently: true });
+      draw.imageSmoothingQuality = 'high';
       draw.drawImage(media.element, 0, 0, 48, 48);
       const sample = extractCoverColors(draw.getImageData(0, 0, 48, 48).data, 48, 48);
       return sample ? paletteFromSample(sample, 'balanced') : null;
@@ -4819,7 +4825,7 @@
       playlistSearchFill: palette.panel, playlistSearchText: palette.text,
       navigationFill: palette.panel, navigationText: palette.text
     };
-    const keepLightSurfaces = palette.sample.neutralBackdrop || t.smartPaletteStyle === 'light';
+    const keepLightSurfaces = palette.sample.neutralBackdrop || palette.sample.brightBackdrop || t.smartPaletteStyle === 'light';
     for (const [toggle, { fields }] of Object.entries(SMART_GROUPS)) {
       const strength = t[toggle] ? t.smartStrength * t[toggle + 'Amount'] / 10_000 : 0;
       if (!strength) continue;
@@ -4981,15 +4987,15 @@
     else if (paletteUsesSeparateSurfaces === theme.separateSurfaces) return;
     paletteUsesSeparateSurfaces = theme.separateSurfaces;
     $('ymc-palette').hidden = !suggestedPalette;
-    if (suggestedPalette) {
-      const color = makePaletteVariant(suggestedPalette, paletteVariant);
+    const variantPalette = makePaletteVariant(suggestedPalette, paletteVariant);
+    if (variantPalette) {
+      const color = variantPalette;
       $('ymc-palette-spectrum').style.background = `linear-gradient(90deg,${color.spectrumStart},${color.spectrumMid},${color.spectrumEnd})`;
       $('ymc-palette-spectrum').style.color = readableText(theme.text, color.spectrumStart);
       $('ymc-palette-sidebar').hidden = !theme.separateSurfaces;
       $('ymc-palette-sidebar').style.background = `linear-gradient(90deg,${color.sidebar},${color.sidebarEnd})`;
       $('ymc-palette-sidebar').style.color = readableText(theme.text, color.sidebar);
     }
-    const variantPalette = makePaletteVariant(suggestedPalette, paletteVariant);
     const colors = Object.entries(variantPalette ?? {}).filter(([key, value]) =>
       typeof value === 'string' && (theme.separateSurfaces || !['sidebar', 'sidebarEnd', 'player'].includes(key)));
     $('ymc-palette-opacity').textContent = suggestedPalette

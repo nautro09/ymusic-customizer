@@ -235,7 +235,8 @@ for (const style of styleNames) {
 }
 
 const black = pixelSample(() => [0, 0, 0, 255]);
-const white = pixelSample((x, y) => {
+const white = pixelSample(() => [250, 250, 250, 255]);
+const smallLogo = pixelSample((x, y) => {
   if (x >= 18 && x < 28 && y >= 12 && y < 37) return [40, 40, 40, 255];
   if (x >= 4 && x < 12 && y >= 4 && y < 12) return [138, 24, 197, 255]; // Small publisher logo.
   return [250, 250, 250, 255];
@@ -243,6 +244,9 @@ const white = pixelSample((x, y) => {
 const whiteWithFooter = pixelSample((x, y) => y >= 44 && x >= 6 && x < 42
   ? [198, 20, 126, 255] : [250, 250, 250, 255]);
 assert.ok(white.achromatic && black.achromatic);
+const logoPalette = paletteFromSample(smallLogo, 'balanced');
+assert.ok(spread(logoPalette.background) < 5 && withinHue(logoPalette.accent, 279, 14, 50),
+  'a compact mark should supply an accent on a white field');
 assert.ok(whiteWithFooter.achromatic, 'a colorful footer should not tint a nearly white cover');
 const whiteTheme = paletteFromSample(white, 'balanced');
 assert.ok(Math.min(...channels(whiteTheme.background)) >= 235);
@@ -297,4 +301,21 @@ assert.ok(!transparentEdges.neutralBackdrop && !transparentEdges.achromatic);
 assert.ok(spread(paletteFromSample(transparentEdges, 'balanced').background) > 35);
 
 assert.equal(extractCoverColors(new Uint8ClampedArray(16), 2, 2), null);
+const seal = pixelSample((x, y) => x >= 36 && x < 42 && y >= 4 && y < 9
+  ? [218, 32, 29, 255] : [19, 19, 19, 255]);
+const noise = pixelSample((x, y) => (x + y * 48) % 79 === 0 ? [218, 32, 29, 255] : [19, 19, 19, 255]);
+assert.ok(withinHue(paletteFromSample(seal, 'balanced').accent, 1, 10, 70));
+assert.ok(noise.achromatic, 'the same number of isolated speckles should not produce a red theme');
+const photo = pixelSample((x, y) => { const gray = 45 + x * 2 + y; return [gray, gray, gray, 255]; });
+assert.ok(channels(paletteFromSample(photo, 'balanced').background)[0] >
+  channels(paletteFromSample(seal, 'balanced').background)[0] + 20);
+const portraitOnPaper = pixelSample((x, y) => (y < 12 || x > 38) ? [248, 246, 245, 255] : [109, 72, 49, 255]);
+assert.ok(portraitOnPaper.brightBackdrop && portraitOnPaper.neutralBackdrop);
+const jade = pixelSample(() => [48, 204, 139, 255]);
+for (const style of styleNames) {
+  const palette = paletteFromSample(jade, style);
+  for (const surface of [palette.background, palette.gradientEnd, palette.panel]) {
+    assert.ok(contrastRatio(palette.text, surface) >= 4.5 && contrastRatio(palette.textSecondary, surface) >= 4.5);
+  }
+}
 console.log('PASS: validation, migration, area-based cover backgrounds, single-hue auto spectrum, neutral artwork and contrast');
