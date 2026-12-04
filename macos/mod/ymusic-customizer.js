@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.12.0 for Windows and macOS. MIT.
+ * YMusic Customizer v0.12.1 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.12.0';
+  const version = '0.12.1';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -1864,10 +1864,12 @@
   }
 
   function renderNavMenu() {
-    if (editorTab !== 'layout' || activeDialog !== 'editor') return;
+    if (activeDialog !== 'editor') return;
     const list = $('ymc-sidebar-items');
     const rows = orderedNav(theme);
     const hidden = new Set(navIds(theme.sidebarHidden));
+    rows.push({ key: 'profile-avatar', label: 'Иконка профиля' });
+    if (theme.hideNavAvatar) hidden.add('profile-avatar');
     const key = JSON.stringify([theme.sidebarDock, rows.map(({ key, label }) => [key, label, hidden.has(key)])]);
     if (key === navMenuKey) return;
     navMenuKey = key;
@@ -1885,20 +1887,21 @@
         ['visibility', hidden.has(id) ? 'Показать' : 'Скрыть', hidden.has(id) ? 'Показать' : 'Скрыть'],
         ['up', '↑', 'Переместить выше'], ['down', '↓', 'Переместить ниже']
       ]) {
+        if (id === 'profile-avatar' && command !== 'visibility') continue;
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn';
         button.textContent = text;
         button.setAttribute('aria-label', description + ': ' + label);
         button.dataset.navAction = command;
-        button.disabled = command === 'up' && !i || command === 'down' && i === rows.length - 1;
+        button.disabled = command === 'up' && !i || command === 'down' && i === rows.length - 2;
         row.append(button);
       }
       fragment.append(row);
     }
     list.replaceChildren(fragment);
     const status = theme.sidebarDock === 'native' ? 'В штатном режиме разделы и закреплённое сохраняют свои группы.' :
-      'Профиль и кнопка Customizer остаются доступны.';
+      'Кнопка Customizer остаётся доступна.';
     setText($('ymc-sidebar-status'), rows.length ? status : 'Пункты появятся, когда клиент загрузит панель.');
     if (refocus) [...list.children].find(el => el.dataset.navKey === refocus)
       ?.querySelector('[data-nav-action="' + action + '"]:not(:disabled)')?.focus({ preventScroll: true });
@@ -2171,7 +2174,7 @@
       nav?.removeAttribute('data-ymc-nav-compact');
     }
 
-    navEntries = nav && (edit || editorTab === 'layout' && activeDialog === 'editor') ? discoverNav(nav) : [];
+    navEntries = nav && (edit || activeDialog === 'editor' && (editorTab === 'layout' || $('ymc-home-sidebar').hasAttribute('data-picked'))) ? discoverNav(nav) : [];
     decorateNav(nav, profile, { available, move, edit, collapsed });
     const view = move ? [theme.sidebarDock, theme.sidebarAlign, theme.sidebarCompact].join('/') : '';
     if (view !== navView) {
@@ -2207,6 +2210,15 @@
     }
   }
 
+  const glassControls = ':is([class*="FullscreenPlayerDesktopControls_root__"] button,button[class*="FullscreenPlayerDesktopButton_button__"],[class*="FullscreenPlayerDesktop_closeButton__"])';
+  function moveGlassLight(event) {
+    const button = event.target.closest?.(glassControls);
+    if (!button || !theme.fullscreenGlass || !isStyled()) return;
+    const box = button.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    button.style.setProperty('--ymc-light-x', 100 * (event.clientX-box.left)/box.width + '%');
+    button.style.setProperty('--ymc-light-y', 100 * (event.clientY-box.top)/box.height + '%');
+  }
   function fullscreenStyles(t, backdrop, paint) {
     const root = ':is('+SELECTOR.fullscreen+')';
     const layout = root+' [class*="FullscreenPlayerDesktopContent_root__"]';
@@ -2220,22 +2232,23 @@
       ${t.fullscreenTheme ? `${root}{background:${paint(t.background)} ${backdrop} center/cover!important;isolation:isolate;color:${paint(t.text)}}
         ${root} > :is([data-ymc-pattern],[data-ymc-app-backdrop]){inset:0;position:absolute}
         ${root} [class*="SyncLyricsLine_root__"]{color:${paint(t.text)}!important}` : ''}
-      ${t.fullscreenGlass ? `${root} :is([class*="FullscreenPlayerDesktopControls_root__"] button,[class*="FullscreenPlayerDesktop_closeButton__"]){
-        background:linear-gradient(145deg,#fff3,#ffffff08),${paint(rgba(t.panel,32))}!important;backdrop-filter:blur(15px) saturate(155%);
-        box-shadow:inset 0 1px 1px #fffa,inset 0 -1px 1px #ffffff38,0 2px 8px #0002;border-radius:999px}` : ''}
+      ${t.fullscreenGlass ? `${root} ${glassControls}{
+        background:linear-gradient(155deg,#ffffff42 0%,#ffffff0d 38%,transparent 66%,#ffffff1c),${paint(rgba(t.panel,32))}!important;
+        backdrop-filter:blur(16px) saturate(155%);box-shadow:inset 0 1px 1px #fffa,inset 0 -1px 1px #ffffff40,0 2px 8px #0003;border-radius:999px}
+        ${root} ${glassControls}:is(:hover,:active){background:radial-gradient(ellipse at var(--ymc-light-x,50%) var(--ymc-light-y,25%),#ffffff55,#ffffff08 75%),${paint(rgba(t.panel,32))}!important}
+        @media(prefers-reduced-motion:no-preference){${root} ${glassControls}{transition:scale .24s cubic-bezier(.2,1.6,.4,1)}${root} ${glassControls}:active{scale:1.055}}` : ''}
       ${sizes ? `${layout}{--fullscreen-player-poster-size-px:${sizes[0]};--fullscreen-player-content-size-px:${sizes[1]};--fullscreen-player-height-px:min(74dvh,calc(${sizes[0]} + 9rem))}
         ${layout} [class*="SyncLyricsLine_root__"]{font-size:clamp(18px,${t.fullscreenLayout==='theater'?'3.5':'2.6'}vw,72px)}` : ''}
-      [data-ymc-replaced]{display:none!important}
-      .ymc-lyric-word{display:inline-block;opacity:.5}
-      .ymc-lyric-word[data-sung]{opacity:1;color:${paint(readableText(t.accent,t.background))}}
-      @media(prefers-reduced-motion:no-preference){
-        [data-ymc-lyric=drop] [data-sung] > span{display:inline-block;animation:ymc-letter-drop .34s both;animation-delay:var(--delay)}
-        [data-ymc-lyric=glide] [data-sung]{animation:ymc-word-glide .3s ease-out both}
-        [data-ymc-lyric=type] [data-sung] > span{animation:ymc-letter-type .12s steps(1) both;animation-delay:var(--delay)}
-      }
-      @keyframes ymc-letter-drop{from{transform:translateY(-.46em);opacity:.2}}
-      @keyframes ymc-word-glide{from{transform:translateX(-.35em);opacity:.2}}
-      @keyframes ymc-letter-type{from{opacity:0}to{opacity:1}}
+      [data-ymc-replaced]{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden}
+      [data-ymc-lyric]{pointer-events:none}
+      .ymc-lyric-word{display:inline-block;white-space:nowrap;opacity:.47}
+      .ymc-lyric-word[data-sung]{opacity:1}
+      [data-ymc-lyric=highlight] .ymc-lyric-word[data-current]{
+        background:linear-gradient(90deg,currentColor var(--fill),color-mix(in srgb,currentColor 47%,transparent) var(--fill));
+        background-clip:text;-webkit-text-fill-color:transparent}
+      [data-ymc-lyric=glide] .ymc-lyric-word[data-current]{transform:translateX(calc(-.15em * (1 - var(--enter))));opacity:calc(.47 + .53 * var(--enter))}
+      [data-ymc-lyric=drop] .ymc-lyric-word > span{display:inline-block;transform:translateY(calc(-.18em * (1 - var(--reveal,1))));opacity:calc(.47 + .53 * var(--reveal,1))}
+      [data-ymc-lyric=type] .ymc-lyric-word > span{opacity:var(--reveal,1)}
     `;
   }
 
@@ -5803,6 +5816,9 @@
     .head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
     .btn.primary{background:var(--hover);border-color:var(--accent)}
     .shade{position:fixed;inset:0;background:#090610ad;pointer-events:auto}
+    #ymc-pick-surface{position:fixed;inset:0 var(--ymc-dock) 0 0;pointer-events:auto;cursor:crosshair;-webkit-app-region:no-drag;touch-action:none}
+    #ymc-pick-outline{position:fixed;pointer-events:none;outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+    #ymc-editor[data-pick-filter] :is(#ymc-guide-offer,#ymc-shop-nav){display:none!important}
 
     #ymc-editor{position:fixed;inset:0 0 0 auto;width:var(--ymc-dock);pointer-events:auto;display:flex;flex-direction:column;-webkit-app-region:no-drag}
     .panel{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-left:1px solid var(--border);padding:0 clamp(10px,2vw,20px) 24px}
@@ -6091,6 +6107,7 @@
       <p id="ymc-builder-warning" role="status"></p>
       <footer><button class="btn" id="ymc-builder-undo" aria-label="Отменить действие">↶</button><button class="btn" id="ymc-builder-redo" aria-label="Вернуть действие">↷</button><button class="btn" id="ymc-builder-cancel">Отмена</button><button class="btn primary" id="ymc-builder-save">Сохранить</button></footer>
     </aside>
+    <div id="ymc-pick-surface" hidden></div><div id="ymc-pick-outline" hidden></div>
     <div id="ymc-editor" hidden>
       <div id="ymc-resize" role="separator" aria-orientation="vertical" aria-label="Ширина редактора" aria-controls="ymc-panel"
         tabindex="0" title="Перетащите край. Стрелки меняют ширину, двойной щелчок возвращает минимум."></div>
@@ -6111,6 +6128,7 @@
             <button id="ymc-compare" class="btn" aria-pressed="false" title="Сравнить свою тему со штатным оформлением">Оригинал</button>
           </div>
           <div id="ymc-settings-results" class="settings-results" hidden></div>
+          <p id="ymc-pick-hint" class="muted" role="status" hidden></p>
           <div id="ymc-preview-toolbar" class="preview-toolbar" hidden>
             <p id="ymc-preview-message" class="muted" role="status"></p>
             <button id="ymc-preview-apply" class="btn primary" type="button">Применить</button>
@@ -6416,7 +6434,6 @@
               ${check('hideVibeVolume', 'Скрыть громкость')}${check('hideVibeMenu', 'Скрыть контекстное меню')}`)}
           </section>
           <section id="ymc-home-sidebar"><h3>Панель навигации</h3>
-            ${check('hideNavAvatar','Скрыть иконку профиля')}${check('hideCornerPromo','Скрыть уведомления и промо в углу')}
             ${check('navCustomColor','Свой цвет панели навигации')}
             ${whenAvailable('sidebar', 'navCustomColor', `
               <div class="grid">${swatch('sidebar', 'Боковая панель')}</div>
@@ -6537,7 +6554,8 @@
             ${check('hideVibeTrack', 'Скрыть строку трека целиком')}
             ${whenAvailable('vibeTrackOpacity', 'hideVibeTrack', range('vibeTrackOpacity', 'Подложка строки трека'))}
           </section>
-          <section id="ymc-home-badges"><h3>Значки в правом нижнем углу</h3>
+          <section id="ymc-home-badges"><h3>Уведомления и значки</h3>
+            ${check('hideCornerPromo','Скрыть уведомления и промо в правом верхнем углу')}
             ${check('showCornerAppVersion', 'Показывать версию Яндекс Музыки')}
             ${check('showCornerLoaderVersion', 'Показывать версию загрузчика мода')}
             ${check('showCornerAudioFormat', 'Показывать формат аудио (FLAC, AAC, MP3)')}
@@ -6548,12 +6566,13 @@
           ${paneIntro('fullscreen')}
           <section id="ymc-full-stage"><h3>Оформление плеера</h3>
             ${check('fullscreenTheme','Фон, узоры и палитра темы')}
-            ${check('fullscreenGlass','Стеклянные кнопки управления')}
+            ${check('fullscreenGlass','Liquid Glass · стеклянные кнопки управления')}
             <label>Раскладка<select data-prop="fullscreenLayout"><option value="native">Штатная</option><option value="auto">По размеру окна</option><option value="compact">Компактная</option><option value="wide">Широкая</option><option value="theater">Большой экран</option></select></label>
           </section>
           <section id="ymc-full-lyrics"><h3>Текст трека</h3>
             ${check('wordSync','Подсвечивать слова в такт вокалу')}
-            <p class="muted">Когда открыт текст, поиск на lrc.red использует название и исполнителя. Для треков без меток слов действует построчная синхронизация.</p>
+            <p class="muted">Customizer ищет метки слов на lrc.red по названию и исполнителю. Если доступны только метки строк, время каждого слова рассчитывается приблизительно.</p>
+            <p id="ymc-lyric-source" class="muted" role="status"></p>
             <label>Эффект текста<select data-prop="lyricEffect"><option value="highlight">Подсветка</option><option value="drop">Падающие буквы</option><option value="glide">Скольжение</option><option value="type">Печатная машинка</option></select></label>
           </section>
         </div>
@@ -6866,7 +6885,7 @@
     'ymc-home-motion': ['Скорость, карточки, аура и фон', 'motionEnabled'],
     'ymc-home-portrait': ['Мягкая аура, обводка и плотное свечение в такт'],
     'ymc-home-track': ['Карточка трека, размер обложки и расположение названий'],
-    'ymc-home-badges': ['Версии приложения и мода, формат аудио'],
+    'ymc-home-badges': ['Угловые промо, версии приложения и мода, формат аудио'],
     'ymc-player-layout': ['Размер, расположение и полоса прогресса'],
     'ymc-player-buttons': ['Видимые элементы и их цвета'],
     'ymc-player-overlay': ['Отдельное окно управления', 'playerOverlay'],
@@ -7405,36 +7424,63 @@
     const index = [];
     let pickedSections = null, picking = false;
     const pick = $('ymc-pick-setting'), clear = $('ymc-clear-pick');
-    const endPick = () => { picking=false; document.documentElement.removeAttribute('data-ymc-picking'); pick.setAttribute('aria-pressed','false'); };
-    const resetPick = () => { endPick(); pickedSections=null; clear.hidden=true; render(); };
+    const surface = $('ymc-pick-surface'), outline = $('ymc-pick-outline'), hint = $('ymc-pick-hint');
+    const endPick = () => {
+      picking = false;
+      surface.hidden = outline.hidden = true;
+      pick.setAttribute('aria-pressed','false');
+    };
+    const resetPick = () => { endPick(); pickedSections=null; clear.hidden=hint.hidden=true; render(); };
     pick.onclick = () => {
       if (picking) return resetPick();
-      picking=true;clear.hidden=false;pick.setAttribute('aria-pressed','true'); document.documentElement.setAttribute('data-ymc-picking','');
+      picking = true;
+      surface.hidden = clear.hidden = hint.hidden = false;
+      hint.textContent = 'Наведите прицел на элемент Яндекс Музыки и нажмите. Esc — отмена.';
+      pick.setAttribute('aria-pressed','true');
     };
     clear.onclick = resetPick;
     const groups = [
+      [NAV_AVATAR + ',' + NAV_ENTRY + ',[data-ymc-nav-cell]','home-sidebar'],
+      ['[data-test-id="MAIN_PAGE_ENTRY_POINT_BUTTON"],[class*="MainPageEntryPointButton_root__"],[class*="NotificationsInitializer_notificationContainer__"]','home-badges'],
       ['[data-test-id="SYNC_LYRICS_LINE"]','full-lyrics'],[SELECTOR.fullscreen,'full-stage full-lyrics'],
       [PORTRAIT,'home-portrait home-hero home-builder'],[SELECTOR.vibeArtist,'home-hero home-builder'],
       ['[data-ymc-wave-clock]','home-clock home-builder'],[coverBlock,'home-track home-builder'],
       [VIBE_TRANSPORT,'home-buttons home-visibility home-track home-builder'],[SELECTOR.vibeWheel,'home-wave home-builder'],
       [SELECTOR.sidebar,'home-sidebar'],[SELECTOR.navigation,'playlists-navigation'],[SELECTOR.liked,'theme-heart'],
+      [VIBE_TRACK_NAME + ',' + VIBE_TIMECODE,'home-track'],[VIBE_HERO,'home-hero home-builder'],
       [SELECTOR.player,'player-buttons player-layout theme-bar theme-surfaces theme-spectrum'],
       [SELECTOR.vibe,'home-animation home-builder home-hero'],[PLAYLIST,'playlists-gradient playlists-buttons playlists-details'],
       [SELECTOR.cards,'theme-surfaces theme-fonts home-motion']
     ];
-    const intercept = e => {
-      if (!picking || e.composedPath().includes(host)) return;
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (e.type !== 'click') return;
-      const hit = e.composedPath().filter(node => node instanceof Element)
-        .map(node => groups.find(([selector]) => node.matches(selector))).find(Boolean);
-      const ids = hit ? hit[1].split(' ') : [];
-      pickedSections = new Set((ids.length ? ids : ['theme-palette','theme-background','theme-pattern','theme-fonts']).map(id=>'ymc-'+id));
+    const pickTarget = event => {
+      for (let node of document.elementsFromPoint(event.clientX,event.clientY)) {
+        if (node === host || node === document.body || node === document.documentElement) continue;
+        for (let parent = node; parent && parent !== document.body; parent = parent.parentElement) {
+          const group = groups.find(([selector]) => parent.matches(selector));
+          if (group) return {node:parent, ids:group[1].split(' ')};
+        }
+      }
+      return {node:null, ids:['theme-smart','theme-background','theme-pattern']};
+    };
+    surface.onpointermove = event => {
+      const {node,ids} = pickTarget(event);
+      outline.hidden = !node;
+      if (node) {
+        const {x,y,width,height} = node.getBoundingClientRect();
+        Object.assign(outline.style,{left:x+'px',top:y+'px',width:width+'px',height:height+'px'});
+      }
+      setText(hint, ids.map(id => $('ymc-'+id)?.querySelector('h3')?.textContent.trim()).filter(Boolean).join(' · '));
+    };
+    surface.onpointerleave = () => { outline.hidden = true; };
+    surface.onclick = event => {
+      const {ids} = pickTarget(event);
+      pickedSections = new Set(ids.map(id=>'ymc-'+id));
       endPick(); render();
+      if (pickedSections.has('ymc-home-sidebar')) syncSidebar(desktopNavbar(), Boolean(document.fullscreenElement));
       for (const section of shadow.querySelectorAll('[data-picked]')) setSettingsSection(section, true, true);
       $('ymc-editor').querySelector('.panel').scrollTop = 0;
+      setText(hint,'Показаны настройки выбранного элемента. × — показать все.');
     };
-    for (const event of ['pointerdown','mousedown','pointerup','mouseup','click']) window.addEventListener(event, intercept, true);
     window.addEventListener('keydown',e=>{ if (e.key==='Escape' && (picking || pickedSections)) {e.preventDefault();e.stopImmediatePropagation();resetPick();} },true);
     const resetButtons = [];
     for (const section of shadow.querySelectorAll('[data-pane] section[id]')) {
@@ -7644,10 +7690,10 @@
     } catch { return {}; }
   }
 
-  function discordTrack(player) {
+  function discordTrack(player, modelNode = player) {
     const track = trackInfo(player);
     const session = navigator.mediaSession;
-    const model = discordModelTrack(player, track.title);
+    const model = discordModelTrack(modelNode, track.title);
     const id = value => /^[1-9]\d{0,19}$/.test(String(value)) ? String(value) : '';
     let trackId = id(model.entity?.id);
     let albumId = id(model.entity?.albumId) || id(model.entity?.albums?.[0]?.id);
@@ -7786,7 +7832,7 @@
       'Выберите мягкую ауру, обводку или плотное свечение. У плотного свечения мягкие края, а пульс заметнее. Цвет можно взять из темы, подобрать по фону или задать вручную. «Пульсировать в такт музыке» усиливает ауру на басовых ударах. Настройте силу, чувствительность и затухание. Силу можно поднять до 250%. Пульсация работает даже при скрытом эквалайзере.'],
     ['layout', 'ymc-home-track', 'Обложка и строка трека',
       'Выберите, где показывать название и исполнителя. При перестановке название будет сверху, а исполнитель в строке. В режиме пустой строки сверху тоже будет название. В обоих режимах время видно при наведении и фокусе с клавиатуры. Карточка добавляет к обложке название и исполнителя. Она совместима с адаптивным размером.'],
-    ['layout', 'ymc-home-badges', 'Значки в правом нижнем углу',
+    ['layout', 'ymc-home-badges', 'Уведомления и значки',
       'Здесь можно по отдельности убрать номер версии Яндекс Музыки, версию загрузчика и формат аудио, например FLAC. Показать можно только значки, которые предоставляет клиент или загрузчик.'],
     ['player', 'ymc-player-layout', 'Конструктор нижнего плеера',
       'Плавающая компоновка даёт плееру боковые отступы и скруглённую подложку. Подстройте высоту, размеры обложки и управления, текст и интервалы. Полосу прогресса можно сделать постоянно видимой или показывать при фокусе. На узкой панели центральный режим использует обычный ряд.'],
@@ -7818,6 +7864,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.12.1', notes:['Подсветка использует метки слов или рассчитывает их время по строке. Эффекты следуют за перемоткой.','Прицел обводит элемент перед выбором. Иконка профиля находится в списке навигации, а угловые промо — в разделе уведомлений.'], steps:['ymc-full-lyrics','ymc-full-stage','ymc-home-sidebar','ymc-home-badges'] },
     { version:'0.12.0', notes:['Полноэкранный плеер получил свою вкладку, фон темы, раскладки и эффекты текста с поддержкой TTML.','Прицел оставляет только связанные блоки. Появились переключатели промо, аватара и выравнивания реакции на громкость.'], steps:['ymc-full-stage','ymc-full-lyrics'] },
     { version:'0.11.0', notes:['Крупные виджеты с предпросмотром, регулировка за края и поиск настроек по элементу.','Часы с перспективой, независимые кнопки волны и отдельная панель навигации.'], steps:['ymc-home-builder','ymc-home-clock','ymc-home-buttons','ymc-home-sidebar','ymc-theme-surfaces'] },
     { version: '0.5.6', notes: ['Проверка и установка обновлений из Customizer.'],
@@ -8464,8 +8511,9 @@
       const words = Array.from(line.querySelectorAll('span[begin]')).filter(span => !span.querySelector('span[begin]'))
         .map(span => ({key: lyricKey(span.textContent), start: lyricSeconds(span.getAttribute('begin')), end: lyricSeconds(span.getAttribute('end'))}))
         .filter(word => word.key && Number.isFinite(word.start));
-      return {key: words.map(w => w.key).join(''), words};
-    }).filter(row => row.words.length);
+      return {key: words.map(w => w.key).join('') || lyricKey(line.textContent), words,
+        start: lyricSeconds(line.getAttribute('begin')), end: lyricSeconds(line.getAttribute('end'))};
+    }).filter(row => row.key && (row.words.length || Number.isFinite(row.start)));
   }
 
   let lyricsRequest, lyricsTrack = '', timedLines = [], lyricView, lyricFrame;
@@ -8476,10 +8524,24 @@
     lyricView.native.removeAttribute('data-ymc-replaced');
     lyricView = undefined;
   }
+  // The client keys each Swiper slide with its native fromSec:toSec interval.
+  function nativeLyricInterval(active) {
+    const slide = active.closest('[data-test-id="SYNC_LYRICS_LINE"],[class*="SyncLyricsScroller_line_active__"]');
+    const fiberKey = slide && Object.keys(slide).find(key => key.startsWith('__reactFiber$'));
+    let fiber = fiberKey && slide[fiberKey];
+    for (let depth = 0; fiber && depth < 24; depth++, fiber = fiber.return) {
+      const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?|undefined)$/.exec(fiber.key);
+      if (match) return {start:Number(match[1]), end:Number(match[2])};
+    }
+    return {};
+  }
+
   function syncLyrics(root) {
-    const active = root?.querySelector('[class*="SyncLyricsScroller_line_active__"] [class*="SyncLyricsLine_root__"]');
-    const track = active && discordTrack(nativePlayer());
-    const key = active && theme.wordSync && track.title && track.artist ? JSON.stringify([track.trackId,track.title,track.artist]) : '';
+    const effect = reducedMotion() ? 'highlight' : theme.lyricEffect;
+    const enabled = theme.wordSync || effect !== 'highlight';
+    const player = root && enabled && nativePlayer();
+    const track = root && enabled && discordTrack(player,root);
+    const key = track && theme.wordSync && track.title && track.artist ? JSON.stringify([track.trackId,track.title,track.artist]) : '';
     if (key !== lyricsTrack) {
       lyricsRequest?.abort();
       lyricsTrack = key;
@@ -8487,63 +8549,124 @@
       if (key) {
         const controller = lyricsRequest = new AbortController();
         fetchTimedLyrics(track, AbortSignal.any([controller.signal,AbortSignal.timeout(9000)])).then(lines => {
-          if (!controller.signal.aborted) { timedLines = lines; refresh(false); }
+          if (!controller.signal.aborted && lines.length) { timedLines = lines; refresh(false); }
         }).catch(() => {});
       }
     }
-    const effect = reducedMotion() ? 'highlight' : theme.lyricEffect;
-    if (!active || (!key && effect === 'highlight')) { clearLyricView(); return; }
+    const slide = enabled && root?.querySelector('[class*="SyncLyricsScroller_line_active__"]');
+    const active = slide && slide.querySelector('[class*="SyncLyricsLine_root__"]:not([data-ymc-lyric])');
+    const source = $('ymc-lyric-source');
+    if (!active || !active.textContent.trim()) {
+      clearLyricView();
+      setText(source,'');
+      return;
+    }
     const text = active.textContent;
-    const matches = timedLines.filter(line => line.key === lyricKey(text));
-    const line = matches.reduce((best,row) => !best || Math.abs(row.words[0].start-track.position) < Math.abs(best.words[0].start-track.position) ? row : best, null);
-    if (!line && effect === 'highlight') { clearLyricView(); return; }
-    if (lyricView?.native === active && lyricView.line === line && lyricView.effect === effect && lyricView.text === text) return;
+    if (lyricView?.native === active && lyricView.table === timedLines && lyricView.effect === effect &&
+        lyricView.text === text && lyricView.layer.isConnected && lyricView.key === key) return;
+    const interval = nativeLyricInterval(active);
+    const position = Number.isFinite(track.position) ? track.position : interval.start ?? 0;
+    const reference = interval.start ?? position;
+    const distance = row => Math.abs((row.words[0]?.start ?? row.start) - reference);
+    const candidates = timedLines.filter(row => row.key === lyricKey(text));
+    const line = candidates.reduce((best,row) => !best || distance(row) < distance(best) ? row : best, null);
+    const exact = Boolean(line?.words.length);
+    const previousStart = lyricView?.native === active && lyricView.text === text && lyricView.key === key ? lyricView.start : undefined;
     clearLyricView();
+    const tokens = text.match(/\s+|\S+/gu);
+    const weights = tokens.filter(token => token.trim()).map(token => Math.sqrt(Math.max(1,Array.from(token).length)) + (/[.,;:!?…]$/u.test(token) ? .65 : 0));
+    const total = weights.reduce((sum,w) => sum + w,0);
+    const start = interval.start ?? (Number.isFinite(line?.start) ? line.start : previousStart ?? position);
+    const end = [interval.end,line?.end].find(value => value > start) ?? start + Math.max(.8,total * .19);
     const layer = document.createElement('span');
     layer.className = active.className;
     layer.dataset.ymcLyric = effect;
+    layer.dataset.timing = exact ? 'word' : 'estimated';
     layer.setAttribute('aria-hidden','true');
     const entries = [];
-    let offset = 0, index = 0, boundary = line?.words[0]?.key.length || 0;
-    for (const token of text.split(/(\s+)/u)) {
+    let cue = 0, offset = 0, boundary = line?.words[0]?.key.length || 0, weight = 0;
+    for (const token of tokens) {
       if (!token.trim()) { layer.append(token); continue; }
       const word = document.createElement('span');
       word.className = 'ymc-lyric-word';
-      entries.push({word, start: line?.words[index]?.start});
+      let from = start + weight / total * (end-start);
+      weight += weights[entries.length];
+      let to = start + weight / total * (end-start);
+      if (exact) {
+        while (boundary <= offset && cue + 1 < line.words.length) boundary += line.words[++cue].key.length;
+        from = line.words[cue].start;
+        offset += lyricKey(token).length;
+        while (boundary < offset && cue + 1 < line.words.length) boundary += line.words[++cue].key.length;
+        const timedEnd = line.words[cue].end;
+        to = timedEnd > from ? timedEnd : line.words[cue+1]?.start ?? Math.max(end,from+.25);
+      }
+      const glyphs = [];
       if (effect === 'drop' || effect === 'type') {
-        Array.from(token).forEach((letter, i) => {
+        for (const letter of Array.from(token)) {
           const glyph = document.createElement('span');
           glyph.textContent = letter;
-          glyph.style.setProperty('--delay', Math.min(350,i*24) + 'ms');
+          glyphs.push(glyph);
           word.append(glyph);
-        });
+        }
       } else word.textContent = token;
       layer.append(word);
-      offset += lyricKey(token).length;
-      while (line && boundary <= offset && index + 1 < line.words.length) boundary += line.words[++index].key.length;
+      entries.push({word,glyphs,from,to:Math.max(from+.04,to)});
     }
     active.after(layer);
     active.setAttribute('data-ymc-replaced','');
-    lyricView = {native:active,layer,line,effect,text};
-    const media = currentMedia(), range = nativeRange(nativePlayer());
-    const tick = () => {
-      if (!active.isConnected || !active.parentElement?.className.includes('line_active') || document.hidden) { clearLyricView(); return; }
-      const position = Number.isFinite(media?.duration) ? media.currentTime : range?.valueAsNumber ?? discordPlayerState?.position;
-      for (const {word,start} of entries) {
-        const sung = !line || position >= start;
-        if (word.hasAttribute('data-sung') !== sung) word.toggleAttribute('data-sung', sung);
+    lyricView = {native:active,layer,table:timedLines,effect,text,key,start};
+    setText(source,exact ? 'Источник подсветки: метки слов lrc.red.' : 'Для этой строки используется расчётное время слов.');
+    const media = currentMedia(), range = nativeRange(root) || nativeRange(player);
+    const model = discordPlayerState?.entityMeta?.title === track.title ? discordPlayerState : null;
+    let lastSample, sampledAt = performance.now();
+    const tick = now => {
+      if (!slide.isConnected || !slide.className.includes('line_active') || document.hidden) { clearLyricView(); return; }
+      const clock = Number.isFinite(media?.duration) && !media.paused ? media.currentTime : model?.position ?? range?.valueAsNumber ?? media?.currentTime;
+      const sample = Number.isFinite(clock) ? clock : position;
+      if (sample !== lastSample) { lastSample = sample; sampledAt = now; }
+      const playing = navigator.mediaSession?.playbackState === 'playing' || (!media?.paused && media) || model?.isPlaying;
+      const elapsed = playing ? (now - sampledAt) / 1000 : 0;
+      const at = sample + (Number.isFinite(clock) ? Math.min(.25,elapsed) : elapsed);
+      for (const entry of entries) {
+        const {word,glyphs,from,to} = entry;
+        const progress = Math.round(Math.max(0,Math.min(1,(at-from)/(to-from))) * 100);
+        const sung = at >= from;
+        if (progress === entry.progress && sung === entry.sung) continue;
+        entry.progress = progress;
+        entry.sung = sung;
+        word.toggleAttribute('data-sung',sung);
+        word.toggleAttribute('data-current',sung && progress < 100);
+        word.style.setProperty('--fill',progress+'%');
+        word.style.setProperty('--enter',String(1 - (1 - progress / 100) ** 3));
+        glyphs.forEach((glyph,i) => {
+          const phase = Math.max(0,Math.min(1,progress / 100 * (glyphs.length + 1) - i));
+          glyph.style.setProperty('--reveal', String(effect === 'type' ? .22 + .78 * phase : 1 - (1 - phase) ** 3));
+        });
       }
-      if (line) lyricFrame = requestAnimationFrame(tick);
+      lyricFrame = requestAnimationFrame(tick);
     };
-    tick();
+    tick(performance.now());
   }
 
+  let lyricsStage;
+  const lyricObserver = new MutationObserver(records => {
+    if (records.some(({target}) => target.matches('[data-test-id="SYNC_LYRICS_LINE"]'))) syncLyrics(lyricsStage);
+  });
   let lastNavSync = -Infinity;
   function syncNativeMounts(checkNav = true) {
     restorePresentation();
     const modal = [...document.querySelectorAll(SELECTOR.fullscreen)].find(el => el.getClientRects().length && !el.closest('[aria-hidden="true"]'));
     const fullscreen = Boolean(document.fullscreenElement || modal);
     const stage = isStyled() && modal;
+    if (lyricsStage !== stage) {
+      lyricObserver.disconnect();
+      lyricsStage?.removeEventListener?.('pointermove',moveGlassLight);
+      lyricsStage = stage;
+      if (stage) {
+        lyricObserver.observe(stage,{attributes:true,subtree:true,attributeFilter:['class']});
+        stage.addEventListener('pointermove',moveGlassLight,{passive:true});
+      }
+    }
     syncLyrics(stage || null);
     syncAppBackground(stage && theme.fullscreenTheme ? stage : document.body);
     const scanLayout = checkNav || performance.now() - lastNavSync >= 5000;
@@ -8775,12 +8898,13 @@
     $('ymc-sidebar-reset').addEventListener('click', () => update(Object.fromEntries(
       Object.entries(DEFAULT).filter(([key]) => ['sidebarDock','sidebarAlign','sidebarSize','sidebarGap','sidebarInset',
         'sidebarCompact','sidebarCollapsed','sidebarOrder','sidebarHidden','sidebarIconSize','sidebarEdgeHint',
-        'sidebarEdgeCustom','sidebarEdgeColor'].includes(key)))));
+        'sidebarEdgeCustom','sidebarEdgeColor','hideNavAvatar'].includes(key)))));
     $('ymc-sidebar-items').addEventListener('click', event => {
       const button = event.target.closest('[data-nav-action]');
       const id = button?.closest('li')?.dataset.navKey;
       if (!id) return;
       if (button.dataset.navAction === 'visibility') {
+        if (id === 'profile-avatar') { update({hideNavAvatar: !theme.hideNavAvatar}); return; }
         const hidden = new Set(navIds(theme.sidebarHidden));
         if (!hidden.delete(id)) hidden.add(id);
         update({ sidebarHidden: [...hidden].join('|') });
@@ -9230,7 +9354,6 @@
         width:2.75rem; justify-content:center; padding:0;
       }
       ${SELECTOR.navbar}:has([class*="NavbarDesktopUserWidget_userMeta_collapsed__"]) [data-ymc-launcher] span { display:none; }
-      html[data-ymc-picking],html[data-ymc-picking] body *{cursor:crosshair !important}
       :root { --ymc-dock:0px; --ymc-reserved-width:0px; --ymc-native-titlebar-height:32px; }
       body:has([class*="TitleBar_root__"]) { --ymc-native-titlebar-height:max(32px,var(--ym-spacer-size-xxxl,32px)); }
       ${mac ? `html[data-ymc-editor-open] [class*="TitleBar_root__"] {width:calc(100% - var(--ymc-dock)) !important;inset-inline-end:auto !important}` : `
