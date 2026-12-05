@@ -13,6 +13,7 @@ const sheets = [];
 const storage = new Map([['ymc:theme:v1', '{"version":1,"name":"Legacy","round":8,"customCss":"body {}"}']]);
 const sandbox = {
   window: {},
+  MutationObserver: class {},
   document: {
     readyState: 'loading',
     head: { append(node) { sheets.push(node); } },

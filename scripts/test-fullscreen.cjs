@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      localStorage.setItem('ymc:last-version','0.13.2');
+      localStorage.setItem('ymc:last-version','0.14.0');
       localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true,
         fullscreenLayout:'wide', patternEnabled:true, hideCornerPromo:true, hideNavAvatar:true}));
     });
@@ -108,6 +108,7 @@ const { chromium } = require('playwright');
     });
     await page.evaluate(() => {navigator.mediaSession.metadata = new MediaMetadata({title:'Other',artist:'Artist'});});
     await page.locator('[data-timing=estimated]').waitFor();
+    await words.nth(1).waitFor({timeout:3000});
     assert.equal(await words.count(),2,'a long instrumental gap should not stretch two words across ten seconds');
     for (const effect of ['drop','glide','type']) {
       await page.evaluate(effect => YMusicCustomizer.update({lyricEffect:effect}),effect);
@@ -117,6 +118,21 @@ const { chromium } = require('playwright');
       await page.evaluate(() => {document.querySelector('input[class*=ProgressBar_slider]').value=2.1;});
       await words.nth(1).waitFor({state:'detached'});
     }
+    await page.evaluate(() => {
+      YMusicCustomizer.update({lyricPredict:false,lyricAttribution:true});
+      navigator.mediaSession.setActionHandler('seekto',event=>{window.lyricSeekTarget=event.seekTime;});
+    });
+    await page.locator('[data-timing=estimated]').waitFor({state:'detached'});
+    const credit=page.locator('[data-ymc-lyrics-credit]');
+    await credit.getByText('Текст Яндекс Музыки',{exact:true}).waitFor();
+    await page.locator('[data-test-id=SYNC_LYRICS_LINE]').click();
+    assert.equal(await page.evaluate(()=>window.lyricSeekTarget),2.01);
+    const tools=page.locator('.ymc-lyrics-offset');
+    await tools.locator('summary').click();
+    await tools.getByRole('button',{name:'На 50 миллисекунд раньше'}).click();
+    assert.equal(await page.evaluate(()=>YMusicCustomizer.getTheme().lyricLead),50);
+    await tools.getByRole('button',{name:'Сбросить'}).click();
+    assert.equal(await page.evaluate(()=>YMusicCustomizer.getTheme().lyricLead),0);
     await page.evaluate(() => document.querySelector('[data-test-id=FULLSCREEN_PLAYER_MODAL]').remove());
     await page.locator('[data-ymc-launcher]').click();
     const ui = page.locator('#ymusic-customizer-root');

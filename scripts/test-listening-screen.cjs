@@ -88,7 +88,7 @@ const {chromium} = require('playwright');
     assert.equal(await sky.evaluate(el=>getComputedStyle(el).opacity),'0.6');
     await page.waitForFunction(()=>Number(document.querySelector('.ymc-sky').style.getPropertyValue('--sky-beat'))>.06);
     const lines = side.locator('[data-test-id=SYNC_LYRICS_LINE]');
-    await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-test-id=SYNC_LYRICS_LINE]')).filter === 'blur(1.3px)');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-test-id=SYNC_LYRICS_LINE]')).filter === 'blur(2px)');
     assert.equal(await lines.nth(1).evaluate(el=>getComputedStyle(el).filter),'none');
     assert.match(await lines.nth(2).evaluate(el=>getComputedStyle(el).filter),/blur/);
     await page.setViewportSize({width:390,height:720});
