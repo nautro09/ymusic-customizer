@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.12.1 for Windows and macOS. MIT.
+ * YMusic Customizer v0.13.0 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.12.1';
+  const version = '0.13.0';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -86,7 +86,7 @@
   };
   const smartGroups = Object.keys(SMART_GROUPS);
   const DEFAULT = Object.freeze({
-    fullscreenTheme: true, fullscreenGlass: false, fullscreenLayout: 'native',
+    fullscreenTheme: true, fullscreenGlass: false, fullscreenLayout: 'native', fullscreenDesign: 'cards',
     wordSync: false, lyricEffect: 'highlight', normalizeEffects: false,
     hideCornerPromo: false, hideNavAvatar: false,
     ...waveEntries(k => [[k+'Custom',false],[k+'Fill','#211A31'],[k+'Opacity',70],[k+'Blur',0],[k+'Round',32]]),
@@ -283,6 +283,7 @@
   };
   const CHOICE = {
     fullscreenLayout: ['native', 'auto', 'compact', 'wide', 'theater'],
+    fullscreenDesign: ['cards', 'disc', 'classic'],
     lyricEffect: ['highlight', 'drop', 'glide', 'type'],
     waveStyle: ['native', 'custom'], wavePalette: ['auto', 'cover', 'custom'],
     sidebarDock: ['native', 'left', 'right', 'top', 'bottom'], sidebarAlign: ['start', 'center', 'end'],
@@ -2219,6 +2220,93 @@
     button.style.setProperty('--ymc-light-x', 100 * (event.clientX-box.left)/box.width + '%');
     button.style.setProperty('--ymc-light-y', 100 * (event.clientY-box.top)/box.height + '%');
   }
+  function listeningSceneStyles(t, paint) {
+    if (t.fullscreenDesign === 'classic') return '';
+    const scene = '[data-ymc-scene]';
+    const deck = scene+' :where([data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"])';
+    const poster = deck+' :where([data-test-id="FULLSCREEN_PLAYER_POSTER_CONTENT"])';
+    const cover = poster+' [class*="FullscreenPlayerDesktopPoster_cover__"]';
+    const info = deck+' [class*="FullscreenPlayerDesktopContent_info__"]';
+    const controls = poster+' [class*="FullscreenPlayerDesktopControls_root__"]';
+    const side = scene+' [class*="FullscreenPlayerDesktopContent_additionalContent__"]';
+    const slide = scene+' [data-test-id="SYNC_LYRICS_LINE"]';
+    const split = scene+':has([class*="FullscreenPlayerDesktopContent_additionalContent__"])';
+    const width = {compact:'320px',wide:'600px',theater:'680px'}[t.fullscreenLayout] || '520px';
+    return `
+      ${scene}{--scene-ink:${paint(t.text)};--scene-panel:${paint(t.panel)};--scene-accent:${paint(t.accent)};
+        --scene-edge:clamp(20px,4vw,86px);--scene-radius:clamp(12px,1.3vw,23px)}
+      ${scene} [class*="FullscreenPlayerDesktopContent_root__"]{
+        position:relative;display:grid;align-items:center;justify-items:center;box-sizing:border-box;isolation:isolate;
+        grid-template-columns:minmax(0,1fr);padding:clamp(36px,6dvh,75px) var(--scene-edge);column-gap:clamp(24px,5vw,110px)}
+      ${split} [class*="FullscreenPlayerDesktopContent_root__"]{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr)}
+      ${scene} [class*="FullscreenPlayerDesktopContent_root__"]::before{
+        content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;
+        background:radial-gradient(ellipse at 68% 96%,color-mix(in srgb,var(--scene-accent) 24%,transparent),transparent 67%)}
+      ${deck}{position:relative!important;inset:auto!important;grid-column:1;grid-row:1;display:grid!important;
+        grid-template-columns:minmax(0,1fr);grid-template-areas:"art" "info" "controls";align-items:stretch;
+        justify-content:stretch;width:min(100%,${width})!important;max-height:100%;margin:0;
+        transform:none!important;animation:none!important;transition:none!important}
+      ${poster}{display:contents!important}
+      ${cover}{position:relative;grid-area:art;z-index:1;display:block;width:100%!important;height:auto!important;min-width:0;
+        aspect-ratio:2.05;max-height:48dvh;border-radius:var(--scene-radius);overflow:hidden;object-fit:cover;
+        box-shadow:0 12px 40px #0003}
+      ${cover} img{width:100%;height:100%;object-fit:cover}
+      ${info},${controls}{background:color-mix(in srgb,var(--scene-panel) 76%,transparent)!important;
+        box-sizing:border-box;backdrop-filter:blur(16px);border:1px solid color-mix(in srgb,var(--scene-ink) 13%,transparent)}
+      ${info}{grid-area:info;height:auto!important;margin-top:8px;min-width:0;padding:14px clamp(12px,1.45vw,22px) 2px;
+        border-radius:var(--scene-radius) var(--scene-radius) 0 0;border-bottom:0}
+      ${info} [class*="FullscreenPlayerDesktopContent_meta__"]{width:100%!important;margin:0;padding:0 0 5px;text-align:start;align-items:flex-start}
+      ${info} :is([class*="FullscreenPlayerDesktopContent_title__"],[class*="FullscreenPlayerDesktopContent_artists__"]){justify-content:flex-start;text-align:start;color:var(--scene-ink)}
+      ${info} [class*="FullscreenPlayerDesktopContent_title__"]{font-size:clamp(17px,1.9vw,30px);font-weight:750;line-height:1.13}
+      ${info} [class*="FullscreenPlayerDesktopContent_sliderContainer__"],${info} [class*="FullscreenPlayerDesktopContent_slider__"]{width:100%!important;min-width:0!important}
+      ${controls}{position:relative!important;inset:auto!important;grid-area:controls;display:flex!important;align-items:center;
+        justify-content:center;flex-wrap:wrap;gap:clamp(2px,.45vw,9px);width:100%;height:auto!important;min-height:44px;
+        opacity:1!important;cursor:default;padding:4px 8px 10px;border-top:0;border-radius:0 0 var(--scene-radius) var(--scene-radius)}
+      ${controls} > *{margin:0!important;align-self:center!important;flex:none}
+      ${controls} [class*="sonataControls__"]{order:-1}
+      ${controls} [class*="bottomRightButtonsWrapper__"]{display:flex;align-items:center}
+      ${side}{position:relative!important;grid-column:2;grid-row:1;align-self:stretch;width:100%!important;min-height:0;
+        height:100%;transform:none!important;animation:none!important;transition:none!important;overflow:hidden}
+      ${side} [class*="FullscreenPlayerDesktopContent_syncLyrics__"]{height:100%!important;margin:0;
+        mask-image:linear-gradient(to bottom,transparent,#000 13%,#000 85%,transparent)}
+      ${side} [class*="SyncLyrics_content__"]::before,${side} [class*="SyncLyrics_content__"]::after{background:none;pointer-events:none}
+      ${slide}{justify-content:flex-start!important;transform:none!important}
+      ${slide} [class*="SyncLyricsLine_root__"]{max-width:100%;text-align:start;font-weight:800;line-height:1.13;
+        letter-spacing:-.035em;font-size:clamp(21px,3.55vw,64px)!important}
+      ${slide}:not([class*="line_active__"]){filter:blur(.8px)}
+      ${slide}:focus-within,${slide}:hover{filter:none}
+      ${scene} .ymc-lyric-word[data-current]{color:${paint(readableText(t.accent,t.background))}}
+      ${scene}[data-ymc-scene="disc"] [class*="FullscreenPlayerDesktopContent_root__"]::before{
+        background:linear-gradient(90deg,color-mix(in srgb,var(--scene-panel) 85%,transparent),color-mix(in srgb,var(--scene-panel) 67%,transparent)),
+        var(--ymc-scene-art,none) center/cover}
+      ${scene}[data-ymc-scene="disc"] [data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]::before{
+        content:"";grid-area:art;align-self:center;justify-self:start;margin-inline-start:min(26%,14dvh);width:min(72%,43dvh);
+        aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#111 0 3%,#aaa8 3.5%,transparent 5%,transparent 68%,#ddd8 70%,#333 71%),
+        repeating-radial-gradient(circle,transparent 0 3px,#1113 4px),var(--ymc-scene-art,linear-gradient(135deg,#999,#222)) center/cover;
+        box-shadow:0 8px 24px #0005}
+      ${scene}[data-ymc-scene="disc"] [class*="FullscreenPlayerDesktopPoster_cover__"]{
+        width:min(73%,44dvh)!important;aspect-ratio:1}
+      ${scene}[data-ymc-scene="disc"] [data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]{grid-template-areas:"heading" "art" "progress" "controls"}
+      ${scene}[data-ymc-scene="disc"] [class*="FullscreenPlayerDesktopContent_info__"]{display:contents}
+      ${scene}[data-ymc-scene="disc"] [class*="FullscreenPlayerDesktopContent_meta__"]{grid-area:heading;padding:0 0 12px}
+      ${scene}[data-ymc-scene="disc"] [class*="FullscreenPlayerDesktopContent_sliderContainer__"]{grid-area:progress;padding-top:12px}
+      ${scene}[data-ymc-scene="disc"] [class*="FullscreenPlayerDesktopControls_root__"]{justify-content:flex-start;background:none!important;
+        backdrop-filter:none;border:0;padding:4px 0}
+      @media(prefers-reduced-motion:no-preference){
+        ${scene}[data-ymc-scene="disc"] [data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]::before{
+          animation:ymc-disc-turn 22s linear infinite;animation-play-state:paused}
+        ${scene}[data-ymc-disc-playing] [data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]::before{animation-play-state:running}
+      }
+      @keyframes ymc-disc-turn{to{transform:rotate(1turn)}}
+      @media(max-width:680px) and (orientation:portrait){
+        ${split} [class*="FullscreenPlayerDesktopContent_root__"]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:12px;padding:48px 16px 10px}
+        ${side}{grid-column:1;grid-row:2;--sync-lyrics-scroller-inset-top-vh:9vh;--sync-lyrics-scroller-inset-top-dvh:9dvh}
+        ${cover}{max-height:19dvh;aspect-ratio:auto}
+        ${scene}[data-ymc-scene="disc"] [class*="FullscreenPlayerDesktopPoster_cover__"]{width:min(60%,19dvh)!important}
+        ${scene}[data-ymc-scene="disc"] [data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]::before{width:min(58%,18dvh);margin-inline-start:6dvh}
+      }
+    `;
+  }
   function fullscreenStyles(t, backdrop, paint) {
     const root = ':is('+SELECTOR.fullscreen+')';
     const layout = root+' [class*="FullscreenPlayerDesktopContent_root__"]';
@@ -2239,6 +2327,7 @@
         @media(prefers-reduced-motion:no-preference){${root} ${glassControls}{transition:scale .24s cubic-bezier(.2,1.6,.4,1)}${root} ${glassControls}:active{scale:1.055}}` : ''}
       ${sizes ? `${layout}{--fullscreen-player-poster-size-px:${sizes[0]};--fullscreen-player-content-size-px:${sizes[1]};--fullscreen-player-height-px:min(74dvh,calc(${sizes[0]} + 9rem))}
         ${layout} [class*="SyncLyricsLine_root__"]{font-size:clamp(18px,${t.fullscreenLayout==='theater'?'3.5':'2.6'}vw,72px)}` : ''}
+      ${listeningSceneStyles(t,paint)}
       [data-ymc-replaced]{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden}
       [data-ymc-lyric]{pointer-events:none}
       .ymc-lyric-word{display:inline-block;white-space:nowrap;opacity:.47}
@@ -6058,6 +6147,17 @@
     .track{text-align:center;overflow-wrap:anywhere}.track h3{font-size:20px;text-transform:none;letter-spacing:0;color:var(--fg);margin:0}
     .controls{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:12px 0}
     .controls svg{display:block;width:16px;height:16px;fill:currentColor}
+    #ymc-now[data-design]:not([data-design="classic"]){background:radial-gradient(ellipse at 75% 100%,var(--art-end),transparent 80%),var(--bg)}
+    #ymc-now[data-design]:not([data-design="classic"]) .now{width:min(480px,95vw);background:var(--player-bg);box-shadow:0 20px 60px #0004}
+    #ymc-now[data-design="cards"] .art{width:100%;aspect-ratio:2.05;max-height:42dvh}
+    #ymc-now[data-design]:not([data-design="classic"]) .track{text-align:start}
+    #ymc-now[data-design="disc"] .art{position:relative;display:block;isolation:isolate;width:min(100%,52dvh);aspect-ratio:1.32;background:none}
+    #ymc-now[data-design="disc"] .art img{position:absolute;inset:0 auto 0 0;width:auto;aspect-ratio:1;border-radius:12px}
+    #ymc-now[data-design="disc"] .art::after{content:"";position:absolute;right:0;top:3%;height:94%;aspect-ratio:1;border-radius:50%;z-index:-1;
+      background:radial-gradient(circle,#111 0 4%,transparent 5%),repeating-radial-gradient(circle,transparent 0 3px,#1113 4px),var(--ymc-scene-art,linear-gradient(140deg,#999,#333)) center/cover}
+    @media(prefers-reduced-motion:no-preference){#ymc-now[data-design="disc"] .art::after{animation:ymc-now-spin 22s linear infinite paused}
+      #ymc-now[data-playing][data-design="disc"] .art::after{animation-play-state:running}}
+    @keyframes ymc-now-spin{to{transform:rotate(1turn)}}
     .controls [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
     .timeline{display:flex;align-items:center;gap:9px;font-size:12px;font-variant-numeric:tabular-nums}
     .timeline input,.timeline progress{flex:1;min-width:0}
@@ -6565,6 +6665,7 @@
         <div data-pane="fullscreen" hidden>
           ${paneIntro('fullscreen')}
           <section id="ymc-full-stage"><h3>Оформление плеера</h3>
+            <label>Вид экрана<select data-prop="fullscreenDesign"><option value="cards">Обложка и текст</option><option value="disc">Диск</option><option value="classic">Классический</option></select></label>
             ${check('fullscreenTheme','Фон, узоры и палитра темы')}
             ${check('fullscreenGlass','Liquid Glass · стеклянные кнопки управления')}
             <label>Раскладка<select data-prop="fullscreenLayout"><option value="native">Штатная</option><option value="auto">По размеру окна</option><option value="compact">Компактная</option><option value="wide">Широкая</option><option value="theater">Большой экран</option></select></label>
@@ -7864,6 +7965,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.13.0', notes:['Новый вид полного экрана: обложка и управление слева, строки песни справа. Вариант «Диск» добавляет вращающуюся пластинку.'], steps:['ymc-full-stage','ymc-full-lyrics'] },
     { version:'0.12.1', notes:['Подсветка использует метки слов или рассчитывает их время по строке. Эффекты следуют за перемоткой.','Прицел обводит элемент перед выбором. Иконка профиля находится в списке навигации, а угловые промо — в разделе уведомлений.'], steps:['ymc-full-lyrics','ymc-full-stage','ymc-home-sidebar','ymc-home-badges'] },
     { version:'0.12.0', notes:['Полноэкранный плеер получил свою вкладку, фон темы, раскладки и эффекты текста с поддержкой TTML.','Прицел оставляет только связанные блоки. Появились переключатели промо, аватара и выравнивания реакции на громкость.'], steps:['ymc-full-stage','ymc-full-lyrics'] },
     { version:'0.11.0', notes:['Крупные виджеты с предпросмотром, регулировка за края и поиск настроек по элементу.','Часы с перспективой, независимые кнопки волны и отдельная панель навигации.'], steps:['ymc-home-builder','ymc-home-clock','ymc-home-buttons','ymc-home-sidebar','ymc-theme-surfaces'] },
@@ -8426,6 +8528,11 @@
   }
 
   function refreshPlayer(player, track) {
+    const now = $('ymc-now');
+    now.dataset.design = theme.fullscreenDesign;
+    now.toggleAttribute('data-playing',track.playing);
+    if (theme.fullscreenDesign === 'disc' && track.cover) now.style.setProperty('--ymc-scene-art',cssUrl(track.cover));
+    else now.style.removeProperty('--ymc-scene-art');
     setText($('ymc-now-track'), track.title || 'Трек пока не выбран');
     setText($('ymc-now-artist'), track.artist);
     const img = $('ymc-now-cover');
@@ -8648,7 +8755,39 @@
     tick(performance.now());
   }
 
-  let lyricsStage;
+  let lyricsStage, sceneStage, offeredLyrics = false, sceneArt = '';
+  function syncListeningScene(stage) {
+    const design = theme.fullscreenDesign;
+    const next = design === 'classic' ? null : stage || null;
+    if (sceneStage !== next) {
+      if (sceneStage) {
+        sceneStage.removeAttribute('data-ymc-scene');
+        sceneStage.removeAttribute('data-ymc-disc-playing');
+        sceneStage.style.removeProperty('--ymc-scene-art');
+      }
+      sceneStage = next;
+      offeredLyrics = false;
+      sceneArt = '';
+    }
+    if (!next) return;
+    if (next.dataset.ymcScene !== design) next.dataset.ymcScene = design;
+    if (!offeredLyrics) {
+      const button = next.querySelector('button[data-test-id="PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON"]');
+      if (next.querySelector('[class*="FullscreenPlayerDesktopContent_additionalContent__"]') || button?.getAttribute('aria-pressed') === 'true') offeredLyrics = true;
+      else if (button && !button.disabled) { offeredLyrics = true; button.click(); }
+    }
+    const disc = design === 'disc';
+    const img = disc && next.querySelector('[data-test-id="FULLSCREEN_PLAYER_POSTER_CONTENT"] img');
+    const url = disc ? artworkUrl(img?.currentSrc || img?.src || navigator.mediaSession?.metadata?.artwork?.at(-1)?.src) : '';
+    if (url !== sceneArt) {
+      sceneArt = url;
+      if (url) next.style.setProperty('--ymc-scene-art',cssUrl(url));
+      else next.style.removeProperty('--ymc-scene-art');
+    }
+    const sessionState = navigator.mediaSession?.playbackState;
+    next.toggleAttribute('data-ymc-disc-playing',disc && (sessionState === 'playing' ||
+      sessionState !== 'paused' && Boolean(next.querySelector('[data-test-id="PAUSE_BUTTON"]') || currentMedia()?.paused === false)));
+  }
   const lyricObserver = new MutationObserver(records => {
     if (records.some(({target}) => target.matches('[data-test-id="SYNC_LYRICS_LINE"]'))) syncLyrics(lyricsStage);
   });
@@ -8667,6 +8806,7 @@
         stage.addEventListener('pointermove',moveGlassLight,{passive:true});
       }
     }
+    syncListeningScene(stage);
     syncLyrics(stage || null);
     syncAppBackground(stage && theme.fullscreenTheme ? stage : document.body);
     const scanLayout = checkNav || performance.now() - lastNavSync >= 5000;
@@ -8795,8 +8935,20 @@
     launcher.title = `Customizer (${shortcut})`;
     launcher.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h8m4 0h6M3 12h3m4 0h11M3 18h12m4 0h2M11 3v6M6 9v6m9 0v6"/></svg><span>Customizer</span>';
     launcher.addEventListener('click', () => showDialog(activeDialog === 'editor' ? '' : 'editor', launcher));
-    $('ymc-player-open').addEventListener('click', () => showDialog('now'));
-    $('ymc-player-preview').addEventListener('click', () => showDialog('now'));
+    const openExtended = () => {
+      if (theme.fullscreenDesign !== 'classic') {
+        if (sceneStage?.isConnected) { showDialog(''); return; }
+        const scope = ':is('+SELECTOR.player+','+SELECTOR.vibe+')';
+        for (const id of ['PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON','FULLSCREEN_PLAYER_BUTTON']) {
+          const button = [...document.querySelectorAll(scope+' button[data-test-id="'+id+'"]')].find(
+            node => !node.disabled && !node.closest('[aria-hidden="true"],[inert],[hidden]') && node.getClientRects().length);
+          if (button) { showDialog(''); button.click(); return; }
+        }
+      }
+      showDialog('now');
+    };
+    $('ymc-player-open').addEventListener('click', openExtended);
+    $('ymc-player-preview').addEventListener('click', openExtended);
     wireHomeEditor();
     $('ymc-close').addEventListener('click', () => showDialog(''));
     $('ymc-now-close').addEventListener('click', () => showDialog(''));
