@@ -26,8 +26,13 @@ const {chromium} = require('playwright');
               <div data-test-id="FULLSCREEN_PLAYER_POSTER_CONTENT">
                 <div class="FullscreenPlayerDesktopPoster_cover__test" style="background:#854982"></div>
                 <div class="FullscreenPlayerDesktopControls_root__test">
-                  <div class="FullscreenPlayerDesktopControls_sonataControls__test"><button data-test-id="PAUSE_BUTTON">Пауза</button></div>
-                  <button data-test-id="PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON">Текст</button>
+                  <button class="FullscreenPlayerDesktopControls_playQueueButton__test">Очередь</button>
+                  <div class="FullscreenPlayerDesktopControls_sonataControls__test">
+                    <button>Назад</button><button data-test-id="PAUSE_BUTTON">Пауза</button><button>Вперёд</button><button>Повтор</button>
+                  </div>
+                  <div><button class="FullscreenPlayerDesktopControls_menuButton__test">Меню</button></div>
+                  <button class="FullscreenPlayerDesktopControls_syncLyricsButton__test" data-test-id="PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON">Текст</button>
+                  <div class="FullscreenPlayerDesktopControls_bottomRightButtonsWrapper__test"><button class="FullscreenPlayerDesktopControls_likeButton__test">Лайк</button></div>
                 </div>
               </div>
               <div class="FullscreenPlayerDesktopContent_info__test">
@@ -41,7 +46,7 @@ const {chromium} = require('playwright');
         lyrics.onclick = () => {
           const side = content.querySelector('.FullscreenPlayerDesktopContent_additionalContent__test');
           if (side) side.remove();
-          else content.insertAdjacentHTML('beforeend','<div class="FullscreenPlayerDesktopContent_additionalContent__test"><div data-test-id="SYNC_LYRICS_LINE"><span class="SyncLyricsLine_root__test">Строка для проверки</span></div></div>');
+          else content.insertAdjacentHTML('beforeend','<div class="FullscreenPlayerDesktopContent_additionalContent__test"><div data-test-id="SYNC_LYRICS_LINE">Выше</div><div data-test-id="SYNC_LYRICS_LINE" class="SyncLyricsScroller_line_active__test">Сейчас</div><div data-test-id="SYNC_LYRICS_LINE"><span class="SyncLyricsLine_root__test">Строка для проверки</span></div></div>');
           lyrics.setAttribute('aria-pressed',String(!side));
         };
         document.body.append(modal);
@@ -61,15 +66,42 @@ const {chromium} = require('playwright');
     assert((await cover.boundingBox()).width > 1.8*(await cover.boundingBox()).height);
     assert((await controls.boundingBox()).y >= (await info.boundingBox()).y + (await info.boundingBox()).height-1);
     assert((await side.boundingBox()).x >= (await deck.boundingBox()).x + (await deck.boundingBox()).width);
+    const verifyButtons = async () => {
+      const centres = await controls.locator('button').evaluateAll(buttons=>buttons.map(el=>{
+        const {y,height} = el.getBoundingClientRect();
+        return Math.round(y+height/2);
+      }));
+      assert.equal(new Set(centres.slice(1,5)).size,1,'transport should form one centred row');
+      assert.equal(new Set([centres[0],...centres.slice(5)]).size,1,'secondary actions should share a row');
+      assert(centres[0] > centres[1]);
+    };
+    await verifyButtons();
+    await page.evaluate(()=>YMusicCustomizer.update({fullscreenParticles:'mix',lyricDepth:true}));
+    const sky = stage.locator('.ymc-sky');
+    await sky.waitFor();
+    assert.equal(await sky.locator('i').count(),20);
+    assert.equal(await sky.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+    const lines = side.locator('[data-test-id=SYNC_LYRICS_LINE]');
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-test-id=SYNC_LYRICS_LINE]')).filter === 'blur(1.3px)');
+    assert.equal(await lines.nth(1).evaluate(el=>getComputedStyle(el).filter),'none');
+    assert.match(await lines.nth(2).evaluate(el=>getComputedStyle(el).filter),/blur/);
     await page.setViewportSize({width:390,height:720});
     assert((await side.boundingBox()).y >= (await deck.boundingBox()).y + (await deck.boundingBox()).height-1);
+    await verifyButtons();
     await page.setViewportSize({width:1280,height:760});
     await page.evaluate(() => YMusicCustomizer.update({fullscreenDesign:'disc'}));
     await page.locator('[data-ymc-scene=disc]').waitFor();
     const square = await cover.boundingBox();
     assert(Math.abs(square.width-square.height)<2,JSON.stringify([square, await cover.evaluate(el => [getComputedStyle(el).aspectRatio,getComputedStyle(el).width,getComputedStyle(el).height,getComputedStyle(el.parentElement).display]) ]));
     assert.equal(await deck.evaluate(el=>getComputedStyle(el,'::before').animationPlayState),'running');
+    await verifyButtons();
+    for (const mode of ['snow','comets','stars','hearts','rain']) {
+      await page.evaluate(mode=>YMusicCustomizer.update({fullscreenParticles:mode}),mode);
+      await sky.locator('[data-kind='+mode+']').first().waitFor({state:'attached'});
+      assert.equal(await sky.count(),1);
+    }
     await page.emulateMedia({reducedMotion:'reduce'});
+    assert(await sky.isHidden());
     assert.equal(await deck.evaluate(el=>getComputedStyle(el,'::before').animationName),'none');
     await stage.getByRole('button',{name:'Текст'}).click();
     await side.waitFor({state:'detached'});
@@ -79,6 +111,8 @@ const {chromium} = require('playwright');
     await page.evaluate(() => YMusicCustomizer.update({fullscreenDesign:'classic'}));
     await stage.waitFor({state:'detached'});
     assert.equal(await page.locator('[data-test-id=FULLSCREEN_PLAYER_MODAL]').count(),1);
+    await page.evaluate(()=>YMusicCustomizer.update({fullscreenParticles:'none'}));
+    await page.locator('.ymc-sky').waitFor({state:'detached'});
     assert.deepEqual(errors,[]);
     console.log('PASS: native player entry, controls, two designs, portrait viewport, motion preference and classic restore');
   } finally { await browser.close(); }

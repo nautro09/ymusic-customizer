@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      localStorage.setItem('ymc:last-version','0.13.0');
+      localStorage.setItem('ymc:last-version','0.13.1');
       localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true,
         fullscreenLayout:'wide', patternEnabled:true, hideCornerPromo:true, hideNavAvatar:true}));
     });
@@ -58,6 +58,34 @@ const { chromium } = require('playwright');
     await words.nth(1).waitFor({state:'detached'});
     assert(await page.locator('[data-test-id=MAIN_PAGE_ENTRY_POINT_BUTTON]').isHidden());
     assert(await page.locator('[data-test-id=FULLSCREEN_PLAYER_MODAL] [data-ymc-pattern]').count());
+    await page.evaluate(() => {
+      navigator.mediaSession.playbackState = 'paused';
+      const slider = document.querySelector('input[class*=ProgressBar_slider]');
+      slider.step = '.01';
+      slider.value = 9.94;
+      YMusicCustomizer.update({lyricLead:0,lyricMotion:'tremble'});
+    });
+    const layer = page.locator('[data-ymc-motion=tremble]');
+    await layer.waitFor();
+    assert.equal(await words.count(),1);
+    await page.evaluate(() => YMusicCustomizer.update({lyricLead:180}));
+    await words.nth(1).waitFor();
+    assert(Number(await words.nth(1).evaluate(el=>el.style.getPropertyValue('--word-scale'))) > 1);
+    await page.evaluate(() => {
+      document.querySelector('input[class*=ProgressBar_slider]').value=9.35;
+      YMusicCustomizer.update({lyricLead:0});
+      navigator.mediaSession.playbackState='playing';
+    });
+    await words.nth(1).waitFor({state:'detached'});
+    await words.nth(1).waitFor({timeout:1800});
+    await page.evaluate(() => { navigator.mediaSession.playbackState='paused'; });
+    await page.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const fill = () => words.nth(1).evaluate(el=>el.style.getPropertyValue('--fill'));
+    const pausedFill = await fill();
+    await page.waitForTimeout(140);
+    assert.equal(await fill(),pausedFill);
+    await page.evaluate(() => {document.querySelector('input[class*=ProgressBar_slider]').value=4;});
+    await words.nth(1).waitFor({state:'detached'});
     await page.evaluate(() => {navigator.mediaSession.metadata = new MediaMetadata({title:'Other',artist:'Artist'});});
     await page.locator('[data-timing=estimated]').waitFor();
     assert.equal(await words.count(),1);
