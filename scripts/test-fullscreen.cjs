@@ -10,16 +10,16 @@ const { chromium } = require('playwright');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      localStorage.setItem('ymc:last-version','0.13.1');
+      localStorage.setItem('ymc:last-version','0.13.2');
       localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true,
         fullscreenLayout:'wide', patternEnabled:true, hideCornerPromo:true, hideNavAvatar:true}));
     });
-    await page.route('https://lrc.red/search.json?**', r => r.fulfill({json:{hits:[{title:'Test',artist:'Artist',isrc:'XXABC1234567',duration:207}]}}));
-    await page.route('https://lrc.red/s/XXABC1234567.ttml', r => r.fulfill({body:'<tt><body><p><span begin="1">One</span> <span begin="10">two</span></p></body></tt>'}));
+    await page.route('https://lrc.red/search.json?**', r => r.fulfill({json:{hits:[{title:'One',artist:'Artist',isrc:'XXABC1234567',duration:207}]}}));
+    await page.route('https://lrc.red/s/XXABC1234567.ttml', r => r.fulfill({body:'<tt><body><p><span begin="1000ms" end="4.5">One</span> <span begin="10">two</span></p><p><span begin="20" end="24">Deep blue</span></p><p><span begin="50" end="54">Deep blue</span></p></body></tt>'}));
     await page.goto(pathToFileURL(path.resolve(__dirname,'../macos/demo.html')).href);
     await page.locator('[data-ymc-launcher]').waitFor();
     await page.evaluate(() => {
-      navigator.mediaSession.metadata = new MediaMetadata({title:'Test',artist:'Artist'});
+      navigator.mediaSession.metadata = new MediaMetadata({title:'One',artist:'Artist'});
       const promo = document.createElement('button');
       promo.dataset.testId = 'MAIN_PAGE_ENTRY_POINT_BUTTON';
       document.body.append(promo);
@@ -46,6 +46,8 @@ const { chromium } = require('playwright');
       throw error;
     }
     await page.locator('[data-timing=word]').waitFor();
+    assert(await words.first().evaluate(el=>el.hasAttribute('data-keyword') && el.hasAttribute('data-hold')));
+    await page.waitForFunction(()=>parseFloat(document.querySelector('[data-hold]').style.getPropertyValue('--halo'))>0);
     const glass = page.locator('button.FullscreenPlayerDesktop_closeButton__test');
     await glass.hover({force:true});
     assert.match(await glass.evaluate(el => getComputedStyle(el).backdropFilter), /blur/);
@@ -86,15 +88,33 @@ const { chromium } = require('playwright');
     assert.equal(await fill(),pausedFill);
     await page.evaluate(() => {document.querySelector('input[class*=ProgressBar_slider]').value=4;});
     await words.nth(1).waitFor({state:'detached'});
+    await page.evaluate(() => {
+      const row=document.querySelector('[data-test-id=SYNC_LYRICS_LINE]');
+      row.__reactFiber$test.key='30:35';
+      row.querySelector('[data-ymc-replaced]').textContent='Deep blue';
+      document.querySelector('input[class*=ProgressBar_slider]').value=31;
+    });
+    const first = page.locator('.ymc-lyric-word[data-current]');
+    await page.waitForFunction(()=>document.querySelector('.ymc-lyric-word[data-current]')?.textContent==='Deep');
+    assert.equal(await words.count(),1,'split a shared timestamp between the displayed words');
+    await page.evaluate(()=>document.querySelector('input[class*=ProgressBar_slider]').value=33);
+    await page.waitForFunction(()=>document.querySelector('.ymc-lyric-word[data-current]')?.textContent==='blue');
+    assert(await first.evaluate(el=>el.hasAttribute('data-keyword')),'repeated phrase highlights one word');
+    await page.evaluate(()=>{
+      const row=document.querySelector('[data-test-id=SYNC_LYRICS_LINE]');
+      row.__reactFiber$test.key='2:12';
+      row.querySelector('[data-ymc-replaced]').textContent='One two';
+      document.querySelector('input[class*=ProgressBar_slider]').value=4;
+    });
     await page.evaluate(() => {navigator.mediaSession.metadata = new MediaMetadata({title:'Other',artist:'Artist'});});
     await page.locator('[data-timing=estimated]').waitFor();
-    assert.equal(await words.count(),1);
+    assert.equal(await words.count(),2,'a long instrumental gap should not stretch two words across ten seconds');
     for (const effect of ['drop','glide','type']) {
       await page.evaluate(effect => YMusicCustomizer.update({lyricEffect:effect}),effect);
       await page.locator('[data-ymc-lyric='+effect+']').waitFor();
       await page.evaluate(() => {document.querySelector('input[class*=ProgressBar_slider]').value=11;});
       await words.nth(1).waitFor();
-      await page.evaluate(() => {document.querySelector('input[class*=ProgressBar_slider]').value=3;});
+      await page.evaluate(() => {document.querySelector('input[class*=ProgressBar_slider]').value=2.1;});
       await words.nth(1).waitFor({state:'detached'});
     }
     await page.evaluate(() => document.querySelector('[data-test-id=FULLSCREEN_PLAYER_MODAL]').remove());

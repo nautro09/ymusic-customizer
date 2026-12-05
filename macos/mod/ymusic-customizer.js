@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.13.1 for Windows and macOS. MIT.
+ * YMusic Customizer v0.13.2 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.13.1';
+  const version = '0.13.2';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -87,7 +87,8 @@
   const smartGroups = Object.keys(SMART_GROUPS);
   const DEFAULT = Object.freeze({
     fullscreenTheme: true, fullscreenGlass: false, fullscreenLayout: 'native', fullscreenDesign: 'cards',
-    wordSync: false, lyricEffect: 'highlight', lyricLead: 90, lyricMotion: 'none', lyricDepth: false, fullscreenParticles: 'none', normalizeEffects: false,
+    wordSync: false, lyricEffect: 'highlight', lyricLead: 90, lyricMotion: 'none', lyricDepth: false, lyricHold: true, lyricKeywords: true, lyricTilt: 0,
+    particleBrightness: 85, particleDensity: 100, particleBeat: 0, fullscreenParticles: 'none', normalizeEffects: false,
     hideCornerPromo: false, hideNavAvatar: false,
     ...waveEntries(k => [[k+'Custom',false],[k+'Fill','#211A31'],[k+'Opacity',70],[k+'Blur',0],[k+'Round',32]]),
     navCustomColor:false, navSeparateHome: true, navOpacity: 83, navBlur:15, navRound:16, navHomeOpacity:83,
@@ -320,7 +321,8 @@
     'portraitColor', 'navigationFill', 'navigationText', 'patternPrimary', 'patternSecondary', 'sidebarEdgeColor',
     'edgeGlowStart', 'edgeGlowEnd', 'clockColor', 'clockFill', 'clockAccent'];
   const RANGES = {
-    lyricLead: [-400,400,'мс'],
+    lyricLead: [-1500,1500,'мс'], lyricTilt:[-24,24,'°'],
+    particleBrightness:[10,100,'%'], particleDensity:[25,220,'%'], particleBeat:[0,150,'%'],
     ...waveEntries(k => [[k+'Opacity',[0,100,'%']],[k+'Blur',[0,32,'px']],[k+'Round',[0,64,'px']]]),
     navOpacity:[0,100,'%'], navHomeOpacity:[0,100,'%'], navBlur:[0,40,'px'], navRound:[0,60,'px'],
     waveNativeOpacity: [0, 100, '%'], waveOpacity: [0, 100, '%'], waveTone: [10, 100, '%'], waveBeat: [0, 180, '%'], waveSensitivity:[10,100,'%'], waveRelease:[100,900,'мс'],
@@ -405,7 +407,7 @@
     // Imported 0.7.0 themes retain an effect after the old animation and contour are replaced.
     if (['mist', 'ribbons', 'orbits'].includes(value.waveStyle)) safe.waveStyle = 'custom';
     if (value.portraitEffect === 'ribbon') safe.portraitEffect = 'bloom';
-    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
+    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
       if (typeof value[key] === 'boolean') safe[key] = value[key];
     }
     for (const key of ['hideVibePrevious','hideVibeNext']) {
@@ -2224,34 +2226,40 @@
     button.style.setProperty('--ymc-light-y', 100 * (event.clientY-box.top)/box.height + '%');
   }
   const particleStyles = `
-    .ymc-sky{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;color:var(--scene-ink,currentColor)}
+    .ymc-sky{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;color:var(--scene-ink,currentColor);opacity:var(--sky-alpha,1);filter:brightness(calc(1 + var(--sky-beat,0) * .85))}
     [class*="FullscreenPlayerDesktopContent_root__"]:has(> .ymc-sky) > :is([data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"],[class*="FullscreenPlayerDesktopContent_additionalContent__"]){z-index:1}
-    .ymc-sky i{position:absolute;top:-20px;left:var(--x);font:normal var(--size)/1 system-ui;opacity:0;
+    .ymc-sky i{position:absolute;top:-20px;left:var(--x);font:normal var(--size)/1 system-ui;opacity:0;scale:calc(1 + var(--sky-beat,0) * .38);text-shadow:0 0 .4em currentColor;
       animation:ymc-fall var(--period) linear var(--delay) infinite}
     .ymc-sky [data-kind=stars]{animation-name:ymc-twinkle;top:var(--y)}
     .ymc-sky :is([data-kind=rain],[data-kind=comets]){width:1px;height:var(--tail);border-radius:100%;
       background:linear-gradient(transparent,currentColor);animation-name:ymc-streak}
     .ymc-sky [data-kind=comets]{width:2px;box-shadow:0 1px 5px currentColor}
-    @keyframes ymc-fall{0%{transform:translate(0,-2vh) rotate(-12deg)}12%,80%{opacity:.52}50%{transform:translate(var(--drift),50dvh) rotate(14deg)}100%{transform:translate(0,105dvh) rotate(32deg)}}
-    @keyframes ymc-twinkle{0%,100%{opacity:.08;transform:scale(.62)}56%{opacity:.68;transform:scale(1.08)}}
-    @keyframes ymc-streak{0%{transform:translate(0,-8vh) rotate(var(--angle))}10%,72%{opacity:.5}100%{transform:translate(var(--run),110dvh) rotate(var(--angle))}}
+    @keyframes ymc-fall{0%{transform:translate(0,-2vh) rotate(-12deg)}12%,80%{opacity:.91}50%{transform:translate(var(--drift),50dvh) rotate(14deg)}100%{transform:translate(0,105dvh) rotate(32deg)}}
+    @keyframes ymc-twinkle{0%,100%{opacity:.08;transform:scale(.62)}56%{opacity:.96;transform:scale(1.08)}}
+    @keyframes ymc-streak{0%{transform:translate(0,-8vh) rotate(var(--angle))}10%,72%{opacity:.92}100%{transform:translate(var(--run),110dvh) rotate(var(--angle))}}
     @media(prefers-reduced-motion:reduce){.ymc-sky{display:none}.ymc-sky i{animation:none}}
   `;
   let particleLayer;
   function syncParticles(stage) {
     const host = stage && (stage.querySelector('[class*="FullscreenPlayerDesktopContent_root__"]') || stage);
     const mode = theme.fullscreenParticles;
-    if (particleLayer && (particleLayer.parentNode !== host || particleLayer.dataset.mode !== mode)) {
+    const count = Math.round((mode === 'comets' ? 5 : mode === 'rain' ? 30 : 20) * theme.particleDensity / 100);
+    if (particleLayer && (particleLayer.childElementCount !== count || particleLayer.parentNode !== host || particleLayer.dataset.mode !== mode)) {
       particleLayer.remove();
       particleLayer = null;
     }
-    if (!host || mode === 'none' || particleLayer) return;
+    if (!host || mode === 'none') return;
+    if (particleLayer) {
+      particleLayer.style.setProperty('--sky-alpha',theme.particleBrightness / 100);
+      if (!theme.particleBeat) particleLayer.style.removeProperty('--sky-beat');
+      return;
+    }
     const layer = document.createElement('div');
     layer.className = 'ymc-sky';
     layer.dataset.mode = mode;
     layer.setAttribute('aria-hidden','true');
     const glyphs = {snow:'❄',stars:'✦',hearts:'♥'};
-    const count = mode === 'comets' ? 5 : mode === 'rain' ? 30 : 20;
+    layer.style.setProperty('--sky-alpha',theme.particleBrightness / 100);
     for (let i = 0; i < count; i++) {
       const kind = mode === 'mix' ? ['stars','hearts','stars','comets'][i % 4] : mode;
       const streak = kind === 'comets' || kind === 'rain';
@@ -2299,16 +2307,16 @@
         grid-template-columns:minmax(0,1fr);grid-template-areas:"art" "info" "controls";align-items:stretch;
         justify-content:stretch;width:min(100%,${width})!important;max-height:100%;margin:0;
         transform:none!important;animation:none!important;transition:none!important}
+      ${deck}{container:ymc-deck / inline-size}
       ${poster}{display:contents!important}
       ${cover}{position:relative;grid-area:art;z-index:1;display:block;width:100%!important;height:auto!important;min-width:0;
         aspect-ratio:1.85;max-height:50dvh;border-radius:var(--scene-radius);overflow:hidden;object-fit:cover;
         box-shadow:0 12px 40px #0003}
       ${cover} img{width:100%;height:100%;object-fit:cover}
-      ${info},${controls}{background:color-mix(in srgb,var(--scene-panel) 76%,transparent)!important;
-        box-sizing:border-box;backdrop-filter:blur(16px);border:1px solid color-mix(in srgb,var(--scene-ink) 13%,transparent)}
-      ${info}{grid-area:info;height:auto!important;margin-top:8px;min-width:0;padding:14px clamp(12px,1.45vw,22px) 2px;
-        border-radius:var(--scene-radius) var(--scene-radius) 0 0;border-bottom:0}
-      ${info} [class*="FullscreenPlayerDesktopContent_meta__"]{width:100%!important;margin:0;padding:0 0 5px;text-align:start;align-items:flex-start}
+      ${info},${controls}{box-sizing:border-box;background:transparent!important;border:0}
+      ${info}{grid-area:info;height:auto!important;min-width:0;margin:0;padding:12px 0 0}
+      ${info} [class*="FullscreenPlayerDesktopContent_meta__"]{width:100%!important;margin:0;padding:0 0 5px;
+        align-items:flex-start!important;justify-content:flex-start!important;display:flex;flex-direction:column;text-align:start!important}
       ${info} :is([class*="FullscreenPlayerDesktopContent_title__"],[class*="FullscreenPlayerDesktopContent_artists__"]){justify-content:flex-start;text-align:start;color:var(--scene-ink)}
       ${info} [class*="FullscreenPlayerDesktopContent_title__"]{font-size:clamp(17px,1.9vw,30px);font-weight:750;line-height:1.13}
       ${info} [class*="FullscreenPlayerDesktopContent_sliderContainer__"],${info} [class*="FullscreenPlayerDesktopContent_slider__"]{width:100%!important;min-width:0!important}
@@ -2319,13 +2327,23 @@
       ${controls} [class*="sonataControls__"]{order:-1;flex:0 0 100%;display:flex;align-items:center;justify-content:center;gap:6px}
       ${button}{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;
         width:34px!important;height:34px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;border-radius:50%;
-        background-color:color-mix(in srgb,var(--scene-ink) 9%,transparent);color:var(--scene-ink)}
+        background-color:transparent;color:var(--scene-ink)}
       ${button} svg{width:18px!important;height:18px!important}
-      ${button}:is([data-test-id="PLAY_BUTTON"],[data-test-id="PAUSE_BUTTON"]){width:44px!important;height:44px!important;background-color:var(--scene-accent);color:${paint(readableText(t.text,t.accent))}}
+      ${button}:is([data-test-id="PLAY_BUTTON"],[data-test-id="PAUSE_BUTTON"]){width:44px!important;height:44px!important;background-color:var(--scene-ink);color:var(--scene-panel)}}
       ${button}:is([aria-pressed=true],[data-open]){box-shadow:inset 0 0 0 1px var(--scene-accent)}
       ${button}:enabled:hover{background-color:color-mix(in srgb,var(--scene-accent) 48%,var(--scene-panel))}
       ${controls} [class*="bottomRightButtonsWrapper__"]{gap:clamp(2px,.45vw,9px)}
       ${controls} [class*="bottomRightButtonsWrapper__"]{display:flex;align-items:center}
+      ${info} [class*="FullscreenPlayerDesktopContent_meta__"] > *{align-self:flex-start;max-width:100%;margin-inline:0!important}
+      ${controls}{justify-content:center;align-content:center;gap:4px;padding:4px 0 0}
+      ${controls} [class*="sonataControls__"]{width:auto!important;min-width:0!important;gap:5px}
+      ${controls} [class*="sonataControls__"] :is(div,span):has(button){position:static!important;flex:0 0 auto!important;
+        width:auto!important;margin-inline:0!important;gap:5px;justify-content:center}
+      ${controls} [class*="sonataControls__"] button{position:relative!important;inset:auto!important}
+      @container ymc-deck (min-width:410px){
+        ${controls}{justify-content:flex-end;column-gap:4px}
+        ${controls} [class*="sonataControls__"]{flex:0 1 auto;margin-inline-end:auto!important}
+      }
       ${side}{position:relative!important;grid-column:2;grid-row:1;align-self:stretch;width:100%!important;min-height:0;
         height:100%;transform:none!important;animation:none!important;transition:none!important;overflow:hidden}
       ${side} [class*="FullscreenPlayerDesktopContent_syncLyrics__"]{height:100%!important;margin:0;
@@ -2392,6 +2410,13 @@
       ${sizes ? `${layout}{--fullscreen-player-poster-size-px:${sizes[0]};--fullscreen-player-content-size-px:${sizes[1]};--fullscreen-player-height-px:min(74dvh,calc(${sizes[0]} + 9rem))}
         ${layout} [class*="SyncLyricsLine_root__"]{font-size:clamp(18px,${t.fullscreenLayout==='theater'?'3.5':'2.6'}vw,72px)}` : ''}
       ${listeningSceneStyles(t,paint)}
+      ${t.lyricTilt ? `${root} [class*="FullscreenPlayerDesktopContent_syncLyrics__"]{box-sizing:border-box;padding-inline:clamp(12px,4%,64px);transform:perspective(1600px) rotateY(${t.lyricTilt}deg) scale(.96);transform-origin:center}
+        @media(orientation:portrait){${root} [class*="FullscreenPlayerDesktopContent_syncLyrics__"]{transform:perspective(1000px) rotateY(${t.lyricTilt*.5}deg)}}` : ''}
+      ${root} .ymc-lyric-word[data-keyword][data-current]{color:${paint(readableText(t.accent,t.background))}!important;text-decoration:underline;
+        text-decoration-color:color-mix(in srgb,currentColor 65%,transparent);text-decoration-thickness:.045em;text-underline-offset:.13em}
+      @media(prefers-reduced-motion:no-preference){
+        ${root} .ymc-lyric-word[data-hold][data-current]{filter:drop-shadow(0 0 var(--halo,0em) currentColor)}
+      }
       ${t.lyricDepth ? `
         ${root} [data-test-id="SYNC_LYRICS_LINE"]{transition:opacity .42s ease,filter .36s ease,translate .42s cubic-bezier(.2,.7,.25,1)}
         ${root} [data-test-id="SYNC_LYRICS_LINE"]:has(~ [class*="line_active__"]){filter:blur(2px);translate:0 -.14em;opacity:.16}
@@ -2411,7 +2436,7 @@
       .ymc-lyric-word{display:inline-block;white-space:nowrap;opacity:.47}
       .ymc-lyric-word[data-sung]{opacity:1}
       [data-ymc-lyric=highlight] .ymc-lyric-word[data-current]{
-        background:linear-gradient(90deg,currentColor var(--fill),color-mix(in srgb,currentColor 47%,transparent) var(--fill));
+        background:linear-gradient(90deg,currentColor var(--fill),color-mix(in srgb,currentColor 47%,transparent) calc(var(--fill) + .09em));
         background-clip:text;-webkit-text-fill-color:transparent}
       [data-ymc-lyric=glide] .ymc-lyric-word[data-current]{transform:translateX(calc(-.15em * (1 - var(--enter))));opacity:calc(.47 + .53 * var(--enter))}
       [data-ymc-lyric=drop] .ymc-lyric-word > span{display:inline-block;transform:translateY(calc(-.18em * (1 - var(--reveal,1))));opacity:calc(.47 + .53 * var(--reveal,1))}
@@ -5283,7 +5308,7 @@
 
   const beatEnvelope = () => ({ source: undefined, average: 0, recent: 0, impulse: 0, level: 0, cooldown: 0 });
   const portraitBeatState = beatEnvelope(), patternBeatState = beatEnvelope(), waveBeatState = beatEnvelope();
-  const patternPreviewBeatState = beatEnvelope();
+  const patternPreviewBeatState = beatEnvelope(), particleBeatState = beatEnvelope();
 
   function resetBeatEnvelope(state) {
     state.source = undefined;
@@ -5379,6 +5404,8 @@
     resetBeatEnvelope(patternBeatState);
     resetBeatEnvelope(waveBeatState);
     resetBeatEnvelope(patternPreviewBeatState);
+    resetBeatEnvelope(particleBeatState);
+    particleLayer?.style.removeProperty('--sky-beat');
     paintPatternBeat(patternLayer, 0);
     paintPatternBeat($('ymc-pattern-sample'), 0);
     paintWaveBeat(0);
@@ -5782,16 +5809,19 @@
     const preview = previewSession?.kind === 'pattern' && activeDialog === 'editor' && editorTab === 'theme' &&
       !sample.hidden && !sample.closest('.settings-content')?.inert && patternReacts(editorTheme());
     return [beatPortrait?.isConnected, patternLayer?.isConnected && patternReacts(theme),
-      waveBeatCanvas?.isConnected, preview];
+      waveBeatCanvas?.isConnected, preview, particleLayer?.isConnected && theme.particleBeat > 0];
   }
 
-  function paintAudioEffects([portrait, pattern, wave, preview], t, input, bins, dt, now) {
-    const bass = portrait || pattern || wave || preview ? bassEnvelope(bins, input?.analyser?.context.sampleRate || 48000) : 0;
+  function paintAudioEffects([portrait, pattern, wave, preview, particles], t, input, bins, dt, now) {
+    const bass = portrait || pattern || wave || preview || particles ? bassEnvelope(bins, input?.analyser?.context.sampleRate || 48000) : 0;
     const patternLevel = (state, settings, signal) => followBeat(state, input, signal, dt,
       settings.patternBeatSensitivity, settings.patternBeatRelease) * settings.patternBeatStrength / 100;
     const portraitFading = portrait && paintBeat(t, input, bass, dt);
     const livePattern = pattern ? patternLevel(patternBeatState, t, bass) : 0;
     const liveWave = wave ? followBeat(waveBeatState, input, bass, dt, t.waveSensitivity, t.waveRelease) * t.waveBeat / 100 : 0;
+    const particlePulse = particles ? followBeat(particleBeatState,input,bass,dt,70,260) * theme.particleBeat / 100 : 0;
+    if (particles) particleLayer.style.setProperty('--sky-beat',particlePulse.toFixed(3));
+    else resetBeatEnvelope(particleBeatState);
     if (!pattern) resetBeatEnvelope(patternBeatState);
     if (!wave) resetBeatEnvelope(waveBeatState);
     paintPatternBeat(patternLayer, livePattern, now);
@@ -5803,7 +5833,7 @@
       resetBeatEnvelope(patternPreviewBeatState);
       paintPatternBeat($('ymc-pattern-sample'), 0);
     }
-    return portraitFading || livePattern > 0 || liveWave > 0 || preview;
+    return portraitFading || livePattern > 0 || liveWave > 0 || particlePulse > 0 || preview;
   }
 
   function spectrumTick(now) {
@@ -6746,12 +6776,17 @@
             <label>Вид экрана<select data-prop="fullscreenDesign"><option value="cards">Обложка и текст</option><option value="disc">Диск</option><option value="classic">Классический</option></select></label>
             ${check('fullscreenTheme','Фон, узоры и палитра темы')}
             <label>Частицы на фоне<select data-prop="fullscreenParticles"><option value="none">Выключены</option><option value="snow">Снежинки</option><option value="stars">Звёзды</option><option value="comets">Кометы</option><option value="rain">Дождь</option><option value="hearts">Сердца</option><option value="mix">Звёзды, кометы и сердца</option></select></label>
+            ${range('particleBrightness','Яркость частиц')}${range('particleDensity','Количество частиц')}
+            ${range('particleBeat','Реакция частиц на бас')}
             ${check('fullscreenGlass','Liquid Glass · стеклянные кнопки управления')}
             <label>Раскладка<select data-prop="fullscreenLayout"><option value="native">Штатная</option><option value="auto">По размеру окна</option><option value="compact">Компактная</option><option value="wide">Широкая</option><option value="theater">Большой экран</option></select></label>
           </section>
           <section id="ymc-full-lyrics"><h3>Текст трека</h3>
             ${check('wordSync','Подсвечивать слова в такт вокалу')}
             <p class="muted">Customizer ищет метки слов на lrc.red по названию и исполнителю. Если доступны только метки строк, время каждого слова рассчитывается приблизительно.</p>
+            ${range('lyricTilt','Перспектива текста')}
+            ${check('lyricHold','Свечение на протяжных словах')}
+            ${check('lyricKeywords','Выделять слова названия и повторяющихся строк')}
             ${range('lyricLead','Опережение подсветки')}
             <p class="muted">Если подсветка запаздывает, увеличьте значение. Отрицательное значение задерживает слова.</p>
             <label>Движение текущего слова<select data-prop="lyricMotion"><option value="none">Выключено</option><option value="pulse">Мягкое увеличение</option><option value="tremble">Увеличение и дрожание</option></select></label>
@@ -8048,6 +8083,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.13.2', notes:['Протяжные слова получают ореол, слова из названия и повторяющихся фраз — цветовой акцент. Исправлены общие метки нескольких слов и выбор источника позиции.','В полном экране можно наклонить текст, настроить плотность и яркость частиц и добавить реакцию на бас. Управление под обложкой стало компактнее.'], steps:['ymc-full-lyrics','ymc-full-stage'] },
     { version:'0.13.1', notes:['В полном экране обложка стала выше, кнопки собраны в две группы.','У подсветки слов появились поправка времени, пульсация и дрожание. Для строк можно включить мягкий уход вверх, для фона — частицы.'], steps:['ymc-full-stage','ymc-full-lyrics'] },
     { version:'0.13.0', notes:['Новый вид полного экрана: обложка и управление слева, строки песни справа. Вариант «Диск» добавляет вращающуюся пластинку.'], steps:['ymc-full-stage','ymc-full-lyrics'] },
     { version:'0.12.1', notes:['Подсветка использует метки слов или рассчитывает их время по строке. Эффекты следуют за перемоткой.','Прицел обводит элемент перед выбором. Иконка профиля находится в списке навигации, а угловые промо — в разделе уведомлений.'], steps:['ymc-full-lyrics','ymc-full-stage','ymc-home-sidebar','ymc-home-badges'] },
@@ -8680,10 +8716,11 @@
 
   // TTML uses seconds and colon-separated clock times for individual vocal cues.
   function lyricSeconds(value) {
+    if (/^\d+(?:\.\d+)?ms$/.test(value)) return parseFloat(value)/1000;
     if (!value || !/^(?:\d+:){0,2}\d+(?:\.\d+)?s?$/.test(value)) return NaN;
     return value.replace(/s$/, '').split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
   }
-  const lyricKey = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const lyricKey = value => String(value || '').normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu, '');
   async function fetchTimedLyrics(track, signal) {
     const get = async url => {
       const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -8693,13 +8730,20 @@
     const response = await get('https://lrc.red/search.json?q=' + encodeURIComponent(track.title + ' ' + track.artist));
     const {hits} = await response.json();
     const hit = hits?.filter(hit => /^[A-Z0-9]{12}$/i.test(hit.isrc) && lyricKey(hit.title) === lyricKey(track.title)
-      && lyricKey(hit.artist) === lyricKey(track.artist) && (!track.duration || Math.abs(hit.duration - track.duration) < 6))
+      && lyricKey(hit.artist) === lyricKey(track.artist) && (!track.duration || !hit.duration || Math.abs(hit.duration - track.duration) < 6))
       .sort((a,b) => Math.abs(a.duration-track.duration) - Math.abs(b.duration-track.duration))[0];
     if (!hit) return [];
     const raw = await (await get('https://lrc.red/s/' + hit.isrc + '.ttml')).text();
     const xml = new DOMParser().parseFromString(raw, 'application/xml');
     return Array.from(xml.getElementsByTagNameNS('*','p'), line => {
-      const words = Array.from(line.querySelectorAll('span[begin]')).filter(span => !span.querySelector('span[begin]'))
+      const words = Array.from(line.getElementsByTagNameNS('*','span')).filter(span => {
+        if (!span.hasAttribute('begin') || span.getElementsByTagNameNS('*','span').length && span.querySelector('[begin]')) return false;
+        for (let node=span; node && node!==line; node=node.parentElement) {
+          const role=node.getAttributeNS('http://www.w3.org/ns/ttml#metadata','role') || node.getAttribute('ttm:role');
+          if (role === 'x-bg' || role === 'x-translation') return false;
+        }
+        return true;
+      })
         .map(span => ({key: lyricKey(span.textContent), start: lyricSeconds(span.getAttribute('begin')), end: lyricSeconds(span.getAttribute('end'))}))
         .filter(word => word.key && Number.isFinite(word.start));
       return {key: words.map(w => w.key).join('') || lyricKey(line.textContent), words,
@@ -8732,6 +8776,7 @@
   let lyricClock;
   function lyricPosition(clock, sample, playing, now, rate, liveMedia) {
     if (Number.isFinite(sample) && sample !== clock.sample) {
+      clock.nativeAnchor = false;
       clock.sample = sample;
       clock.anchor = sample;
       clock.sampledAt = now;
@@ -8741,8 +8786,20 @@
     }
     clock.playing = playing;
     const elapsed = playing && !liveMedia ? (now-clock.sampledAt)/1000 * rate : 0;
-    clock.position = clock.anchor + (Number.isFinite(sample) ? Math.min(1.25 * rate,elapsed) : elapsed);
+    clock.position = clock.anchor + (Number.isFinite(sample) && !clock.nativeAnchor ? Math.min(1.25 * rate,elapsed) : elapsed);
     return clock.position;
+  }
+
+  function lyricAccents(tokens, title, repeated) {
+    const titleWords = new Set((title.match(/[\p{L}\p{N}]+/gu) || []).map(lyricKey));
+    const keys = tokens.map(lyricKey);
+    const accents = new Set(keys.filter(key => key.length >= 3 && !/^(?:это|как|для|что|the|and|feat|with)$/.test(key) && titleWords.has(key)));
+    if (repeated && !accents.size) {
+      // Give a refrain one focal point. Break ties in favour of the last word.
+      const candidate = keys.reduce((best,key) => key.length >= best.length ? key : best,'');
+      if (candidate.length >= 4) accents.add(candidate);
+    }
+    return accents;
   }
 
   function syncLyrics(root) {
@@ -8774,21 +8831,32 @@
     }
     const text = active.textContent;
     if (lyricView?.native === active && lyricView.table === timedLines && lyricView.effect === effect && lyricView.motion === motion &&
-        lyricView.text === text && lyricView.layer.isConnected && lyricView.key === key) return;
+        lyricView.highlightKeywords === theme.lyricKeywords && lyricView.highlightHold === theme.lyricHold && lyricView.text === text && lyricView.layer.isConnected && lyricView.key === key) return;
     const interval = nativeLyricInterval(active);
     const position = Number.isFinite(track.position) ? track.position : interval.start ?? 0;
     const reference = interval.start ?? position;
     const distance = row => Math.abs((row.words[0]?.start ?? row.start) - reference);
     const candidates = timedLines.filter(row => row.key === lyricKey(text));
     const line = candidates.reduce((best,row) => !best || distance(row) < distance(best) ? row : best, null);
+    const firstCue = line?.words[0]?.start;
+    // Versions with different intros can share the same title and lyrics. Anchor
+    // a shifted phrase to the client's own line, preserving the internal rhythm.
+    const delta = Number.isFinite(interval.start) ? interval.start - firstCue : 0;
+    const cueShift = Math.abs(delta) > 1.25 ? delta : 0;
     const exact = Boolean(line?.words.length);
     const previousStart = lyricView?.native === active && lyricView.text === text && lyricView.key === key ? lyricView.start : undefined;
     clearLyricView();
     const tokens = text.match(/\s+|\S+/gu);
+    const repeated = candidates.length > 1 || Array.from(root.querySelectorAll('[data-test-id="SYNC_LYRICS_LINE"] [class*="SyncLyricsLine_root__"]:not([data-ymc-lyric])'))
+      .some(el => el !== active && lyricKey(el.textContent) === lyricKey(text));
+    const accents = lyricAccents(tokens,track.title || '',repeated);
     const weights = tokens.filter(token => token.trim()).map(token => Math.sqrt(Math.max(1,Array.from(token).length)) + (/[.,;:!?…]$/u.test(token) ? .65 : 0));
     const total = weights.reduce((sum,w) => sum + w,0);
     const start = interval.start ?? (Number.isFinite(line?.start) ? line.start : previousStart ?? position);
-    const end = [interval.end,line?.end].find(value => value > start) ?? start + Math.max(.8,total * .19);
+    const lineEnd = [interval.end,line?.end].find(value => value > start);
+    // Native line ends often mean “next verse starts”, including an instrumental
+    // rest. Limit only the estimated singing window; explicit word ends win.
+    const end = Math.min(lineEnd ?? Infinity,start + Math.max(1.05,total * .30));
     const layer = document.createElement('span');
     layer.className = active.className;
     layer.dataset.ymcLyric = effect;
@@ -8796,7 +8864,11 @@
     layer.dataset.timing = exact ? 'word' : 'estimated';
     layer.setAttribute('aria-hidden','true');
     const entries = [];
-    let cue = 0, offset = 0, boundary = line?.words[0]?.key.length || 0, weight = 0;
+    let cue = 0, offset = 0, cueOffset = 0, weight = 0;
+    const cues = line?.words || [];
+    const cueEnd = i => cues[i].end > cues[i].start ? cues[i].end :
+      cues[i+1]?.start ?? (line.end > cues[i].start ? line.end : cues[i].start + .4);
+    const cueAt = (i,characters) => cues[i].start + (cueEnd(i)-cues[i].start)*characters/cues[i].key.length + cueShift;
     for (const token of tokens) {
       if (!token.trim()) { layer.append(token); continue; }
       const word = document.createElement('span');
@@ -8804,14 +8876,17 @@
       let from = start + weight / total * (end-start);
       weight += weights[entries.length];
       let to = start + weight / total * (end-start);
-      if (exact) {
-        while (boundary <= offset && cue + 1 < line.words.length) boundary += line.words[++cue].key.length;
-        from = line.words[cue].start;
-        offset += lyricKey(token).length;
-        while (boundary < offset && cue + 1 < line.words.length) boundary += line.words[++cue].key.length;
-        const timedEnd = line.words[cue].end;
-        to = timedEnd > from ? timedEnd : line.words[cue+1]?.start ?? Math.max(end,from+.25);
+      const key = lyricKey(token);
+      if (exact && key) {
+        while (cue+1 < cues.length && offset >= cueOffset+cues[cue].key.length) cueOffset += cues[cue++].key.length;
+        from = cueAt(cue,offset-cueOffset);
+        offset += key.length;
+        while (cue+1 < cues.length && offset > cueOffset+cues[cue].key.length) cueOffset += cues[cue++].key.length;
+        to = cueAt(cue,offset-cueOffset);
       }
+      word.toggleAttribute('data-keyword',theme.lyricKeywords && accents.has(key));
+      word.toggleAttribute('data-hold',theme.lyricHold && key.length > 0 && to-from >= .72 &&
+        (!exact || Number.isFinite(cues[cue].end) || key.length >= 3 && to-from < 2));
       const glyphs = [];
       if (effect === 'drop' || effect === 'type') {
         for (const letter of Array.from(token)) {
@@ -8826,21 +8901,46 @@
     }
     active.after(layer);
     active.setAttribute('data-ymc-replaced','');
-    lyricView = {native:active,layer,table:timedLines,effect,motion,text,key,start};
+    lyricView = {native:active,layer,table:timedLines,effect,motion,text,key,start,highlightKeywords:theme.lyricKeywords,highlightHold:theme.lyricHold};
     setText(source,exact ? 'Источник подсветки: метки слов lrc.red.' : 'Для этой строки используется расчётное время слов.');
-    const media = currentMedia(), range = nativeRange(root) || nativeRange(player);
+    const media = currentMedia(), range = nativeRange(root) || nativeRange(player) ||
+      root.querySelector('[class*="sliderContainer__"] input[type=range]');
     const model = discordPlayerState?.entityMeta?.title === track.title ? discordPlayerState : null;
     const identity = JSON.stringify([track.trackId,track.title,track.artist]);
     if (lyricClock?.identity !== identity || lyricClock.root !== root || lyricClock.range !== range || lyricClock.media !== media) {
       lyricClock = {root,identity,range,media,anchor:position,position,sampledAt:performance.now()};
     }
+    let enteringLine = true;
     const tick = now => {
       if (!slide.isConnected || !slide.className.includes('line_active') || document.hidden) { clearLyricView(); return; }
       const liveMedia = Number.isFinite(media?.duration) && !media.paused;
-      const clock = liveMedia ? media.currentTime : model?.position ?? range?.valueAsNumber ?? media?.currentTime;
+      const rangeMax = Number(range?.max);
+      const rawSlider = range?.valueAsNumber;
+      const slider = Number.isFinite(rawSlider) && track.duration > 0 && (rangeMax === 1 ||
+        rangeMax === 100 && Math.abs(track.duration-100) > 1 && range?.getAttribute('aria-valuetext')?.includes(':'))
+        ? rawSlider/rangeMax*track.duration : rawSlider;
+      const modelTime = model?.position;
+      // Either source can remain mounted with a stale value. Follow the source
+      // actually advancing or seeking, and prefer the decoder whenever available.
+      if (Number.isFinite(modelTime) && modelTime !== lyricClock.lastModel) lyricClock.source = 'model';
+      if (Number.isFinite(slider) && slider !== lyricClock.lastSlider &&
+          (!Number.isFinite(modelTime) || modelTime === lyricClock.lastModel)) lyricClock.source = 'slider';
+      lyricClock.lastModel = modelTime;
+      lyricClock.lastSlider = slider;
+      const clock = liveMedia ? media.currentTime : lyricClock.source === 'slider' ? slider : modelTime ?? slider ?? media?.currentTime;
       const sessionState = navigator.mediaSession?.playbackState;
       const playing = sessionState === 'paused' ? false : liveMedia || (model?.isPlaying ?? (sessionState === 'playing' || (media ? !media.paused : track.playing)));
       const rate = media?.playbackRate > 0 ? media.playbackRate : 1;
+      // Some clients keep a hidden slider frozen while the native lyrics
+      // continue advancing. A new active line supplies a fresh time anchor.
+      if (enteringLine && !liveMedia && playing && Number.isFinite(interval.start) &&
+          (!Number.isFinite(clock) || clock === lyricClock.sample && now-lyricClock.sampledAt > 1250) &&
+          (lyricClock.position < interval.start || lyricClock.position > interval.end)) {
+        lyricClock.position = lyricClock.anchor = interval.start;
+        lyricClock.sampledAt = now;
+        lyricClock.nativeAnchor = true;
+      }
+      enteringLine = false;
       const at = lyricPosition(lyricClock,clock,playing,now,rate,liveMedia) + theme.lyricLead / 1000;
       for (const entry of entries) {
         const {word,glyphs,from,to} = entry;
@@ -8853,14 +8953,18 @@
         word.toggleAttribute('data-current',sung && progress < 100);
         word.style.setProperty('--fill',progress+'%');
         word.style.setProperty('--enter',String(1 - (1 - progress / 100) ** 3));
+        if (word.hasAttribute('data-hold') && sung && progress < 100) {
+          const glow = Math.sin(Math.PI * progress / 100) ** .8;
+          word.style.setProperty('--halo',(.012 + .16 * glow).toFixed(3)+'em');
+        }
         if (motion !== 'none' && sung && progress < 100) {
           const phase = progress / 100;
           const envelope = Math.sin(Math.PI * phase);
           word.style.setProperty('--word-scale',String(1 + .058 * envelope));
-          if (motion === 'tremble') word.style.setProperty('--word-tilt',(.95 * envelope * Math.sin(phase * 5 * Math.PI))+'deg');
+          if (motion === 'tremble') word.style.setProperty('--word-tilt',(.8 * envelope * Math.sin(Math.min(1,(at-from)/.55) * 3 * Math.PI))+'deg');
         }
         glyphs.forEach((glyph,i) => {
-          const phase = Math.max(0,Math.min(1,progress / 100 * (glyphs.length + 1) - i));
+          const phase = Math.max(0,Math.min(1,Math.min(1,(at-from)/Math.min(to-from,.55)) * (glyphs.length + 1) - i));
           glyph.style.setProperty('--reveal', String(effect === 'type' ? .22 + .78 * phase : 1 - (1 - phase) ** 3));
         });
       }
