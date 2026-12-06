@@ -10,12 +10,16 @@ const {chromium} = require('playwright');
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('https://lrc.red/search.json?**',route=>route.fulfill({json:{hits:[]}}));
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../macos/demo.html')).href);
+    const platform=process.argv.includes('--windows') ? 'windows' : 'macos';
+    await page.goto(pathToFileURL(path.resolve(__dirname,'..',platform,'demo.html')).href);
     await page.locator('[data-ymc-launcher]').waitFor();
     await page.evaluate(() => {
       navigator.mediaSession.metadata=new MediaMetadata({title:'Маршрута',artist:'Артист'});
       navigator.mediaSession.playbackState='paused';
       const lines=[{fromSec:0,toSec:4,text:'На маршрутке домой'},{fromSec:4,toSec:8,text:'На моей остановке'}];
+      for (let second=8; second<20; second++) {
+        lines.push({fromSec:second,toSec:second+1,text:'Строка '+second});
+      }
       const lyrics={async getData(id){
         this.currentTrackId=String(id);
         this.lines=lines;
@@ -94,6 +98,11 @@ const {chromium} = require('playwright');
     assert.equal(await pane.getAttribute('data-side'),'left');
     await page.getByRole('button',{name:'Следующая песня'}).click();
     assert.equal(await page.evaluate(()=>window.transportClicks),2);
+    assert.equal(await pane.evaluate(el=>getComputedStyle(el).scrollbarWidth),'none');
+    await pane.hover();
+    const previousScroll=await pane.evaluate(el=>el.scrollTop);
+    await page.mouse.wheel(0,240);
+    await page.waitForFunction(previous=>document.querySelector('[data-ymc-wave-lyrics]').scrollTop>previous,previousScroll);
     await button.click();
     await pane.waitFor({state:'detached'});
     await page.waitForFunction(()=>!document.querySelector('[data-ymc-wave-tools]'));

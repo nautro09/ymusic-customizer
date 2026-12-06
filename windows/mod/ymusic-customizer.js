@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.14.4 for Windows and macOS. MIT.
+ * YMusic Customizer v0.14.5 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.14.4';
+  const version = '0.14.5';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -2519,7 +2519,8 @@
     [data-ymc-wave-lyrics-open] :is([data-test-id="VIBE_DYNAMIC_TITLE_VIBE"],[data-test-id="RESET_VIBE_CONTEXT_STATIC_TEXT"]){
       visibility:hidden!important;pointer-events:none!important}
     [data-ymc-wave-lyrics]{position:absolute;z-index:5;inset:9% 3% 12% auto;width:var(--ymc-wave-words-width,43%);overflow:auto;overscroll-behavior:contain;overflow-anchor:none;
-      scrollbar-width:thin;padding-block:var(--ymc-wave-words-padding,23vh);opacity:0;visibility:hidden;translate:18px 0;transition:opacity .32s,translate .42s,visibility .32s}
+      scrollbar-width:none;padding-block:var(--ymc-wave-words-padding,23vh);opacity:0;visibility:hidden;translate:18px 0;transition:opacity .32s,translate .42s,visibility .32s}
+    [data-ymc-wave-lyrics]::-webkit-scrollbar{display:none}
     [data-ymc-wave-lyrics][data-side=left]{inset-inline:3% auto;translate:-18px 0}
     [data-ymc-wave-lyrics][data-visible]{opacity:1;visibility:visible;translate:none}
     [data-ymc-wave-lyrics] button[data-test-id="SYNC_LYRICS_LINE"]{background:none;border:0;color:inherit;display:flex;width:100%;padding-block:.28em;opacity:.34}
@@ -8302,6 +8303,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.14.5', notes:['Полоса прокрутки текста на Моей волне скрыта. Прокрутка колёсиком и тачпадом доступна.'], steps:['ymc-home-lyrics'] },
     { version:'0.14.4', notes:['Кнопку смещения можно скрыть на каждом экране или связать её видимость с полным экраном.',
       'Customizer сначала ищет строки той же записи на lrc.red. Если они недоступны, используются строки Яндекс Музыки.'], steps:['ymc-home-lyrics','ymc-full-controls','ymc-full-lyrics'] },
     { version:'0.14.3', notes:['Смещение сохраняется для каждого трека и открывается рядом с кнопкой текста. Источник показан спокойным серым цветом.',
