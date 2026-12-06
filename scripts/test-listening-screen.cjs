@@ -9,7 +9,11 @@ const {chromium} = require('playwright');
     const page = await browser.newPage({viewport:{width:1280,height:760}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('https://lrc.red/search.json?**',route=>route.fulfill({json:{hits:[{title:'Проверка',artist:'Артист',isrc:'XXABC1234567'}]}}));
+    await page.route('https://lrc.red/search.json?**',route=>{
+      const query=new URL(route.request().url()).searchParams.get('q');
+      const hits=query==='artist' ? [{title:'Проверка',artist:'Artist',isrc:'XXABC1234567'}] : [];
+      return route.fulfill({json:{hits}});
+    });
     await page.route('https://lrc.red/s/XXABC1234567.ttml',route=>route.fulfill({
       body:'<tt><body><p begin="0" end="4">Первая строка</p><p begin="4" end="9">Вторая строка</p></body></tt>'
     }));

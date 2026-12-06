@@ -8950,17 +8950,37 @@
     return value.replace(/s$/, '').split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
   }
   const lyricKey = value => String(value || '').normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu, '');
+  const lyricRomanLetters={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'yo',ж:'zh',з:'z',и:'i',й:'y',
+    к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',
+    щ:'shch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'};
+  const romanizeLyricArtist=value=>value.replace(/[а-яё]/gi,letter=>lyricRomanLetters[letter.toLowerCase()]);
+
   async function fetchTimedLyrics(track, signal) {
     const get = async url => {
       const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
       if (!response.ok) throw Error('lyrics unavailable');
       return response;
     };
-    const response = await get('https://lrc.red/search.json?q=' + encodeURIComponent(track.title + ' ' + track.artist));
-    const {hits} = await response.json();
-    const hit = hits?.filter(hit => /^[A-Z0-9]{12}$/i.test(hit.isrc) && lyricKey(hit.title) === lyricKey(track.title)
-      && lyricKey(hit.artist) === lyricKey(track.artist) && (!track.duration || !hit.duration || Math.abs(hit.duration - track.duration) < 6))
-      .sort((a,b) => Math.abs(a.duration-track.duration) - Math.abs(b.duration-track.duration))[0];
+    const search=async query=>{
+      const response=await get('https://lrc.red/search.json?q='+encodeURIComponent(query));
+      const data=await response.json();
+      return Array.isArray(data.hits) ? data.hits : [];
+    };
+    const artist=lyricKey(romanizeLyricArtist(track.artist));
+    const title=lyricKey(track.title);
+    const select=hits=>hits.filter(hit=>/^[A-Z0-9]{12}$/i.test(hit.isrc) && typeof hit.artist==='string' &&
+      lyricKey(hit.title)===title && lyricKey(romanizeLyricArtist(hit.artist))===artist &&
+      (!track.duration || !hit.duration || Math.abs(hit.duration-track.duration)<6))
+      .sort((a,b)=>Math.abs(a.duration-track.duration)-Math.abs(b.duration-track.duration))[0];
+    let hit=select(await search(track.title+' '+track.artist));
+    if (!hit && !signal.aborted) {
+      // The title can remain Cyrillic when the distributor lists the artist
+      // in Latin characters. The search index may only find each separately.
+      const romanized=romanizeLyricArtist(track.artist);
+      const queries=[...new Set([romanized,track.title])];
+      const results=await Promise.allSettled(queries.map(search));
+      hit=select(results.flatMap(result=>result.status==='fulfilled' ? result.value : []));
+    }
     if (!hit) return [];
     const raw = await (await get('https://lrc.red/s/' + hit.isrc + '.ttml')).text();
     const xml = new DOMParser().parseFromString(raw, 'application/xml');
