@@ -2368,8 +2368,8 @@
         width:auto!important;margin-inline:0!important;gap:5px;justify-content:center}
       ${controls} [class*="sonataControls__"] button{position:relative!important;inset:auto!important}
       @container ymc-deck (min-width:410px){
-        ${controls}{justify-content:flex-end;column-gap:4px}
-        ${controls} [class*="sonataControls__"]{flex:0 1 auto;margin-inline-end:auto!important}
+        ${controls}{justify-content:center;column-gap:clamp(4px,.6vw,10px)}
+        ${controls} [class*="sonataControls__"]{flex:0 1 auto}
       }
       ${side}{position:relative!important;grid-column:2;grid-row:1;align-self:stretch;width:100%!important;min-height:0;
         height:100%;transform:none!important;animation:none!important;transition:none!important;overflow:hidden}
@@ -9639,7 +9639,10 @@
     const gutter=split ? Math.min(20,safeBounds.width*.025) : 0;
     const boundary=split ? safeBounds.left+safeBounds.width*(lyricOnRight ? .56 : .44) : 0;
     const minArtScale=split && safeBounds.width<620 ? .62 : .75;
-    for (const element of elements) {
+    const controls=hero?.querySelector(SELECTOR.vibeControls);
+    const timeline=hero?.querySelector(SELECTOR.vibeTrack);
+    let alignedCenter;
+    for (const element of [...elements].sort((a,b)=>Number(a===controls)-Number(b===controls))) {
       const interactive=element.matches(transport);
       element.toggleAttribute('data-ymc-wave-controls',open && interactive);
       element.dataset.ymcWaveArt='';
@@ -9653,8 +9656,11 @@
         const right=lyricOnRight ? boundary-gutter : safeBounds.right-gutter;
         size=Math.min(minArtScale,unscaledWidth ? (right-left)/unscaledWidth : minArtScale);
         const half=unscaledWidth*size/2;
-        const target=center+safeBounds.width*.18*(lyricOnRight ? -1 : 1);
-        shift=Math.max(left+half,Math.min(right-half,target))-center;
+        const defaultCenter=center+safeBounds.width*.18*(lyricOnRight ? -1 : 1);
+        const target=element===controls ? alignedCenter ?? defaultCenter : defaultCenter;
+        const finalCenter=Math.max(left+half,Math.min(right-half,target));
+        if (element===timeline || element.matches(VIBE_TRANSPORT) && element.contains(timeline)) alignedCenter=finalCenter;
+        shift=finalCenter-center;
       }
       element.style.setProperty('--ymc-art-x',shift.toFixed(2)+'px');
       element.style.setProperty('--ymc-art-scale',size.toFixed(4));

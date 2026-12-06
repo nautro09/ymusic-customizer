@@ -81,6 +81,14 @@ const {chromium} = require('playwright');
       assert(Math.abs(anchorBox.y+anchorBox.height/2-offsetBox.y-offsetBox.height/2)<2);
       const wide = (await deck.boundingBox()).width >= 410;
       assert(wide ? centres[0] === centres[1] : centres[0] > centres[1],JSON.stringify(centres));
+      const outer=await controls.boundingBox();
+      const bounds=await controls.locator('button:visible, summary:visible').evaluateAll(nodes=>{
+        const boxes=nodes.map(node=>node.getBoundingClientRect());
+        const last=Math.max(...boxes.map(box=>Math.round(box.y+box.height/2)));
+        return boxes.filter(box=>Math.round(box.y+box.height/2)===last).map(({left,right})=>({left,right}));
+      });
+      const center=(Math.min(...bounds.map(box=>box.left))+Math.max(...bounds.map(box=>box.right)))/2;
+      assert(Math.abs(center-outer.x-outer.width/2)<3,'the control group is centered under the progress bar');
     };
     await verifyButtons();
     await page.evaluate(()=>YMusicCustomizer.update({fullscreenParticles:'mix',lyricDepth:true}));
