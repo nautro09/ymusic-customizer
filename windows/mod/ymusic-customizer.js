@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.14.0 for Windows and macOS. MIT.
+ * YMusic Customizer v0.14.1 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.14.0';
+  const version = '0.14.1';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -8258,6 +8258,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.14.1', notes:['Клик по тексту на свежем запуске использует штатный таймкод плеера, пока обработчик медиаклавиш ещё загружается.'], steps:['ymc-home-lyrics','ymc-full-lyrics'] },
     { version:'0.14.0', notes:['Кнопка «Текст» на Моей волне открывает слова рядом с обложкой. Оформление можно связать с полным экраном или настроить отдельно.',
       'Нажмите на строку для перемотки. Смещение, источник таймингов, прогноз слов, шрифты и подсветка находятся в настройках текста.',
       'В полном экране можно выбрать форму обложки и скрыть отдельные кнопки управления.'], steps:['ymc-home-lyrics','ymc-full-lyrics','ymc-full-controls'] },
@@ -8999,7 +9000,7 @@
     return accents;
   }
 
-  let lyricSessionPosition, lyricSessionHooked = false, clientSeek;
+  let lyricSessionPosition, lyricSessionHooked = false, clientSeek, startupSeek;
   function hookLyricPosition() {
     const session = window.navigator?.mediaSession;
     if (lyricSessionHooked || typeof session?.setPositionState !== 'function') return;
@@ -9017,7 +9018,19 @@
         const register = session.setActionHandler;
         session.setActionHandler = function (action,handler) {
           const result = Reflect.apply(register,this,arguments);
-          if (action==='seekto') clientSeek=handler;
+          if (action==='seekto') {
+            clientSeek=handler;
+            const pending=startupSeek;
+            if (handler && pending) {
+              startupSeek=null;
+              // Some streams only accept a seek after the first playback event.
+              // Do not carry that first click across another song or user seek.
+              if (session.metadata?.title===pending.title && session.metadata?.artist===pending.artist &&
+                  performance.now()-pending.at<60000 && Math.abs((lyricSessionPosition?.position ?? 0)-pending.time)>1) {
+                queueMicrotask(()=>handler({action:'seekto',seekTime:pending.time,fastSeek:false}));
+              }
+            }
+          }
           return result;
         };
       }
@@ -9384,6 +9397,32 @@
     tick(performance.now());
   }
 
+  // At startup Sonata exposes its deferred timecode control before it
+  // registers MediaSession's seekto handler. Commit via the same control.
+  function seekNativeTimecode(root,time) {
+    const wave=document.querySelector('[data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]');
+    const range=wave?.querySelector('input[type="range"],[role="slider"]') || nativeRange(root) ||
+      nativeRange(nativePlayer()) || root.querySelector('[class*="sliderContainer__"] input[type="range"]');
+    if (!range || range.disabled || range.getAttribute('aria-disabled')==='true') return false;
+    const key=Object.keys(range).find(name=>name.startsWith('__reactFiber$'));
+    for (let fiber=range[key],depth=0;fiber && depth<20;fiber=fiber.return,depth++) {
+      const props=fiber.memoizedProps;
+      if (props?.mode==='deferred' && Number.isFinite(props.maxValue) && typeof props.onChange==='function') {
+        if (props.disabled) return false;
+        props.onChange(Math.min(time,props.maxValue),true);
+        return true;
+      }
+    }
+    if (!(range instanceof HTMLInputElement)) return false;
+    const duration=lyricSessionPosition?.duration || currentMedia()?.duration;
+    const value=Number(range.max)===1 && duration>0 ? time/duration : time;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(range,String(value));
+    range.dispatchEvent(new Event('input',{bubbles:true}));
+    range.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,cancelable:true}));
+    range.dispatchEvent(new Event('change',{bubbles:true}));
+    return true;
+  }
+
   function seekLyric(root,event) {
     const row=event.target.closest?.(lyricRow);
     if (!row || !root.contains(row) || event.defaultPrevented || event.button!==0) return;
@@ -9393,13 +9432,9 @@
     const time=start+.01;
     if (clientSeek) clientSeek({action:'seekto',seekTime:time,fastSeek:false});
     else {
-      const range=nativeRange(root) || nativeRange(nativePlayer());
-      if (!range) return;
-      const duration=lyricSessionPosition?.duration || currentMedia()?.duration;
-      const value=Number(range.max)===1 && duration>0 ? time/duration : time;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(range,String(value));
-      range.dispatchEvent(new Event('input',{bubbles:true}));
-      range.dispatchEvent(new Event('change',{bubbles:true}));
+      if (!seekNativeTimecode(root,time)) return;
+      const metadata=navigator.mediaSession?.metadata;
+      startupSeek={time,title:metadata?.title,artist:metadata?.artist,at:performance.now()};
     }
     if (lyricClock) pendingLyricSeek={identity:lyricClock.identity,position:time,at:performance.now()};
     event.preventDefault();
@@ -10380,6 +10415,9 @@
   }
 
   hookLyricPosition();
+  document.addEventListener('input',event=>{
+    if (startupSeek && event.isTrusted && event.target.matches?.('input[type="range"]')) startupSeek=null;
+  },true);
   if (window.HTMLMediaElement) observeAudioPlayback();
   if (typeof window.fetch === 'function') blockDisabledTrackCards();
   if (document.head || document.readyState !== 'loading') initialize();

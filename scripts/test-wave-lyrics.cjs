@@ -30,10 +30,15 @@ const {chromium} = require('playwright');
       hero.innerHTML='<div class="VibePlayerControls_root__fixture"></div>';
       document.body.append(hero);
       YMusicCustomizer.update({lyricEffect:'glide',lyricPredict:true,lyricAttribution:true});
-      navigator.mediaSession.setActionHandler('seekto',event=>{
-        window.lastSeek=event.seekTime;
-        navigator.mediaSession.setPositionState({position:event.seekTime,duration:20});
-      });
+      const timeline=document.createElement('label');
+      timeline.dataset.testId='VIBE_PLAYERBAR_TIMECODE_SLIDER';
+      const range=document.createElement('input');
+      range.type='range';
+      range.__reactFiber$test={memoizedProps:{mode:'deferred',maxValue:20,onChange:(time,committed)=>{
+        if (committed) window.startupSeekTarget=time;
+      }}};
+      timeline.append(range);
+      hero.append(timeline);
       navigator.mediaSession.setPositionState({position:1,duration:20});
     });
     const button=page.locator('[data-ymc-wave-lyrics-button]');
@@ -44,6 +49,11 @@ const {chromium} = require('playwright');
     assert.equal(await keyword.textContent(),'маршрутке');
     assert.equal(await keyword.evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
     await pane.getByRole('button',{name:'На моей остановке'}).click();
+    await page.waitForFunction(()=>window.startupSeekTarget===4.01);
+    await page.evaluate(()=>navigator.mediaSession.setActionHandler('seekto',event=>{
+      window.lastSeek=event.seekTime;
+      navigator.mediaSession.setPositionState({position:event.seekTime,duration:20});
+    }));
     await page.waitForFunction(()=>window.lastSeek===4.01);
     await pane.locator('[data-ymc-past] [data-keyword]').waitFor();
     assert.match(await page.locator('[data-ymc-lyrics-credit]').innerText(),/таймингам строк/);
