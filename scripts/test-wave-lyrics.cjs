@@ -20,14 +20,16 @@ const {chromium} = require('playwright');
         this.lines=lines;
         this.isResolved=true;
       }};
+      window.lyricModel=lyrics;
       document.querySelector('.PlayerBarDesktop_root__demo').__reactFiber$test={memoizedProps:{value:{
-        isRootModel:true,sonataState:{position:1,duration:20,entityMeta:{id:123,title:'Маршрута',durationMs:20000,isSyncLyricsAvailable:true}},
+        isRootModel:true,sonataState:{position:0,duration:20,entityMeta:{id:123,title:'Маршрута',durationMs:20000,isSyncLyricsAvailable:true}},
         fullscreenPlayer:{syncLyrics:lyrics}
       }}};
       const hero=document.createElement('section');
       hero.dataset.testId='VIBE_PAGE';
       hero.style.cssText='position:fixed;inset:30px 10px 100px 100px;background:#181818';
-      hero.innerHTML='<div class="VibePlayerControls_root__fixture"></div>';
+      hero.innerHTML='<div class="VibePlayerControls_root__fixture" style="position:absolute;left:6px;bottom:110px"><button type="button">Следующая песня</button></div>';
+      hero.querySelector('button').onclick=()=>{window.transportClicks=(window.transportClicks||0)+1;};
       document.body.append(hero);
       YMusicCustomizer.update({lyricEffect:'glide',lyricPredict:true,lyricAttribution:true});
       const timeline=document.createElement('label');
@@ -39,15 +41,30 @@ const {chromium} = require('playwright');
       }}};
       timeline.append(range);
       hero.append(timeline);
-      navigator.mediaSession.setPositionState({position:1,duration:20});
+      navigator.mediaSession.setPositionState({position:0,duration:20});
     });
     const button=page.locator('[data-ymc-wave-lyrics-button]');
+    assert.equal(await button.getAttribute('aria-label'),'Текст трека');
+    assert.equal(await button.locator('svg').count(),1);
     await button.click();
     const pane=page.locator('[data-ymc-wave-lyrics][data-visible]');
     await pane.locator('[data-timing=estimated]').waitFor();
     const keyword=pane.locator('[data-keyword]');
     assert.equal(await keyword.textContent(),'маршрутке');
     assert.equal(await keyword.evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+    assert.equal(await keyword.getAttribute('data-sung'),null);
+    const idleInk=await keyword.evaluate(el=>getComputedStyle(el).color);
+    await page.evaluate(()=>navigator.mediaSession.setPositionState({position:1,duration:20}));
+    await page.locator('.ymc-lyric-word[data-keyword][data-sung]').waitFor();
+    assert.notEqual(await keyword.evaluate(el=>getComputedStyle(el).color),idleInk);
+    await page.getByRole('button',{name:'Следующая песня'}).click();
+    assert.equal(await page.evaluate(()=>window.transportClicks),1);
+    const offset=page.locator('.ymc-lyrics-offset');
+    assert.equal(await offset.locator('summary svg').count(),1);
+    await offset.locator('summary').click();
+    await offset.getByRole('button',{name:'Сбросить'}).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await offset.getAttribute('open'),null);
     await pane.getByRole('button',{name:'На моей остановке'}).click();
     await page.waitForFunction(()=>window.startupSeekTarget===4.01);
     await page.evaluate(()=>navigator.mediaSession.setActionHandler('seekto',event=>{
@@ -61,9 +78,15 @@ const {chromium} = require('playwright');
     await pane.locator('[data-ymc-lyric]').waitFor({state:'detached'});
     assert.match(await pane.locator('.SyncLyricsLine_root__ymc').last().evaluate(el=>getComputedStyle(el).fontFamily),/mono/);
     assert.equal(await pane.getAttribute('data-side'),'left');
+    await page.getByRole('button',{name:'Следующая песня'}).click();
+    assert.equal(await page.evaluate(()=>window.transportClicks),2);
     await button.click();
     await pane.waitFor({state:'detached'});
     await page.waitForFunction(()=>!document.querySelector('[data-ymc-wave-tools]'));
+    await page.evaluate(()=>{window.lyricModel.lines=[];});
+    await page.waitForFunction(()=>document.querySelector('[data-ymc-wave-lyrics-button]').disabled);
+    assert.equal(await pane.count(),0);
+    assert.equal(await page.getByText('Синхронизированный текст недоступен').count(),0);
     if (process.env.YMC_TEST_FONT) {
       const file=page.locator('#ymc-lyric-font-file');
       await file.setInputFiles(process.env.YMC_TEST_FONT);

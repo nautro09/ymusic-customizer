@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      localStorage.setItem('ymc:last-version','0.14.1');
+      localStorage.setItem('ymc:last-version','0.14.2');
       localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true,
         fullscreenLayout:'wide', patternEnabled:true, hideCornerPromo:true, hideNavAvatar:true}));
     });
@@ -118,6 +118,34 @@ const { chromium } = require('playwright');
       await page.evaluate(() => {document.querySelector('input[class*=ProgressBar_slider]').value=2.1;});
       await words.nth(1).waitFor({state:'detached'});
     }
+    await page.evaluate(() => {
+      const row=document.querySelector('[data-test-id=SYNC_LYRICS_LINE]');
+      const next=row.cloneNode(false);
+      next.className='';
+      next.__reactFiber$test={key:'12:16'};
+      next.innerHTML='<span class="SyncLyricsLine_root__test">Next line sings</span>';
+      row.after(next);
+      navigator.mediaSession.playbackState='playing';
+      navigator.mediaSession.setPositionState({position:12.03,duration:207});
+    });
+    const nextLine=page.locator('[data-ymc-current-line] [data-ymc-lyric]');
+    await nextLine.getByText('sings').waitFor();
+    assert.equal(await nextLine.evaluate(el=>getComputedStyle(el.parentElement).opacity),'1');
+    assert.equal(await nextLine.locator('.ymc-lyric-word').first().evaluate(el=>getComputedStyle(el).webkitTextFillColor),
+      await nextLine.locator('.ymc-lyric-word').first().evaluate(el=>getComputedStyle(el).color));
+    await page.evaluate(() => {
+      navigator.mediaSession.setPositionState({position:11.92,duration:207});
+    });
+    const stable=await page.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>{
+      resolve(document.querySelector('[data-ymc-current-line] [data-ymc-lyric]')?.textContent);
+    })));
+    assert.match(stable,/Next line/,'a minor clock correction keeps the active phrase');
+    await page.evaluate(() => {
+      const row=document.querySelector('[data-test-id=SYNC_LYRICS_LINE]:last-child');
+      row.remove();
+      navigator.mediaSession.playbackState='paused';
+      navigator.mediaSession.setPositionState({position:2.1,duration:207});
+    });
     await page.evaluate(() => {
       YMusicCustomizer.update({lyricPredict:false,lyricAttribution:true});
       navigator.mediaSession.setActionHandler('seekto',event=>{window.lyricSeekTarget=event.seekTime;});
