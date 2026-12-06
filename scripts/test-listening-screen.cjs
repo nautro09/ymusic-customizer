@@ -9,6 +9,10 @@ const {chromium} = require('playwright');
     const page = await browser.newPage({viewport:{width:1280,height:760}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.route('https://lrc.red/search.json?**',route=>route.fulfill({json:{hits:[{title:'Проверка',artist:'Артист',isrc:'XXABC1234567'}]}}));
+    await page.route('https://lrc.red/s/XXABC1234567.ttml',route=>route.fulfill({
+      body:'<tt><body><p begin="0" end="4">Первая строка</p><p begin="4" end="9">Вторая строка</p></body></tt>'
+    }));
     await page.goto(pathToFileURL(path.resolve(__dirname,'../macos/demo.html')).href);
     await page.locator('[data-ymc-launcher]').waitFor();
     await page.evaluate(() => {
@@ -123,6 +127,26 @@ const {chromium} = require('playwright');
     assert(await sky.isHidden());
     assert.equal(await deck.evaluate(el=>getComputedStyle(el,'::before').animationName),'none');
     await stage.getByRole('button',{name:'Текст'}).click();
+    await side.waitFor({state:'detached'});
+    await page.evaluate(()=>{
+      navigator.mediaSession.metadata=new MediaMetadata({title:'Проверка',artist:'Артист'});
+      navigator.mediaSession.playbackState='paused';
+      const stage=document.querySelector('[data-ymc-scene]');
+      stage.querySelector('[data-test-id=PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON]').click();
+      const side=stage.querySelector('[class*=additionalContent__]');
+      side.innerHTML='<div data-test-id="SYNC_LYRICS_LINE"><span class="SyncLyricsLine_root__test">...</span></div>';
+      YMusicCustomizer.update({lyricAttribution:true});
+    });
+    const fallback=stage.locator('[data-ymc-fallback-lyrics]');
+    await fallback.getByRole('button',{name:'Первая строка'}).waitFor({timeout:5000});
+    await stage.getByText('Текст lrc.red',{exact:true}).waitFor({timeout:5000});
+    const offsetTools=stage.locator('.ymc-lyrics-tools');
+    await offsetTools.waitFor();
+    await page.evaluate(()=>YMusicCustomizer.update({lyricOffsetButton:false}));
+    await offsetTools.waitFor({state:'hidden'});
+    await fallback.getByRole('button',{name:'Вторая строка'}).waitFor();
+    await stage.getByRole('button',{name:'Текст',exact:true}).click();
+    await fallback.waitFor({state:'detached'});
     await side.waitFor({state:'detached'});
     await page.evaluate(() => YMusicCustomizer.update({fullscreenDesign:'cards'}));
     await page.locator('[data-ymc-scene=cards]').waitFor();

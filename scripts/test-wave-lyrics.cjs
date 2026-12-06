@@ -9,6 +9,7 @@ const {chromium} = require('playwright');
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.route('https://lrc.red/search.json?**',route=>route.fulfill({json:{hits:[]}}));
     await page.goto(pathToFileURL(path.resolve(__dirname,'../macos/demo.html')).href);
     await page.locator('[data-ymc-launcher]').waitFor();
     await page.evaluate(() => {
@@ -72,6 +73,12 @@ const {chromium} = require('playwright');
     await offset.getByRole('button',{name:'Сбросить'}).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await offset.getAttribute('open'),null);
+    await page.evaluate(()=>YMusicCustomizer.update({lyricOffsetButton:false}));
+    await offset.waitFor({state:'hidden'});
+    await page.evaluate(()=>YMusicCustomizer.update({waveOffsetButtonSame:false,waveLyricOffsetButton:true}));
+    await offset.waitFor();
+    await page.evaluate(()=>YMusicCustomizer.update({waveLyricOffsetButton:false}));
+    await offset.waitFor({state:'hidden'});
     await pane.getByRole('button',{name:'На моей остановке'}).click();
     await page.waitForFunction(()=>window.startupSeekTarget===4.01);
     await page.evaluate(()=>navigator.mediaSession.setActionHandler('seekto',event=>{
@@ -91,6 +98,7 @@ const {chromium} = require('playwright');
     await pane.waitFor({state:'detached'});
     await page.waitForFunction(()=>!document.querySelector('[data-ymc-wave-tools]'));
     await page.evaluate(()=>{window.lyricModel.lines=[];});
+    await button.click();
     await page.waitForFunction(()=>document.querySelector('[data-ymc-wave-lyrics-button]').disabled);
     assert.equal(await pane.count(),0);
     assert.equal(await page.getByText('Синхронизированный текст недоступен').count(),0);
