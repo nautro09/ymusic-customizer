@@ -2597,6 +2597,8 @@
       [data-ymc-replaced]{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;
         opacity:0!important;clip-path:inset(50%)!important;overflow:hidden!important;pointer-events:none!important}
       ${root} [data-ymc-hidden-native-lyrics]{display:none!important}
+      ${root}:not([data-ymc-scene]) [data-ymc-owned-lyrics-side]{position:absolute;inset:8% 3% 8% 52%;width:auto;overflow:hidden}
+      ${root}:not([data-ymc-scene]):has([data-ymc-owned-lyrics-side]) [data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]{translate:-20vw 0;scale:.76}
       ${root} [data-ymc-fallback-lyrics]{position:relative;width:100%;height:100%;overflow:auto;overscroll-behavior:contain;
         scrollbar-width:thin;padding-block:var(--ymc-wave-words-padding,23vh);overflow-anchor:none}
       ${root} [data-ymc-fallback-lyrics] button{width:100%;background:none;border:0;color:inherit;display:flex;padding-block:.28em}
@@ -6977,7 +6979,7 @@
           </section>
           <section id="ymc-full-lyrics"><h3>Текст трека</h3>
             ${check('wordSync','Подсвечивать слова в такт вокалу')}
-            <p class="muted">Если Яндекс Музыка не отдаёт строки, Customizer ищет синхронизированный текст на lrc.red по названию и исполнителю. По построчным меткам время слов рассчитывается приблизительно.</p>
+            <p class="muted">Customizer сначала ищет синхронизированный текст той же записи на lrc.red. Если совпадения нет, используются строки Яндекс Музыки. По построчным меткам время слов рассчитывается приблизительно.</p>
             ${check('lyricPredict','Предсказывать слова по таймингам строки')}
             ${check('lyricAttribution','Показывать источник текста на экране')}
             ${check('lyricPauseSync','Пересинхронизировать при паузе и продолжении')}
@@ -8301,7 +8303,7 @@
   ];
   const RELEASES = [
     { version:'0.14.4', notes:['Кнопку смещения можно скрыть на каждом экране или связать её видимость с полным экраном.',
-      'Если Яндекс Музыка возвращает пустой текст, Customizer ищет строки той же записи на lrc.red.'], steps:['ymc-home-lyrics','ymc-full-controls','ymc-full-lyrics'] },
+      'Customizer сначала ищет строки той же записи на lrc.red. Если они недоступны, используются строки Яндекс Музыки.'], steps:['ymc-home-lyrics','ymc-full-controls','ymc-full-lyrics'] },
     { version:'0.14.3', notes:['Смещение сохраняется для каждого трека и открывается рядом с кнопкой текста. Источник показан спокойным серым цветом.',
       'Колонка на Моей волне освобождает место для обложки и возвращается к текущей строке при смене трека. Уточнена синхронизация слов.'], steps:['ymc-home-lyrics','ymc-full-lyrics'] },
     { version:'0.14.2', notes:['Кнопки текста и смещения получили компактные иконки. Когда строк нет, панель остаётся закрытой.',
@@ -8996,7 +8998,7 @@
 
   let lyricsRequest, lyricsLookupComplete=false, lyricsTrack = '', timedLines = [], lyricView, lyricFrame;
   function timedLyricKey(track) {
-    return track?.title && track.artist ? JSON.stringify([track.trackId,track.title,track.artist]) : '';
+    return track?.title && track.artist ? JSON.stringify([lyricKey(track.title),lyricKey(track.artist)]) : '';
   }
   function ensureTimedLyrics(track,needed) {
     const key=timedLyricKey(track);
@@ -9227,7 +9229,7 @@
     const motion = reducedMotion() ? 'none' : get('Motion');
     const enabled = theme.wordSync || theme.lyricPredict && (effect !== 'highlight' || motion !== 'none');
     const player = root && nativePlayer();
-    const track = root && discordTrack(player);
+    const track = root && fullscreenTrack(wave ? null : lyricsStage,discordTrack(player));
     const key=timedLyricKey(track);
     const external=root?.hasAttribute('data-ymc-fallback-lyrics') || root?.hasAttribute('data-ymc-wave-fallback');
     const customScroller=Boolean(wave || external);
@@ -9624,12 +9626,12 @@
     const id=entity?.id;
     const canLoad=Boolean(lyrics && id!=null && entity.isSyncLyricsAvailable);
     const nativeLines=canLoad && String(lyrics.currentTrackId)===String(id) && lyrics.isResolved ? lyrics.lines : null;
-    const fallback=waveLyricsOpen && !usableWaveLines(nativeLines) &&
-      (!canLoad || Boolean(nativeLines) || waveLyricsAttempt===id && waveLyricsRequest!==id);
-    ensureTimedLyrics(track,fallback || waveLyricsOpen && theme.wordSync);
-    const lines=fallback && timedLines.length ? externalLyricRows() : nativeLines;
+    ensureTimedLyrics(track,waveLyricsOpen);
+    const lines=timedLines.length ? externalLyricRows() : nativeLines;
     const visible=waveLyricsOpen && usableWaveLines(lines);
-    waveLyricsButton.disabled=!canLoad && !timedLyricKey(track) || fallback && lyricsLookupComplete && !usableWaveLines(lines);
+    const resolvedNative=!canLoad || Boolean(nativeLines) || waveLyricsAttempt===id && waveLyricsRequest!==id;
+    waveLyricsButton.disabled=!canLoad && !timedLyricKey(track) ||
+      waveLyricsOpen && lyricsLookupComplete && resolvedNative && !visible;
     waveLyricsButton.setAttribute('aria-expanded',String(visible));
     waveLyricsButton.setAttribute('aria-busy',String(waveLyricsOpen && canLoad && waveLyricsRequest===id));
     if (!waveLyrics) {
@@ -9651,14 +9653,14 @@
     moveWaveArt(hero,visible);
     if (!waveLyricsOpen) return;
 
-    if (canLoad && !nativeLines && waveLyricsRequest==null && waveLyricsAttempt!==id) {
+    if (!timedLines.length && canLoad && !nativeLines && waveLyricsRequest==null && waveLyricsAttempt!==id) {
       waveLyricsAttempt=waveLyricsRequest=id;
       Promise.resolve().then(()=>lyrics.getData(id)).catch(()=>{}).finally(()=>{
         if (waveLyricsRequest===id) waveLyricsRequest=null;
         refresh(false);
       });
     }
-    const key=visible ? JSON.stringify([id,lines.map(({fromSec,toSec,text})=>[fromSec,toSec,text])]) : '';
+    const key=visible ? JSON.stringify([id,lines!==nativeLines,lines.map(({fromSec,toSec,text})=>[fromSec,toSec,text])]) : '';
     if (waveLyrics.dataset.track===key) return;
     waveLyrics.dataset.track=key;
     waveLyricScrollAt=-Infinity;
@@ -9852,27 +9854,79 @@
   const seekStageLyric = event => seekLyric(lyricsStage,event);
   let lyricsStage, sceneStage, sceneArt = '';
   const openedLyricStages = new WeakSet();
+  const fullscreenTextChoices=new WeakMap();
   const noteStageLyricClick=event=>{
-    if (event.target.closest?.(lyricButtonSelector)) openedLyricStages.add(event.currentTarget);
+    const stage=event.currentTarget;
+    if (event.target.closest?.(lyricButtonSelector)) {
+      if (event.isTrusted || event.target.closest?.('[data-ymc-full-lyrics-toggle]')) {
+        fullscreenTextChoices.set(stage,!fullscreenTextOpen(stage));
+      }
+      openedLyricStages.add(stage);
+    } else if (event.target.closest?.('[class*="FullscreenPlayerDesktopControls_playQueueButton__"]')) {
+      fullscreenTextChoices.set(stage,false);
+    }
   };
   function fullscreenTextOpen(stage) {
+    const choice=fullscreenTextChoices.get(stage);
+    if (choice!=null) return choice;
     const value=stage.querySelector(lyricButtonSelector)?.getAttribute('aria-pressed');
     return value!=null ? value==='true' :
       Boolean(stage.querySelector(lyricSideSelector+' '+lyricRow) || stage.querySelector(lyricRow));
   }
 
+  function fullscreenTrack(stage,track) {
+    if (!stage) return track;
+    const title=stage.querySelector('[class*="FullscreenPlayerDesktopContent_title__"]')?.textContent.trim();
+    const artist=stage.querySelector('[class*="FullscreenPlayerDesktopContent_artists__"]')?.textContent.trim();
+    const range=nativeRange(stage);
+    return {...track,title:title || track.title,artist:artist || track.artist,
+      duration:track.duration || Number(range?.max)};
+  }
+
   function syncFullscreenLyrics(stage,track) {
     const opened=fullscreenTextOpen(stage);
-    const side=opened && stage.querySelector(lyricSideSelector);
-    const native=side && Array.from(side.querySelectorAll(lyricRow)).some(row=>
-      !row.closest('[data-ymc-fallback-lyrics]') && meaningfulLyric(row.querySelector(lyricText)?.textContent));
-    ensureTimedLyrics(track,opened && (theme.wordSync || Boolean(side && !native)));
+    const nativeSide=Array.from(stage.querySelectorAll(lyricSideSelector)).find(node=>
+      !node.hasAttribute('data-ymc-owned-lyrics-side') &&
+      (node.querySelector(lyricPane+','+lyricRow) || !node.querySelector('[data-test-id*="PLAY_QUEUE"]')));
+    let ownedSide=stage.querySelector('[data-ymc-owned-lyrics-side]');
+    ensureTimedLyrics(track,opened || theme.fullLyrics);
     const old=stage.querySelector('[data-ymc-fallback-lyrics]');
-    const useFallback=side && !native && timedLines.length;
-    if (!useFallback) {
+    const controls=stage.querySelector('[class*="FullscreenPlayerDesktopControls_root__"]');
+    const useExternal=opened && (nativeSide || controls) && timedLines.length>0;
+    const customToggle=controls?.querySelector('[data-ymc-full-lyrics-toggle]');
+    const nativeToggle=controls && Array.from(controls.querySelectorAll(lyricButtonSelector)).find(button=>
+      !button.hasAttribute('data-ymc-full-lyrics-toggle'));
+    if (nativeToggle || !controls || !timedLines.length) customToggle?.remove();
+    else {
+      const button=customToggle || document.createElement('button');
+      if (!customToggle) {
+        button.type='button';
+        button.dataset.testId='PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON';
+        button.dataset.ymcFullLyricsToggle='';
+        button.className='FullscreenPlayerDesktopControls_syncLyricsButton__ymc';
+        button.setAttribute('aria-label','Текст трека');
+        button.title='Текст трека';
+        button.innerHTML=songTextIcon;
+        controls.append(button);
+      }
+      button.setAttribute('aria-pressed',String(opened));
+    }
+    if (!useExternal) {
+      ownedSide?.remove();
       old?.remove();
       for (const node of stage.querySelectorAll('[data-ymc-hidden-native-lyrics]')) node.removeAttribute('data-ymc-hidden-native-lyrics');
       return opened ? stage : null;
+    }
+    let side=nativeSide;
+    if (!side) {
+      if (!ownedSide) {
+        ownedSide=document.createElement('div');
+        ownedSide.className='FullscreenPlayerDesktopContent_additionalContent__ymc';
+        ownedSide.dataset.ymcOwnedLyricsSide='';
+        const layout=stage.querySelector('[class*="FullscreenPlayerDesktopContent_root__"]') || stage;
+        layout.append(ownedSide);
+      }
+      side=ownedSide;
     }
     let pane=old;
     if (!pane) {
@@ -9883,6 +9937,7 @@
       pane.addEventListener('wheel',()=>{waveLyricScrollAt=performance.now();},{passive:true});
     }
     if (pane.parentElement!==side) side.append(pane);
+    if (nativeSide) ownedSide?.remove();
     for (const node of side.children) if (node!==pane) node.setAttribute('data-ymc-hidden-native-lyrics','');
     if (pane.dataset.track!==lyricsTrack) {
       pane.dataset.track=lyricsTrack;
@@ -9894,6 +9949,7 @@
     if (pane.style.getPropertyValue('--ymc-wave-words-padding')!==padding) pane.style.setProperty('--ymc-wave-words-padding',padding);
     return pane;
   }
+
   function syncListeningScene(stage) {
     const design = theme.fullscreenDesign;
     const next = design === 'classic' ? null : stage || null;
@@ -9913,6 +9969,7 @@
       if (fullscreenTextOpen(next)) openedLyricStages.add(next);
       else if (button && !button.matches(':disabled,[aria-disabled="true"]')) {
         openedLyricStages.add(next);
+        if (!button.hasAttribute('data-ymc-full-lyrics-toggle')) fullscreenTextChoices.set(next,true);
         button.click();
       }
     }
@@ -9961,7 +10018,7 @@
       syncSidebar(desktopNavbar(search), fullscreen, search);
     }
     syncWaveMount(fullscreen, scanLayout);
-    const track=stage || activeHero ? discordTrack(nativePlayer()) : null;
+    const track=stage || activeHero ? fullscreenTrack(stage,discordTrack(nativePlayer())) : null;
     syncWaveLyrics(activeHero,track);
     const stageLyrics=stage ? syncFullscreenLyrics(stage,track) : null;
     if (!stage && !activeHero) ensureTimedLyrics(null,false);
