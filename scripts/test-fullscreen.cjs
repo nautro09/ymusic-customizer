@@ -46,6 +46,12 @@ const { chromium } = require('playwright');
       throw error;
     }
     await page.locator('[data-timing=word]').waitFor();
+    const edgeProtection=await words.first().evaluate(el=>{
+      const style=getComputedStyle(el);
+      return [parseFloat(style.paddingInlineStart),parseFloat(style.marginInlineStart),
+        parseFloat(getComputedStyle(el.closest('[data-test-id=SYNC_LYRICS_LINE]')).paddingInlineStart)];
+    });
+    assert(edgeProtection[0]>0 && edgeProtection[1]===-edgeProtection[0] && edgeProtection[2]>=8);
     assert(await words.first().evaluate(el=>el.hasAttribute('data-keyword') && el.hasAttribute('data-hold')));
     await page.waitForFunction(()=>parseFloat(document.querySelector('[data-hold]').style.getPropertyValue('--halo'))>0);
     const glass = page.locator('button.FullscreenPlayerDesktop_closeButton__test');
