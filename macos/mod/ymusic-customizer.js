@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.14.2 for Windows and macOS. MIT.
+ * YMusic Customizer v0.14.3 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.14.2';
+  const version = '0.14.3';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -95,7 +95,7 @@
     lyricSpacing:100, waveLyricSpacing:100, lyricFadeTop:20, lyricFadeBottom:18, waveLyricFadeTop:20, waveLyricFadeBottom:18,
     lyricPaint:'sweep', waveLyricPaint:'sweep', lyricPast:'muted', waveLyricPast:'muted',
     lyricEffect:'highlight', waveLyricEffect:'highlight', waveLyricMotion:'none', lyricMotionAmount:75, waveLyricMotionAmount:75,
-    lyricLead: 0, waveLyricLead:0, waveLyricTilt:0,
+    waveLyricTilt:0,
     lyricInk:'#FFFFFF', lyricSungInk:'#E2E9F7', lyricAccentInk:'#FFB486',
     waveLyricInk:'#FFFFFF', waveLyricSungInk:'#E2E9F7', waveLyricAccentInk:'#FFB486',
     lyricCustomColors:false,waveLyricCustomColors:false,
@@ -343,7 +343,7 @@
     'portraitColor', 'navigationFill', 'navigationText', 'patternPrimary', 'patternSecondary', 'sidebarEdgeColor',
     'edgeGlowStart', 'edgeGlowEnd', 'clockColor', 'clockFill', 'clockAccent'];
   const RANGES = {
-    lyricLead: [-3000,3000,'мс'], waveLyricLead:[-3000,3000,'мс'], lyricTilt:[-24,24,'°'],waveLyricTilt:[-24,24,'°'],
+    lyricTilt:[-24,24,'°'],waveLyricTilt:[-24,24,'°'],
     lyricWeight:[350,950,''],waveLyricWeight:[350,950,''],lyricContextOpacity:[5,100,'%'],waveLyricContextOpacity:[5,100,'%'],
     lyricTopBlur:[0,12,'px'],lyricBottomBlur:[0,12,'px'],waveLyricTopBlur:[0,12,'px'],waveLyricBottomBlur:[0,12,'px'],
     lyricSize:[45,155,'%'],waveLyricSize:[45,155,'%'],lyricWidth:[50,100,'%'],waveLyricWidth:[50,100,'%'],
@@ -2459,7 +2459,8 @@
     const align = {start:'flex-start',center:'center',end:'flex-end'}[get('Align')];
     const edge = get('Tilt') ? 'clamp(20px,5%,76px)' : 'clamp(12px,3%,44px)';
     return `
-      ${root}{--ymc-lyric-ink:${paint(ink)};--ymc-lyric-sung:${paint(sung)};--ymc-lyric-accent:${paint(accent)}}
+      ${root}{--ymc-lyric-ink:${paint(ink)};--ymc-lyric-sung:${paint(sung)};--ymc-lyric-accent:${paint(accent)};
+        --ymc-credit-ink:${paint(luminance(t.background)>.36 ? '#626262' : '#ADADAD')}}
       ${pane}{box-sizing:border-box;padding-inline:${edge};
         ${get('Tilt') ? 'transform:perspective(1600px) rotateY('+get('Tilt')+'deg) scale(.96);' : ''}
         mask-image:${fadeTop || fadeBottom ? 'linear-gradient(to bottom,'+(fadeTop ? 'transparent' : '#000')+',#000 '+fadeTop+'%,#000 '+(100-fadeBottom)+'%,'+(fadeBottom ? 'transparent' : '#000')+')' : 'none'}!important}
@@ -2485,6 +2486,9 @@
       ${root} [data-ymc-paint="sweep"]:not([data-ymc-lyric="type"],[data-ymc-lyric="drop"]) .ymc-lyric-word[data-current][data-keyword]{
         background-image:linear-gradient(90deg,currentColor var(--fill),color-mix(in srgb,var(--ymc-lyric-ink) 57%,transparent) calc(var(--fill) + .16em))}
       ${root} [data-ymc-phrase] [data-keyword]{color:var(--ymc-lyric-accent)}
+      ${root} [data-ymc-paint="sweep"]:is([data-ymc-lyric="type"],[data-ymc-lyric="drop"]) .ymc-lyric-word[data-current] > span{
+        background:linear-gradient(90deg,currentColor var(--glyph-fill,0%),color-mix(in srgb,var(--ymc-lyric-ink) 57%,transparent) calc(var(--glyph-fill,0%) + 16%));
+        background-clip:text;-webkit-text-fill-color:transparent}
       @media(prefers-reduced-motion:no-preference){
         ${root} .ymc-lyric-word[data-current]{rotate:var(--word-tilt,0deg);translate:0 var(--word-lift,0px);scale:var(--word-scale,1);transform-origin:center 75%}
       }
@@ -2503,31 +2507,35 @@
     [data-ymc-wave-lyrics-button]:disabled{opacity:.42;cursor:default}
     :where([data-ymc-wave-controls]){position:relative}
     [data-ymc-wave-controls]{z-index:7}
-    [data-ymc-wave-lyrics-button].ymc-wave-lyrics-floating{position:absolute;inset:auto 4% 4% auto;z-index:7}
-    [data-ymc-wave-lyrics]{position:absolute;z-index:5;inset:9% 3% 12% auto;width:46%;overflow:auto;overscroll-behavior:contain;
-      scrollbar-width:thin;padding-block:11vh;opacity:0;visibility:hidden;translate:18px 0;transition:opacity .32s,translate .42s,visibility .32s}
+    .ymc-wave-lyrics-floating{position:absolute;inset:auto 4% 4% auto;z-index:7;display:flex;align-items:center;gap:6px}
+    [data-ymc-wave-lyrics-open] :is([data-test-id="VIBE_DYNAMIC_TITLE_VIBE"],[data-test-id="RESET_VIBE_CONTEXT_STATIC_TEXT"]){
+      visibility:hidden!important;pointer-events:none!important}
+    [data-ymc-wave-lyrics]{position:absolute;z-index:5;inset:9% 3% 12% auto;width:var(--ymc-wave-words-width,43%);overflow:auto;overscroll-behavior:contain;overflow-anchor:none;
+      scrollbar-width:thin;padding-block:var(--ymc-wave-words-padding,23vh);opacity:0;visibility:hidden;translate:18px 0;transition:opacity .32s,translate .42s,visibility .32s}
     [data-ymc-wave-lyrics][data-side=left]{inset-inline:3% auto;translate:-18px 0}
     [data-ymc-wave-lyrics][data-visible]{opacity:1;visibility:visible;translate:none}
     [data-ymc-wave-lyrics] button[data-test-id="SYNC_LYRICS_LINE"]{background:none;border:0;color:inherit;display:flex;width:100%;padding:.28em 0;opacity:.34}
     [data-ymc-wave-lyrics] .SyncLyricsLine_root__ymc{font-weight:770}
     [data-ymc-wave-art]{translate:var(--ymc-art-x,0) 0;scale:var(--ymc-art-scale,1);transition:translate .46s cubic-bezier(.22,.72,.24,1),scale .46s cubic-bezier(.22,.72,.24,1)}
-    .ymc-lyrics-tools{position:absolute;z-index:6;inset:auto 4% max(14px,3dvh) auto;display:flex;align-items:end;gap:8px;
-      color:inherit;font:500 13px/1.35 system-ui}
-    .ymc-lyrics-tools[data-ymc-lyrics-leading]{inset-inline:auto 52%}
-    [data-ymc-wave-tools]{inset-block:8% auto;align-items:start}
+    .ymc-lyrics-tools{position:relative;display:inline-flex;align-items:center;flex:none;color:inherit;font:500 13px/1.35 system-ui}
+    .ymc-lyrics-tools:has(details[open]){z-index:8}
+    [data-ymc-stage-tools-fallback]{position:absolute;inset:auto 5% 4% auto;z-index:6}
+    [data-ymc-scene] .ymc-lyrics-offset summary{inline-size:34px;block-size:34px}
+    [data-ymc-scene] .ymc-lyrics-offset svg{inline-size:19px;block-size:19px}
     .ymc-lyrics-offset{position:relative}
     .ymc-lyrics-offset summary::-webkit-details-marker{display:none}
     .ymc-lyrics-offset > div{position:absolute;z-index:1;inset:auto 0 calc(100% + 8px) auto;width:min(264px,72vw);padding:11px 13px;
       display:grid;grid-template-columns:30px minmax(0,1fr) 30px;align-items:center;gap:8px;
       background:color-mix(in srgb,#17151b 90%,transparent);color:#fff;border:1px solid #fff3;border-radius:14px;backdrop-filter:blur(16px)}
-    [data-ymc-wave-tools] .ymc-lyrics-offset > div{inset:calc(100% + 8px) 0 auto auto}
+
     .ymc-lyrics-offset strong{grid-column:1/-1}
     .ymc-lyrics-offset button{padding:5px;border:0;border-radius:8px;background:#ffffff1a;color:inherit;cursor:pointer}
     .ymc-lyrics-offset button[data-step="0"]{grid-column:2/-1;justify-self:end;padding-inline:9px}
     .ymc-lyrics-offset input[type=range]{width:100%;margin:0}
     .ymc-lyrics-offset output{min-width:7ch;font-variant-numeric:tabular-nums}
-    [data-ymc-lyrics-credit]{border-radius:8px;background:#17151bcf;color:#f8f6fb;padding:.4em .65em;max-width:25ch}
-    @media(max-width:720px){.ymc-lyrics-tools{right:12px;font-size:11px}}
+    [data-ymc-lyrics-credit]{position:absolute;inset:auto 4% max(8px,2dvh) auto;z-index:5;pointer-events:none;
+      max-width:min(38ch,40%);text-align:end;font:500 12px/1.4 system-ui;color:var(--ymc-credit-ink,#aaa)}
+    [data-ymc-lyrics-credit][data-leading]{inset-inline:4% auto;text-align:start}
     @media(prefers-reduced-motion:reduce){[data-ymc-wave-lyrics],[data-ymc-wave-art]{transition:none}}
   `;
 
@@ -2577,7 +2585,9 @@
         [data-ymc-motion=tremble] .ymc-lyric-word[data-current]{rotate:var(--word-tilt,0deg)}
       }
       ${particleStyles}
-      [data-ymc-replaced]{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden}
+      [data-ymc-replaced]{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;
+        opacity:0!important;clip-path:inset(50%)!important;overflow:hidden!important;pointer-events:none!important}
+      ${root} [class*="SyncLyricsFooter_major__"]{color:var(--ymc-credit-ink)!important}
       [data-ymc-lyric]{pointer-events:none}
       [data-ymc-lyric=glide] .ymc-lyric-word[data-current]{transform:translateX(calc(.08em * (1 - var(--enter))));opacity:calc(.72 + .28 * var(--enter))}
       [data-ymc-lyric=drop] .ymc-lyric-word[data-current] > span{display:inline-block;transform:translateY(calc(-.11em * (1 - var(--reveal,1))));opacity:calc(.5 + .5 * var(--reveal,1))}
@@ -6436,7 +6446,7 @@
       lyricOptions(key('Past'),'Спетые строки',{muted:'Приглушать',normal:'Оставлять яркими',accent:'Окрашивать акцентом'}),
       lyricOptions(key('Effect'),'Появление букв',{highlight:'Без движения',drop:'Падение',glide:'Скольжение',type:'Печать'}),
       lyricOptions(key('Motion'),'Движение текущего слова',{none:'Выключено',pulse:'Пульсация',tremble:'Дрожание',lift:'Подъём',tilt:'Наклон',stretch:'Растяжение',focus:'Фокус'}),
-      range(key('MotionAmount'),'Сила движения'),range(key('Lead'),'Смещение текста'),
+      range(key('MotionAmount'),'Сила движения'),
       check(key('CustomColors'),'Свои цвета текста'),
       swatch(key('Ink'),'Непроизнесённый текст'),swatch(key('SungInk'),'Произнесённый текст'),swatch(key('AccentInk'),'Выделенные слова')
     ].join('');
@@ -7602,7 +7612,7 @@
       portraitBeatRelease: !hasPortraitAura(t) || !t.portraitBeat,
       waveLyricWeight:t.waveLyricsSame,waveLyricContextOpacity:t.waveLyricsSame,waveLyricTopBlur:t.waveLyricsSame,waveLyricBottomBlur:t.waveLyricsSame,
       waveLyricFont:t.waveLyricsSame,waveLyricSize:t.waveLyricsSame,waveLyricAlign:t.waveLyricsSame,
-      waveLyricLead:t.waveLyricsSame,waveLyricTilt:t.waveLyricsSame,waveLyricWidth:t.waveLyricsSame,
+      waveLyricTilt:t.waveLyricsSame,waveLyricWidth:t.waveLyricsSame,
       waveLyricSpacing:t.waveLyricsSame,waveLyricFadeTop:t.waveLyricsSame,waveLyricFadeBottom:t.waveLyricsSame,
       waveLyricEffect:t.waveLyricsSame,waveLyricMotion:t.waveLyricsSame,waveLyricMotionAmount:t.waveLyricsSame,
       waveLyricPaint:t.waveLyricsSame,waveLyricPast:t.waveLyricsSame,waveLyricCustomColors:t.waveLyricsSame,
@@ -8273,6 +8283,8 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.14.3', notes:['Смещение сохраняется для каждого трека и открывается рядом с кнопкой текста. Источник показан спокойным серым цветом.',
+      'Колонка на Моей волне освобождает место для обложки и возвращается к текущей строке при смене трека. Уточнена синхронизация слов.'], steps:['ymc-home-lyrics','ymc-full-lyrics'] },
     { version:'0.14.2', notes:['Кнопки текста и смещения получили компактные иконки. Когда строк нет, панель остаётся закрытой.',
       'Акцент появляется при исполнении слова. Исправлены мигание строк в полном экране и клики после сдвига плеера.'], steps:['ymc-home-lyrics','ymc-full-lyrics'] },
     { version:'0.14.1', notes:['Клик по тексту на свежем запуске использует штатный таймкод плеера, пока обработчик медиаклавиш ещё загружается.'], steps:['ymc-home-lyrics','ymc-full-lyrics'] },
@@ -8947,6 +8959,14 @@
     }).filter(row => row.key && (row.words.length || Number.isFinite(row.start)));
   }
 
+  function spokenWeight(token) {
+    const word=lyricKey(token);
+    const syllables=word.match(/[аеёиоуыэюя]+|[aeiouy]+/gu)?.length || 0;
+    const length=[...word].length;
+    if (!length) return .14;
+    return .28+Math.max(1,syllables)*.69+Math.sqrt(length)*.12+(/[.!?…]$/u.test(token) ? .18 : 0);
+  }
+
   let lyricsRequest, lyricsTrack = '', timedLines = [], lyricView, lyricFrame;
   function clearLyricView() {
     cancelAnimationFrame(lyricFrame);
@@ -9179,13 +9199,22 @@
     const identity = JSON.stringify([track.trackId,track.title,track.artist]);
     const data = getLyricRows(root,identity);
     const nativeRow = data.rows.find(entry=>entry.row.matches('[class*="SyncLyricsScroller_line_active__"]'));
-    const media = currentMedia(), range = nativeRange(root) || nativeRange(player) ||
-      root.querySelector('[class*="sliderContainer__"] input[type=range]');
+    const range = nativeRange(root) || nativeRange(player) ||
+      (wave ? activeHero?.querySelector('[data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"] input[type="range"]') :
+        root.querySelector('[class*="sliderContainer__"] input[type=range]'));
     const model = discordPlayerState?.entityMeta?.title === track.title ? discordPlayerState : null;
-    const validMedia = Number.isFinite(media?.duration) && media.duration>0 &&
-      (!(track.duration>0) || Math.abs(media.duration-track.duration)<4);
     const readSession=()=>lyricSessionPosition?.title===track.title && lyricSessionPosition?.artist===track.artist ? lyricSessionPosition : null;
     const session=readSession();
+    const duration=Number(model?.duration) || Number(model?.entityMeta?.durationMs)/1000 || session?.duration || track.duration;
+    const matchesDuration = media => Number.isFinite(media?.duration) && media.duration>0 &&
+      (!(duration>0) || Math.abs(media.duration-duration)<2.5);
+    const audio=audioCandidates().filter(matchesDuration);
+    const modelPosition=model?.position ?? session?.position;
+    const media=audio.find(item=>!item.paused && (!Number.isFinite(modelPosition) ||
+      Math.abs(item.currentTime-modelPosition)<4)) ||
+      audio.find(item=>item.paused && Number.isFinite(modelPosition) && Math.abs(item.currentTime-modelPosition)<.8) ||
+      (audio.length===1 && !Number.isFinite(modelPosition) ? audio[0] : null);
+    const validMedia=Boolean(media);
     const playing = () => validMedia ? !media.paused && !media.seeking && media.readyState>=2 :
       navigator.mediaSession?.playbackState==='paused' ? false : model?.isPlaying ?? (navigator.mediaSession?.playbackState==='playing'||track.playing);
     const sliderSeconds = () => Number(range?.max)===1 && track.duration>1
@@ -9214,7 +9243,7 @@
       const rate=validMedia ? media.playbackRate || 1 : live?.rate || 1;
       let instant=validMedia;
       let sample=validMedia ? media.currentTime : undefined;
-      if (!validMedia && live && live.at>=clock.sliderAt-250) {
+      if (!validMedia && live && now-live.at<1800 && (!Number.isFinite(model?.position) || Math.abs(live.position-model.position)<2.5)) {
         // MediaSession timestamps describe a moving clock. Pause and resume
         // locally between host updates, including when a line is first opened.
         if (clock.stamp!==live) {
@@ -9235,11 +9264,11 @@
         sample=seek.position+(running ? (now-seek.at)*rate/1000 : 0);
         instant=true;
       } else if (seek) pendingLyricSeek=null;
-      return lyricPosition(clock,sample,running,now,rate,instant,now-clock.sliderAt<120)+lyricSettings(theme,wave)('Lead')/1000;
+      return lyricPosition(clock,sample,running,now,rate,instant,now-clock.sliderAt<120)+lyricOffset(track)/1000;
     };
     const position=clockAt(performance.now());
     const chooseLine = (time,previous) => {
-      if (!wave && !get('Lead') && !validMedia && !readSession()) return nativeRow;
+      if (!wave && !lyricOffset(track) && !validMedia && !readSession()) return nativeRow;
 
       let selected;
       for (const entry of data.rows) {
@@ -9255,7 +9284,7 @@
     };
     const chosen=chooseLine(position,lastLyricRows===data ? lastLyricLine : undefined);
     function watchLyricLine() {
-      if (lyricFrame || !data.rows.length || !wave && !get('Lead') && !validMedia && !readSession()) return;
+      if (lyricFrame || !data.rows.length || !wave && !lyricOffset(track) && !validMedia && !readSession()) return;
       const check=now=>{
         lyricFrame=undefined;
         if (!root.isConnected || document.hidden) return;
@@ -9264,17 +9293,20 @@
       };
       lyricFrame=requestAnimationFrame(check);
     }
+    const trackChanged=lastLyricRows?.trackKey!==data.trackKey;
+    if (wave && !chosen && trackChanged) root.scrollTo({top:0,behavior:'instant'});
     if (lastLyricRoot!==root || lastLyricLine!==chosen || lastLyricSettings!==theme || lastLyricRows!==data) {
       if (lastLyricRoot!==root) clearLyricRows(lastLyricRoot);
       clearLyricView();
       paintLyricRows(data,chosen,track,theme,position);
       lastLyricRoot=root; lastLyricLine=chosen; lastLyricSettings=theme; lastLyricRows=data;
       const swiper=chosen?.row.closest('.swiper')?.swiper;
-      if (chosen && chosen!==nativeRow && get('Lead') && swiper && !root.querySelector('[class*="root_withVisibleScrolledLyrics__"]')) {
+      if (chosen && chosen!==nativeRow && lyricOffset(track) && swiper && !root.querySelector('[class*="root_withVisibleScrolledLyrics__"]')) {
         const index=Array.from(swiper.slides).indexOf(chosen.row);
         if (index >= 0) swiper.slideTo(index,reducedMotion()?0:260);
       } else if (wave && chosen && performance.now()-waveLyricScrollAt>2300) {
-        root.scrollTo({top:chosen.row.offsetTop-root.clientHeight*.42,behavior:reducedMotion()?'instant':'smooth'});
+        root.scrollTo({top:chosen.row.offsetTop-root.clientHeight*.42,
+          behavior:reducedMotion() || !playing() || trackChanged ? 'instant' : 'smooth'});
       }
     }
     const active=chosen?.native, slide=chosen?.row;
@@ -9300,7 +9332,11 @@
     const edition=editionOffset(data,timedLines);
     const distance = row => Math.abs((Number.isFinite(row.start) ? row.start : row.words[0]?.start)+(edition ?? 0)-reference);
     const candidates = timedLines.filter(row => row.key === lyricKey(text));
-    const line = candidates.reduce((best,row) => !best || distance(row) < distance(best) ? row : best, null);
+    const nativeOccurrences=data.rows.filter(row=>row.key===chosen.key);
+    const byOrder=candidates.length>1 && nativeOccurrences.length===candidates.length
+      ? candidates[nativeOccurrences.indexOf(chosen)] : null;
+    const nearest=candidates.reduce((best,row) => !best || distance(row)<distance(best) ? row : best,null);
+    const line=byOrder || nearest;
     const firstCue = line?.words[0]?.start;
     // Versions with different intros can share the same title and lyrics. Anchor
     // a shifted phrase to the client's own line, preserving the internal rhythm.
@@ -9319,16 +9355,16 @@
     const tokens = text.match(/\s+|\S+/gu);
     const repeated = candidates.length>1 || data.repeats.get(chosen.key)>1;
     const accents = lyricAccents(tokens,track.title || '',repeated,data.frequencies);
-    const weights = tokens.filter(token => token.trim()).map(token => Math.sqrt(Math.max(1,Array.from(token).length)) + (/[.,;:!?…]$/u.test(token) ? .65 : 0));
+    const weights=tokens.filter(token=>token.trim()).map(spokenWeight);
     const total = weights.reduce((sum,w) => sum + w,0);
     const start = interval.start ?? (Number.isFinite(line?.start) ? line.start : previousStart ?? position);
-    const lineEnd = [interval.end,line?.end].find(value => value > start);
-    // Native line ends often mean “next verse starts”, including an instrumental
-    // rest. Limit only the estimated singing window; explicit word ends win.
     const following=data.rows[data.rows.indexOf(chosen)+1]?.start;
-    const span=(lineEnd ?? following)-start;
-    const typical=Math.max(1.05,total*.34);
-    const end=start+(span>0 && span<=typical*2.15 ? span : Math.min(span>0 ? span : Infinity,typical));
+    const gap=[interval.end,following].filter(value=>value>start).reduce((a,b)=>Math.min(a,b),Infinity)-start;
+    const captionDuration=line?.end-line?.start;
+    const samePhrase=Number.isFinite(captionDuration) && captionDuration>.25 && distance(line)<.65;
+    const typical=Math.max(.6,total*.29);
+    const estimate=samePhrase ? captionDuration : gap<=typical*2.25 ? gap*.94 : typical;
+    const end=start+Math.min(gap,estimate);
     const layer = document.createElement('span');
     layer.className = active.className;
     layer.dataset.ymcLyric = effect;
@@ -9411,6 +9447,7 @@
           word.style.setProperty('--word-tilt',tilt+'deg');
         }
         glyphs.forEach((glyph,i) => {
+          glyph.style.setProperty('--glyph-fill',Math.max(0,Math.min(100,progress*glyphs.length-i*100))+'%');
           const phase = Math.max(0,Math.min(1,Math.min(1,(at-from)/Math.min(to-from,.55)) * (glyphs.length + 1) - i));
           glyph.style.setProperty('--reveal', String(effect === 'type' ? .22 + .78 * phase : 1 - (1 - phase) ** 3));
         });
@@ -9467,10 +9504,17 @@
   let waveArt=[];
   function syncWaveLyrics(hero) {
     if (waveLyricsHero!==hero) {
+      waveLyricsHero?.removeAttribute('data-ymc-wave-lyrics-open');
+      waveLyricsHero?.querySelector(':scope > [data-ymc-wave-floating]')?.remove();
       waveLyricsButton?.remove();
       waveLyrics?.remove();
       waveLyricsButton=waveLyrics=null;
-      waveLyricsHero?.querySelector(':scope > [data-ymc-wave-tools]')?.remove();
+      if (waveLyricsHero) {
+        const tools=lyricTools.get(waveLyricsHero);
+        tools?.tools.remove();
+        tools?.badge.remove();
+        lyricTools.delete(waveLyricsHero);
+      }
       waveLyricsHero?.removeAttribute('data-ymc-wave-lyrics-host');
       waveLyricsHero=hero;
     }
@@ -9480,12 +9524,23 @@
       waveLyrics?.remove();
       waveLyrics=null;
       hero?.removeAttribute('data-ymc-wave-lyrics-host');
+      hero?.removeAttribute('data-ymc-wave-lyrics-open');
+      hero?.querySelector(':scope > [data-ymc-wave-floating]')?.remove();
       if (!theme.waveLyricsButton) waveLyricsOpen=false;
       moveWaveArt(hero,false);
       return;
     }
     hero.setAttribute('data-ymc-wave-lyrics-host','');
-    const bar=!theme.hideVibeControls && hero.querySelector(SELECTOR.vibeControls) || hero;
+    let bar=!theme.hideVibeControls && hero.querySelector(SELECTOR.vibeControls);
+    const floating=hero.querySelector(':scope > [data-ymc-wave-floating]');
+    if (!bar) {
+      bar=floating || document.createElement('div');
+      if (!floating) {
+        bar.dataset.ymcWaveFloating='';
+        bar.className='ymc-wave-lyrics-floating';
+        hero.append(bar);
+      }
+    } else floating?.remove();
     if (!waveLyricsButton) {
       const button=waveLyricsButton=document.createElement('button');
       button.type='button';
@@ -9502,7 +9557,6 @@
       });
     }
     if (waveLyricsButton.parentElement!==bar) bar.append(waveLyricsButton);
-    waveLyricsButton.classList.toggle('ymc-wave-lyrics-floating',bar===hero);
     discordTrack(nativePlayer());
     const lyrics=clientModel?.fullscreenPlayer?.syncLyrics;
     const entity=discordPlayerState?.entityMeta;
@@ -9526,6 +9580,9 @@
     waveLyrics.dataset.side=theme.waveLyricSide;
     waveLyrics.toggleAttribute('data-visible',visible);
     waveLyrics.inert=!visible;
+    hero.toggleAttribute('data-ymc-wave-lyrics-open',visible);
+    const padding=Math.round(waveLyrics.clientHeight*.42)+'px';
+    if (waveLyrics.style.getPropertyValue('--ymc-wave-words-padding')!==padding) waveLyrics.style.setProperty('--ymc-wave-words-padding',padding);
     moveWaveArt(hero,visible);
     if (!waveLyricsOpen) return;
 
@@ -9539,6 +9596,8 @@
     const key=visible ? JSON.stringify([id,lines.map(({fromSec,toSec,text})=>[fromSec,toSec,text])]) : '';
     if (waveLyrics.dataset.track===key) return;
     waveLyrics.dataset.track=key;
+    waveLyricScrollAt=-Infinity;
+    waveLyrics.scrollTo({top:0,behavior:'instant'});
     waveLyrics.replaceChildren();
     if (!visible) return;
     const fragment=document.createDocumentFragment();
@@ -9571,24 +9630,30 @@
     }
     waveArt=elements;
     const safeBounds=hero?.getBoundingClientRect();
+    const lyricOnRight=theme.waveLyricSide==='right';
+    const split=open && safeBounds.width>0;
+    const gutter=split ? Math.min(20,safeBounds.width*.025) : 0;
+    const boundary=split ? safeBounds.left+safeBounds.width*(lyricOnRight ? .56 : .44) : 0;
+    const minArtScale=split && safeBounds.width<620 ? .62 : .75;
     for (const element of elements) {
       const interactive=element.matches(transport);
       element.toggleAttribute('data-ymc-wave-controls',open && interactive);
       element.dataset.ymcWaveArt='';
-      let shift=open ? innerWidth*.17*(theme.waveLyricSide==='right' ? -1 : 1) : 0;
-      if (open && interactive) {
+      let shift=0, size=1;
+      if (split) {
         const bounds=element.getBoundingClientRect();
         const style=getComputedStyle(element);
-        const scale=parseFloat(style.scale)||1;
-        const translate=parseFloat(style.translate)||0;
-        const center=(bounds.left+bounds.right)/2-translate;
-        const half=bounds.width/scale*.375;
-        const min=Math.max(safeBounds.left,0)+8-center+half;
-        const max=Math.min(safeBounds.right,innerWidth)-8-center-half;
-        shift=min<=max ? Math.max(min,Math.min(max,shift)) : 0;
+        const unscaledWidth=bounds.width/(parseFloat(style.scale)||1);
+        const center=(bounds.left+bounds.right)/2-(parseFloat(style.translate)||0);
+        const left=lyricOnRight ? safeBounds.left+gutter : boundary+gutter;
+        const right=lyricOnRight ? boundary-gutter : safeBounds.right-gutter;
+        size=Math.min(minArtScale,unscaledWidth ? (right-left)/unscaledWidth : minArtScale);
+        const half=unscaledWidth*size/2;
+        const target=center+safeBounds.width*.18*(lyricOnRight ? -1 : 1);
+        shift=Math.max(left+half,Math.min(right-half,target))-center;
       }
       element.style.setProperty('--ymc-art-x',shift.toFixed(2)+'px');
-      element.style.setProperty('--ymc-art-scale',open?'.75':'1');
+      element.style.setProperty('--ymc-art-scale',size.toFixed(4));
     }
   }
 
@@ -9621,19 +9686,65 @@
       {transform:'none',transformOrigin:'top left'}],{duration:480,easing:'cubic-bezier(.22,.72,.24,1)'});
   }
 
+  const lyricOffsetStorage='ymc:lyric-offset-by-track:v1';
+  const lyricOffsets = new Map();
+  try {
+    for (const [key,value] of Object.entries(JSON.parse(localStorage.getItem(lyricOffsetStorage) || '{}'))) {
+      if (typeof value==='number' && Math.abs(value)<=3000) lyricOffsets.set(key,value);
+    }
+  } catch { /* Corrupt or unavailable storage starts with an empty list. */ }
+
+  function lyricOffsetKeys(track) {
+    if (!track.title || !track.artist) return [];
+    const metadata='meta:'+JSON.stringify([track.title,track.artist,track.album || '',Math.round(track.duration)||0]);
+    return track.trackId ? ['id:'+track.trackId] : [metadata];
+  }
+
+  function lyricOffset(track) {
+    for (const key of lyricOffsetKeys(track)) if (lyricOffsets.has(key)) return lyricOffsets.get(key);
+    return 0;
+  }
+
+  function setLyricOffset(track,value) {
+    const keys=lyricOffsetKeys(track);
+    if (!keys.length) return;
+    const offset=Math.min(3000,Math.max(-3000,Math.round(value)));
+    for (const key of keys) {
+      if (offset) lyricOffsets.set(key,offset);
+      else lyricOffsets.delete(key);
+    }
+    try { localStorage.setItem(lyricOffsetStorage,JSON.stringify(Object.fromEntries(lyricOffsets))); }
+    catch { /* The correction remains usable in this session. */ }
+    refresh(false);
+  }
+
   let lyricCredit='';
-  function syncLyricTools(host,wave) {
+  const lyricTools=new WeakMap();
+  function syncLyricTools(host,wave,track) {
     if (!host) return;
-    let tools=host.querySelector(':scope > .ymc-lyrics-tools');
+    const current=lyricTools.get(host);
     const visible=wave ? waveLyrics?.hasAttribute('data-visible') : Boolean(host.querySelector(lyricRow));
-    if (!visible) {tools?.remove();return;}
+    if (!visible) {
+      current?.tools.remove();
+      current?.badge.remove();
+      lyricTools.delete(host);
+      return;
+    }
+    const anchor=wave ? waveLyricsButton : host.querySelector('[data-test-id="PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON"]');
+    const bar=anchor?.parentElement || host.querySelector('[class*="FullscreenPlayerDesktopControls_root__"]') || host;
+    let {tools,badge}=current || {};
     if (!tools) {
       tools=document.createElement('div');
       tools.className='ymc-lyrics-tools';
       tools.toggleAttribute('data-ymc-wave-tools',wave);
-      tools.innerHTML='<span data-ymc-lyrics-credit hidden></span><details class="ymc-lyrics-offset"><summary title="Смещение текста" aria-label="Смещение текста">'+lyricOffsetIcon+'</summary><div><strong>Смещение текста</strong><button type="button" data-step="-50" aria-label="На 50 миллисекунд позже">−</button><input type="range" min="-3000" max="3000" step="10" aria-label="Смещение текста в миллисекундах"><button type="button" data-step="50" aria-label="На 50 миллисекунд раньше">+</button><output></output><button type="button" data-step="0">Сбросить</button></div></details>';
+      tools.innerHTML='<details class="ymc-lyrics-offset"><summary title="Смещение текста" aria-label="Смещение текста">'+lyricOffsetIcon+'</summary><div><strong>Смещение для этого трека</strong><button type="button" data-step="-50" aria-label="На 50 миллисекунд позже">−</button><input type="range" min="-3000" max="3000" step="10" aria-label="Смещение текста в миллисекундах"><button type="button" data-step="50" aria-label="На 50 миллисекунд раньше">+</button><output></output><button type="button" data-step="0">Сбросить</button></div></details>';
+      badge=document.createElement('span');
+      badge.dataset.ymcLyricsCredit='';
+      badge.hidden=true;
+      host.append(badge);
+      lyricTools.set(host,{tools,badge});
       const slider=tools.querySelector('input');
-      const set=value=>update({[wave&&!theme.waveLyricsSame?'waveLyricLead':'lyricLead']:value},{sync:false,historyKey:'lyric-offset'});
+      const set=value=>setLyricOffset(lyricTools.get(host).track,value);
       slider.addEventListener('input',()=>set(slider.valueAsNumber));
       tools.addEventListener('click',event=>{
         const step=event.target.dataset.step;
@@ -9645,13 +9756,17 @@
         tools.querySelector('details').open=false;
         tools.querySelector('summary').focus();
       });
-      host.append(tools);
     }
-    tools.toggleAttribute('data-ymc-lyrics-leading',(wave ? theme.waveLyricSide : theme.lyricSide)==='left');
-    const badge=tools.querySelector('[data-ymc-lyrics-credit]');
+    if (tools.parentElement!==bar || anchor && anchor.nextElementSibling!==tools) {
+      if (anchor) anchor.after(tools);
+      else bar.append(tools);
+    }
+    lyricTools.get(host).track=track;
+    tools.toggleAttribute('data-ymc-stage-tools-fallback',bar===host);
+    badge.toggleAttribute('data-leading',(wave ? theme.waveLyricSide : theme.lyricSide)==='left');
     badge.hidden=!theme.lyricAttribution || !lyricCredit;
     setText(badge,lyricCredit);
-    const value=lyricSettings(theme,wave)('Lead');
+    const value=lyricOffset(track);
     tools.querySelector('input').value=value;
     setText(tools.querySelector('output'),value+' мс');
   }
@@ -9738,8 +9853,9 @@
     }
     syncWaveMount(fullscreen, scanLayout);
     syncWaveLyrics(activeHero);
-    syncLyricTools(stage,false);
-    syncLyricTools(activeHero,true);
+    const track=stage || activeHero ? discordTrack(nativePlayer()) : null;
+    syncLyricTools(stage,false,track);
+    syncLyricTools(activeHero,true,track);
     syncLyrics(stage || (waveLyrics?.hasAttribute('data-visible') ? waveLyrics : null));
     syncPatternMount(fullscreen, stage && theme.fullscreenTheme ? stage : null);
     syncBeatPortrait(fullscreen);

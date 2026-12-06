@@ -68,12 +68,17 @@ const {chromium} = require('playwright');
     assert((await controls.boundingBox()).y >= (await info.boundingBox()).y + (await info.boundingBox()).height-1);
     assert((await side.boundingBox()).x >= (await deck.boundingBox()).x + (await deck.boundingBox()).width);
     const verifyButtons = async () => {
-      const centres = await controls.locator('button').evaluateAll(buttons=>buttons.map(el=>{
+      const centres = await controls.locator('button:visible').evaluateAll(buttons=>buttons.map(el=>{
         const {y,height} = el.getBoundingClientRect();
         return Math.round(y+height/2);
       }));
       assert.equal(new Set(centres.slice(1,5)).size,1,'transport should form one centred row');
       assert.equal(new Set([centres[0],...centres.slice(5)]).size,1,'secondary actions should share a row');
+      const anchor=controls.getByRole('button',{name:'Текст'});
+      const offset=controls.locator('.ymc-lyrics-offset summary');
+      assert(await anchor.evaluate(el=>el.nextElementSibling?.matches('.ymc-lyrics-tools')));
+      const anchorBox=await anchor.boundingBox(), offsetBox=await offset.boundingBox();
+      assert(Math.abs(anchorBox.y+anchorBox.height/2-offsetBox.y-offsetBox.height/2)<2);
       const wide = (await deck.boundingBox()).width >= 410;
       assert(wide ? centres[0] === centres[1] : centres[0] > centres[1],JSON.stringify(centres));
     };
