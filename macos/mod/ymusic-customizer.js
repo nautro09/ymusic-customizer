@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.14.5 for Windows and macOS. MIT.
+ * YMusic Customizer v0.14.6 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.14.5';
+  const version = '0.14.6';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -62,7 +62,11 @@
     dots: { label: 'Россыпь точек', settings: { spectrumStyle: 'dots', spectrumBands: 56, spectrumGradient: 'horizontal',
       spectrumLayout: 'flow', spectrumOverlay: 'none', spectrumGlow: 44, spectrumResponse: 58 } }
   };
-  const waveKeys = ['Play','Previous','Next','Like','Dislike','Volume','Menu','Repeat'];
+  const waveButtonLabels = {
+    Play: 'Пуск и пауза', Previous: 'Предыдущий трек', Next: 'Следующий трек', Like: 'Лайк',
+    Dislike: 'Дизлайк', Volume: 'Громкость', Menu: 'Меню', Repeat: 'Повтор', Lyrics: 'Текст'
+  };
+  const waveKeys = Object.keys(waveButtonLabels);
   const waveEntries = make => Object.fromEntries(waveKeys.flatMap(key => make('wave'+key)));
   const SMART_GROUPS = {
     smartAccent: { label: 'Акцент', fields: ['accent', 'accentHover', 'accentPress'] },
@@ -519,6 +523,8 @@
   const VIBE_ALBUM = '[class*="VibePage_albumCover__"]:not([class*="VibePage_albumCover_hidden__"])';
   const VIBE_ALBUM_IMAGE = ':is([class*="AlbumCover_coverContainer__"],[data-test-id="VIBE_PLAYERBAR_ALBUM_COVER"])';
   const VIBE_TRANSPORT = ':is([data-test-id="VIBE_PLAYERBAR"],[class*="VibePlayerBar_root__"],[class*="VibePlayerControls_root__"])';
+  const VIBE_LYRICS_BUTTON = '[data-ymc-wave-lyrics-button]';
+  const VIBE_PREVIOUS = ':is([data-test-id="PREVIOUS_TRACK_BUTTON"],[data-test-id="PREV_TRACK_BUTTON"],[class*="VibePlayerBar_button_backward"],button[aria-label*="Предыдущ" i],button[aria-label*="Previous" i])';
   const VIBE_DYNAMIC_HEADING = '[data-test-id="VIBE_DYNAMIC_TITLE_VIBE"]';
   const VIBE_OTHER_TITLES = ':is(' + VIBE_DYNAMIC_HEADING + ',[data-test-id="VIBE_DYNAMIC_TITLE_GENERATIVE"],[data-test-id="VIBE_DYNAMIC_TITLE_NON_MUSIC_ENTITY_TITLE"])';
   const VIBE_HERO = '[class*="VibePage_root__"], [data-test-id="VIBE_PAGE"]';
@@ -535,7 +541,6 @@
     vibeAnimation: '[class*="VibePage_vibeAnimation__"], [class*="VibeBlock_vibeAnimation__"]',
     vibeTrack: '[data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]',
     vibeButtons: 'button:is([class*="VibePlayerBar_button__"],[class*="VibePlayerBar_playButton__"],[data-test-id="VIBE_CONTEXT_MENU_BUTTON"])',
-    vibePlay: '[class*="VibePlayerControls_playButton__"]',
     vibeControls: '[class*="VibePlayerControls_root__"]',
     vibeAi: '[class*="VibePage_words__"], [data-test-id="WORDS_CARD_FULLSCREEN_MESSAGE"]',
     vibeWheel: '[class*="VibePage_wheel__"], [data-test-id="WHEEL_DESKTOP"], [data-test-id="WHEEL_MOBILE"]',
@@ -585,8 +590,8 @@
     hideVibeMenu: 'button:is([data-test-id="CONTEXT_MENU_BUTTON"],[data-test-id="VIBE_CONTEXT_MENU_BUTTON"],[aria-label="Контекстное меню" i],[aria-label="Context menu" i],[aria-label="More options" i])',
     hideVibeLike: 'button:is([data-test-id="LIKE_BUTTON"],[aria-label="Нравится" i],[aria-label="Убрать лайк" i],[aria-label="Больше не нравится" i],[aria-label="Like" i],[aria-label="Unlike" i])',
     hideVibeDislike: 'button:is([data-test-id="DISLIKE_BUTTON"],[aria-label="Не нравится" i],[aria-label="Убрать дизлайк" i],[aria-label="Dislike" i],[aria-label="Remove dislike" i])',
-    hideVibePrevious: ':is([data-test-id="PREVIOUS_TRACK_BUTTON"],[data-test-id="PREV_TRACK_BUTTON"],button[aria-label*="Предыдущ" i])',
-    hideVibeNext: ':is([data-test-id="NEXT_TRACK_BUTTON"],button[aria-label*="Следующ" i],[class*="VibePlayerControls_skipButton__"]:not([data-test-id*="PREV"]):not([aria-label*="Предыдущ" i]))',
+    hideVibePrevious: VIBE_PREVIOUS,
+    hideVibeNext: ':is([data-test-id="NEXT_TRACK_BUTTON"],button[aria-label*="Следующ" i],[class*="VibePlayerControls_skipButton__"]):not(:where('+VIBE_PREVIOUS+'))',
     hideVibePlay: VIBE_PLAY
   };
   const BAR_VISIBILITY = {
@@ -2519,8 +2524,7 @@
     [data-ymc-wave-lyrics-open] :is([data-test-id="VIBE_DYNAMIC_TITLE_VIBE"],[data-test-id="RESET_VIBE_CONTEXT_STATIC_TEXT"]){
       visibility:hidden!important;pointer-events:none!important}
     [data-ymc-wave-lyrics]{position:absolute;z-index:5;inset:9% 3% 12% auto;width:var(--ymc-wave-words-width,43%);overflow:auto;overscroll-behavior:contain;overflow-anchor:none;
-      scrollbar-width:none;padding-block:var(--ymc-wave-words-padding,23vh);opacity:0;visibility:hidden;translate:18px 0;transition:opacity .32s,translate .42s,visibility .32s}
-    [data-ymc-wave-lyrics]::-webkit-scrollbar{display:none}
+      padding-block:var(--ymc-wave-words-padding,23vh);opacity:0;visibility:hidden;translate:18px 0;transition:opacity .32s,translate .42s,visibility .32s}
     [data-ymc-wave-lyrics][data-side=left]{inset-inline:3% auto;translate:-18px 0}
     [data-ymc-wave-lyrics][data-visible]{opacity:1;visibility:visible;translate:none}
     [data-ymc-wave-lyrics] button[data-test-id="SYNC_LYRICS_LINE"]{background:none;border:0;color:inherit;display:flex;width:100%;padding-block:.28em;opacity:.34}
@@ -2658,6 +2662,11 @@
     const smartButtons = smartOn(t, 'smartButtons');
     const buttonInk = (ink, surface) => smartButtons ? tintedInk(ink, [surface], Math.max(4.5, minimum)) : guardedInk(t, ink, surface);
     const styleVibeButtons = t.customVibeButtons || smartButtons;
+    const vibeSecondary = ':is('+[
+      SELECTOR.vibe+' '+SELECTOR.vibeButtons, VIBE_TRANSPORT+' '+VIBE_PREVIOUS,
+      SELECTOR.vibeControls+' button', VIBE_LYRICS_BUTTON
+    ].join(',')+'):not(:where('+VIBE_PLAY+',.ymc-lyrics-offset button))';
+    const vibePlay = VIBE_TRANSPORT+' '+VIBE_PLAY;
     const chosenIcon = t.customVibeIcons || smartButtons ? t.vibeIcon : bodyText;
     const vibeInk = buttonInk(chosenIcon,
       styleVibeButtons ? blendedFill(t.vibeFill, t.vibeControlsOpacity, t.background) : t.background);
@@ -2854,26 +2863,29 @@
         ${scoped(SELECTOR.vibeTrack)}::before { background:${paint(rgba(t.accent, .1 * t.vibeTrackOpacity))} !important; }
       ` : ''}
       ${t.vibeControlsOpacity < 100 ? `
-        ${scoped(`${SELECTOR.vibe} ${SELECTOR.vibeButtons}`)} { background-color:${paint(rgba(t.panel, .08 * t.vibeControlsOpacity))} !important; }
-        ${scoped(SELECTOR.vibePlay)}, ${scoped(`${SELECTOR.vibeButtons}[class*="VibePlayerBar_button_play__"]`)} {
+        ${scoped(vibeSecondary)} { background-color:${paint(rgba(t.panel, .08 * t.vibeControlsOpacity))} !important; }
+        ${scoped(vibePlay)} {
           background-color:color-mix(in srgb,var(--ym-logo-color-primary-player,${paint(t.accent)}) ${t.vibeControlsOpacity}%,transparent) !important;
           ${t.vibeControlsOpacity < 50 && !t.customVibeIcons ? `color:${paint(t.text)} !important;` : ''}
         }
       ` : ''}
       ${styleVibeButtons ? `
-        ${buttonRules(`:is(${SELECTOR.vibe} ${SELECTOR.vibeButtons},${SELECTOR.vibeControls} button):not(${VIBE_PLAY})`, {
+        ${buttonRules(vibeSecondary, {
           fill: t.vibeFill, ink: vibeInk, hover: t.vibeHover, opacity: t.vibeControlsOpacity,
           radius: t.customVibeButtons ? t.vibeButtonRound : null, behind: t.background, minimum, tonal: smartButtons
         }, paint)}
-        ${buttonRules(`:is(${SELECTOR.vibe},${SELECTOR.vibeControls}) ${VIBE_PLAY}`, {
+        ${buttonRules(vibePlay, {
           fill: t.vibePlayFill, ink: playInk, hover: t.vibeHover, opacity: t.vibeControlsOpacity,
           radius: t.customVibeButtons ? t.vibeButtonRound : null, behind: t.background, minimum, tonal: smartButtons
         }, paint)}
       ` : ''}
       ${useCustomizerPalette || t.customVibeIcons || styleVibeButtons || smartText ? waveButtonInk(t, paint, vibeInk, playInk) : ''}
       ${waveKeys.filter(key=>t['wave'+key+'Custom']).map(key=>{
-        const prop='wave'+key, target=VIBE_VISIBILITY['hideVibe'+key] || 'button:is([data-test-id*="REPEAT"],[aria-label*="повтор" i],[aria-label*="repeat" i])';
-        const selector=VIBE_TRANSPORT+VIBE_TRANSPORT+' '+target;
+        const prop='wave'+key;
+        const target=VIBE_VISIBILITY['hideVibe'+key] || 'button:is([data-test-id*="REPEAT"],[aria-label*="повтор" i],[aria-label*="repeat" i])';
+        const selector=key==='Lyrics'
+          ? '[data-ymc-wave-lyrics-host] :is('+VIBE_TRANSPORT+',.ymc-wave-lyrics-floating) '+VIBE_LYRICS_BUTTON
+          : VIBE_TRANSPORT+VIBE_TRANSPORT+' '+target;
         const fill=smartButtons ? (key==='Play' ? t.vibePlayFill : t.vibeFill) : t[prop+'Fill'];
         const opacity=t[prop+'Opacity'];
         const ink=buttonInk(key==='Play' ? t.vibeTransport : t.vibeIcon,blendedFill(fill,opacity,t.background));
@@ -6813,9 +6825,9 @@
               <div class="grid">${swatch('vibeFill', 'Обычные кнопки')}${swatch('vibePlayFill', 'Кнопка воспроизведения')}${swatch('vibeHover', 'При наведении')}</div>
               ${range('vibeButtonRound', 'Скругление кнопок')}`)}
             ${range('vibeControlsOpacity', 'Общая непрозрачность подложек')}
-            ${waveKeys.map((key,i)=>{
-              const k='wave'+key, title=['Пуск и пауза','Предыдущий трек','Следующий трек','Лайк','Дизлайк','Громкость','Меню','Повтор'][i];
-              return `<details class="settings-more"><summary>${title}</summary>${check(k+'Custom','Отдельное оформление')}
+            ${waveKeys.map(key=>{
+              const k='wave'+key;
+              return `<details class="settings-more"><summary>${waveButtonLabels[key]}</summary>${check(k+'Custom','Отдельное оформление')}
                 ${whenAvailable(k+'Opacity',k+'Custom',swatch(k+'Fill','Цвет подложки')+range(k+'Opacity','Непрозрачность')+range(k+'Blur','Размытие фона')+range(k+'Round','Скругление'))}</details>`;
             }).join('')}
           </section>
@@ -8303,6 +8315,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.14.6', notes:['Непрозрачность подложки предыдущего трека работает на всех панелях «Моей волны». Кнопка текста получила отдельные настройки подложки.','Полоса прокрутки текста скрыта и при переопределении оформления клиентом.'], steps:['ymc-home-buttons','ymc-home-lyrics'] },
     { version:'0.14.5', notes:['Полоса прокрутки текста на Моей волне скрыта. Прокрутка колёсиком и тачпадом доступна.'], steps:['ymc-home-lyrics'] },
     { version:'0.14.4', notes:['Кнопку смещения можно скрыть на каждом экране или связать её видимость с полным экраном.',
       'Customizer сначала ищет строки той же записи на lrc.red. Если они недоступны, используются строки Яндекс Музыки.'], steps:['ymc-home-lyrics','ymc-full-controls','ymc-full-lyrics'] },
@@ -9660,6 +9673,7 @@
       waveLyrics=document.createElement('section');
       waveLyrics.id='ymc-wave-song-text';
       waveLyrics.dataset.ymcWaveLyrics='';
+      waveLyrics.style.setProperty('scrollbar-width','none','important');
       waveLyrics.setAttribute('aria-label','Текст трека');
       waveLyrics.addEventListener('click',event=>seekLyric(waveLyrics,event));
       waveLyrics.addEventListener('wheel',()=>{waveLyricScrollAt=performance.now();},{passive:true});
@@ -10752,6 +10766,8 @@
       [data-ymc-app-backdrop] { position:fixed; inset:0 var(--ymc-reserved-width) 0 0; z-index:-3; pointer-events:none; overflow:hidden; }
       [data-ymc-pattern] { position:fixed; inset:0 var(--ymc-reserved-width) 0 0; z-index:-2; pointer-events:none; overflow:hidden; }
       ${NAV_STYLES}
+      #ymc-wave-song-text { scrollbar-width:none !important; scrollbar-gutter:auto !important; }
+      #ymc-wave-song-text::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
       ${patternRules('[data-ymc-pattern]')}
       [data-ymc-page-spectrum] { position:fixed; inset:auto var(--ymc-reserved-width) 0 0; height:var(--ymc-spectrum-height); z-index:-1; pointer-events:none; }
       [data-ymc-page-spectrum] canvas { display:block; width:100%; height:100%; opacity:var(--ymc-spectrum-alpha); }
