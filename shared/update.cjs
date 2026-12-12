@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 
 const run = promisify(execFile);
 const VERSION = '0.14.6';
+const attachMornye = /* YMC_MORNYE_MAIN */ null;
 const RELEASES = 'https://github.com/nautro09/ymusic-customizer/releases';
 const LATEST = RELEASES + '/latest/download/';
 const KEY = '__YMC_UPDATE_PUBLIC_KEY__';
@@ -103,6 +104,7 @@ function powershell(script, args, extraEnv = {}) {
 function attachUpdater(app, ipcMain, trusted) {
   const packageName = PACKAGE[process.platform];
   if (!packageName) return;
+  attachMornye?.(app, ipcMain, trusted);
   let request;
   let installing = false;
   let selected;

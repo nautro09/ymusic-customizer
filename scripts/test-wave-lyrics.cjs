@@ -9,15 +9,25 @@ const {chromium} = require('playwright');
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('https://lrc.red/search.json?**',route=>route.fulfill({json:{hits:[]}}));
+    await page.route('https://lrc.red/search.json?**',route=>route.fulfill({json:{hits:
+      new URL(route.request().url()).searchParams.get('q')==='Без текста Артист' ?
+        [{title:'Без текста',artist:'Артист',duration:20,isrc:'XXABC1234567'}] : []}}));
+    await page.route('https://lrc.red/s/XXABC1234567.ttml',route=>route.fulfill({
+      contentType:'application/ttml+xml',body:'<tt><body><p begin="1" end="4"><span begin="1" end="4">Только построчный текст</span></p></body></tt>'
+    }));
+    await page.route('https://lyricsplus.prjktla.my.id/v1/ttml/get?**',route=>new URL(route.request().url()).searchParams.get('title')==='Без текста' ?
+      route.fulfill({contentType:'application/ttml+xml',body:'<tt><body><p begin="1" end="4"><span begin="1" end="2">Внешний</span> <span begin="2" end="4">текст</span></p></body></tt>'}) :
+      route.fulfill({status:404}));
+    await page.route('https://lrclib.net/api/get?**',route=>new URL(route.request().url()).searchParams.get('track_name')==='Без текста' ?
+      route.fulfill({json:{syncedLyrics:'[00:01.00]Только строки LRCLIB'}}) : route.fulfill({status:404}));
     const platform=process.argv.includes('--windows') ? 'windows' : 'macos';
     await page.goto(pathToFileURL(path.resolve(__dirname,'..',platform,'demo.html')).href);
     await page.locator('[data-ymc-launcher]').waitFor();
     await page.evaluate(() => {
       navigator.mediaSession.metadata=new MediaMetadata({title:'Маршрута',artist:'Артист'});
       navigator.mediaSession.playbackState='paused';
-      const lines=[{fromSec:0,toSec:4,text:'На маршрутке домой'},{fromSec:4,toSec:8,text:'На моей остановке'}];
-      for (let second=8; second<20; second++) {
+      const lines=[{fromSec:1.5,toSec:4,text:'На маршрутке домой'},{fromSec:4,toSec:8,text:'На моей остановке'}];
+      for (let second=13; second<20; second++) {
         lines.push({fromSec:second,toSec:second+1,text:'Строка '+second});
       }
       const lyrics={async getData(id){
@@ -26,8 +36,10 @@ const {chromium} = require('playwright');
         this.isResolved=true;
       }};
       window.lyricModel=lyrics;
+      window.waveEntity={id:123,title:'Маршрута',durationMs:20000,isSyncLyricsAvailable:true};
+      window.waveSonata={position:0,duration:20,entityMeta:window.waveEntity};
       document.querySelector('.PlayerBarDesktop_root__demo').__reactFiber$test={memoizedProps:{value:{
-        isRootModel:true,sonataState:{position:0,duration:20,entityMeta:{id:123,title:'Маршрута',durationMs:20000,isSyncLyricsAvailable:true}},
+        isRootModel:true,sonataState:window.waveSonata,
         fullscreenPlayer:{syncLyrics:lyrics}
       }}};
       const hero=document.createElement('section');
@@ -48,6 +60,9 @@ const {chromium} = require('playwright');
       heading.dataset.testId='RESET_VIBE_CONTEXT_STATIC_TEXT';
       heading.textContent='Моя волна';
       hero.append(heading);
+      hero.insertAdjacentHTML('beforeend',`<div data-test-id="VIBE_DYNAMIC_ARTISTS" style="position:absolute;left:8%;top:12%;width:200px">Артист</div>
+        <div data-test-id="VIBE_ARTIST_COVER" style="position:absolute;left:32%;top:20%;width:120px;height:100px"></div>`);
+      hero.insertAdjacentHTML('beforeend','<div data-test-id="WORDS_CARD_FULLSCREEN_MESSAGE">AI-факт о треке</div>');
       hero.querySelector('[data-test-id=NEXT_TRACK_BUTTON]').onclick=()=>{window.transportClicks=(window.transportClicks||0)+1;};
       document.body.append(hero);
       YMusicCustomizer.update({lyricEffect:'glide',lyricPredict:true,lyricAttribution:true});
@@ -69,7 +84,14 @@ const {chromium} = require('playwright');
     const next=page.locator('[data-test-id=VIBE_PAGE] [data-test-id=NEXT_TRACK_BUTTON]');
     const fill=target=>target.evaluate(el=>getComputedStyle(el).backgroundColor);
     const transparent=/^rgba\(.+, 0\)$/;
-    await page.evaluate(()=>YMusicCustomizer.update({smartTheme:false,customVibeButtons:false,vibeControlsOpacity:0}));
+    await page.evaluate(()=>YMusicCustomizer.update({
+      smartTheme:false,customVibeButtons:false,vibeControlsOpacity:0,mode:'gradient',
+      background:'#191919',gradientEnd:'#B42219',accent:'#B42219'
+    }));
+    const aiFact=page.locator('[data-test-id="WORDS_CARD_FULLSCREEN_MESSAGE"]');
+    await aiFact.waitFor();
+    await page.evaluate(()=>YMusicCustomizer.update({aiTrackCards:false}));
+    await aiFact.waitFor({state:'hidden'});
     assert.match(await fill(previous),transparent);
     assert.match(await fill(next),transparent);
     assert.match(await fill(button),transparent);
@@ -89,7 +111,40 @@ const {chromium} = require('playwright');
     await button.click();
     assert.match(await fill(button),transparent);
     const pane=page.locator('[data-ymc-wave-lyrics][data-visible]');
+    const credit=page.locator('[data-ymc-wave-lyrics-host] > [data-ymc-lyrics-credit]');
+    await credit.waitFor();
+    assert.equal(await credit.innerText(),'Текст Яндекс Музыки');
+    assert.equal(await pane.locator('[data-ymc-current-line]').count(),0);
+    const pause=page.locator('[data-ymc-lyric-pause]');
+    await pause.waitFor({state:'hidden'});
+    assert.match(await credit.evaluate(el=>getComputedStyle(el).color),/^rgb\((\d+), \1, \1\)$/);
+    const lyricsClearOfControls=side=>page.waitForFunction(side=>{
+      const column=document.querySelector('[data-ymc-wave-lyrics-column]');
+      const player=document.querySelector('[data-ymc-wave-controls]');
+      if (!column || !player) return false;
+      const lyrics=column.getBoundingClientRect(), controls=player.getBoundingClientRect();
+      return side==='left' ? lyrics.right <= controls.left : lyrics.left >= controls.right;
+    },side);
+    await lyricsClearOfControls('right');
+    await page.waitForFunction(()=>{
+      const center=el=>{const box=el.getBoundingClientRect();return (box.left+box.right)/2;};
+      const artist=document.querySelector('[data-test-id=VIBE_DYNAMIC_ARTISTS]');
+      const portrait=document.querySelector('[data-test-id=VIBE_ARTIST_COVER]');
+      const name=document.createRange();
+      name.selectNodeContents(artist);
+      return Math.abs(center(name)-center(portrait))<1;
+    });
+    const widthRatio=await pane.evaluate(el=>el.clientWidth/el.closest('[data-ymc-wave-lyrics-host]').clientWidth);
+    assert(widthRatio>.44);
+    assert(await credit.evaluate(el=>{
+      const bounds=el.getBoundingClientRect(), host=el.parentElement.getBoundingClientRect();
+      return bounds.bottom>=host.bottom-12 && Math.abs((bounds.left+bounds.right-host.left-host.right)/2)<1;
+    }));
+    assert(Number(await credit.evaluate(el=>getComputedStyle(el).opacity))<.7);
+    assert.notEqual(await pane.evaluate(el=>getComputedStyle(el).getPropertyValue('--ymc-lyric-accent').trim().toUpperCase()),'#B42219');
+    await page.evaluate(()=>navigator.mediaSession.setPositionState({position:1.5,duration:20}));
     await pane.locator('[data-timing=estimated]').waitFor();
+    await pause.waitFor({state:'hidden'});
     assert.equal(await page.locator('[data-test-id=RESET_VIBE_CONTEXT_STATIC_TEXT]').evaluate(el=>getComputedStyle(el).visibility),'hidden');
     assert(await button.evaluate(el=>el.nextElementSibling?.matches('.ymc-lyrics-tools')));
     assert.equal(await page.locator('[data-ymc-lyrics-credit]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
@@ -98,36 +153,71 @@ const {chromium} = require('playwright');
     assert.equal(await keyword.evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
     assert.equal(await keyword.getAttribute('data-sung'),null);
     const idleInk=await keyword.evaluate(el=>getComputedStyle(el).color);
-    await page.evaluate(()=>navigator.mediaSession.setPositionState({position:1,duration:20}));
+    await page.evaluate(()=>{
+      window.waveSonata.position=3;
+      navigator.mediaSession.setPositionState({position:3,duration:20});
+    });
     await page.locator('.ymc-lyric-word[data-keyword][data-sung]').waitFor();
     assert.notEqual(await keyword.evaluate(el=>getComputedStyle(el).color),idleInk);
+    assert.match(await keyword.evaluate(el=>getComputedStyle(el).filter),/drop-shadow/);
+    await page.evaluate(()=>YMusicCustomizer.update({lyricAccentOutline:false}));
+    assert.equal(await keyword.evaluate(el=>getComputedStyle(el).filter),'none');
     await page.getByRole('button',{name:'Следующая песня'}).click();
     assert.equal(await page.evaluate(()=>window.transportClicks),1);
     const offset=page.locator('.ymc-lyrics-offset');
-    assert.equal(await offset.locator('summary svg').count(),1);
+    assert.equal(await offset.locator('summary svg circle').count(),3);
     await offset.locator('summary').click();
-    await offset.getByRole('button',{name:'Сбросить'}).waitFor();
+    const precise=offset.getByRole('spinbutton',{name:'Точное смещение текста в миллисекундах'});
+    await precise.fill('127');
+    await precise.press('Enter');
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ymc:lyric-offset-by-track:v1'))?.['id:123']===127);
+    const selectTrack=(id,title)=>page.evaluate(({id,title})=>{
+      Object.assign(window.waveEntity,{id,title});
+      navigator.mediaSession.metadata=new MediaMetadata({title,artist:'Артист'});
+      YMusicCustomizer.update({});
+    },{id,title});
+    await selectTrack(124,'Другая песня');
+    await offset.locator('summary').click();
+    assert.equal(await precise.inputValue(),'0');
+    await selectTrack(123,'Маршрута');
+    await offset.locator('summary').click();
+    assert.equal(await precise.inputValue(),'127');
+    await offset.getByRole('button',{name:'Сбросить'}).click();
     await page.keyboard.press('Escape');
     assert.equal(await offset.getAttribute('open'),null);
     await page.evaluate(()=>YMusicCustomizer.update({lyricOffsetButton:false}));
-    await offset.waitFor({state:'hidden'});
+    await offset.locator('[data-offset-control]').first().waitFor({state:'hidden'});
     await page.evaluate(()=>YMusicCustomizer.update({waveOffsetButtonSame:false,waveLyricOffsetButton:true}));
     await offset.waitFor();
     await page.evaluate(()=>YMusicCustomizer.update({waveLyricOffsetButton:false}));
-    await offset.waitFor({state:'hidden'});
+    await offset.locator('[data-offset-control]').first().waitFor({state:'hidden'});
     await pane.getByRole('button',{name:'На моей остановке'}).click();
     await page.waitForFunction(()=>window.startupSeekTarget===4.01);
     await page.evaluate(()=>navigator.mediaSession.setActionHandler('seekto',event=>{
       window.lastSeek=event.seekTime;
+      window.waveSonata.position=event.seekTime;
       navigator.mediaSession.setPositionState({position:event.seekTime,duration:20});
     }));
     await page.waitForFunction(()=>window.lastSeek===4.01);
     await pane.locator('[data-ymc-past] [data-keyword]').waitFor();
-    assert.match(await page.locator('[data-ymc-lyrics-credit]').innerText(),/таймингам строк/);
+    assert.equal(await credit.innerText(),'Текст Яндекс Музыки');
+    await page.evaluate(()=>{
+      window.waveSonata.position=10;
+      navigator.mediaSession.setPositionState({position:10,duration:20});
+    });
+    await pause.waitFor();
+    assert.equal(await pause.locator(':scope > span').count(),3);
+    assert(await pause.locator(':scope > span').first().evaluate(dot=>parseFloat(getComputedStyle(dot).width)>=12));
+    assert(await pause.evaluate(el=>el.previousElementSibling?.textContent.includes('остановке') &&
+      el.nextElementSibling?.textContent.includes('Строка 13')));
     await page.evaluate(()=>YMusicCustomizer.update({waveLyricsSame:false,waveLyricFont:'mono',waveLyricSide:'left',lyricPredict:false}));
     await pane.locator('[data-ymc-lyric]').waitFor({state:'detached'});
     assert.match(await pane.locator('.SyncLyricsLine_root__ymc').last().evaluate(el=>getComputedStyle(el).fontFamily),/mono/);
     assert.equal(await pane.getAttribute('data-side'),'left');
+    await lyricsClearOfControls('left');
+    await page.setViewportSize({width:720,height:540});
+    await lyricsClearOfControls('left');
+    await page.setViewportSize({width:1280,height:720});
     await page.getByRole('button',{name:'Следующая песня'}).click();
     assert.equal(await page.evaluate(()=>window.transportClicks),2);
     assert.equal(await pane.evaluate(el=>getComputedStyle(el).scrollbarWidth),'none');
@@ -139,12 +229,12 @@ const {chromium} = require('playwright');
     await page.waitForFunction(previous=>document.querySelector('[data-ymc-wave-lyrics]').scrollTop>previous,previousScroll);
     await button.click();
     await pane.waitFor({state:'detached'});
+    assert(await page.locator('#ymc-wave-song-text [data-test-id=SYNC_LYRICS_LINE]').count(),'rows remain mounted for the exit transition');
+    await page.locator('[data-ymc-wave-lyrics-column]').waitFor({state:'hidden'});
     await page.waitForFunction(()=>!document.querySelector('[data-ymc-wave-tools]'));
     await page.evaluate(()=>{window.lyricModel.lines=[];});
     await button.click();
-    await page.waitForFunction(()=>document.querySelector('[data-ymc-wave-lyrics-button]').disabled);
-    assert.equal(await pane.count(),0);
-    assert.equal(await page.getByText('Синхронизированный текст недоступен').count(),0);
+    await pane.getByText('Текст песни не найден.',{exact:true}).waitFor();
     await page.evaluate(()=>{
       document.querySelector('[data-test-id=VIBE_PAGE]').insertAdjacentHTML('beforeend',
         '<div data-test-id="VIBE_PLAYERBAR"><button type="button" class="VibePlayerBar_button_backward__fixture">Назад</button></div>');
@@ -162,6 +252,49 @@ const {chromium} = require('playwright');
     await opacity.fill('42');
     assert.match(await fill(button),/, 0\.42\)$/);
     await page.locator('#ymc-close').click();
+    await selectTrack(125,'Без текста');
+    await page.evaluate(()=>{
+      window.waveEntity.isSyncLyricsAvailable=false;
+      const hero=document.querySelector('[data-test-id=VIBE_PAGE]');
+      const trigger=document.createElement('button');
+      trigger.dataset.testId='VIBE_PLAYERBAR_MORE';
+      trigger.textContent='Меню трека';
+      hero.querySelector('.VibePlayerControls_root__fixture').append(trigger);
+      trigger.onclick=()=>{
+        const menu=document.createElement('div');
+        menu.id='fixture-context';
+        menu.style.cssText='position:fixed;top:80px;right:80px;z-index:100';
+        menu.innerHTML='<div>Закрепить Мою волну</div><div><span data-test-id="VIBE_CONTEXT_MENU_PLAY_QUEUE_ITEM">Открыть очередь</span></div><div>Скачать</div>';
+        document.body.append(menu);
+      };
+      YMusicCustomizer.update({wordSync:false});
+    });
+    await pane.getByText('Внешний текст',{exact:true}).first().waitFor();
+    await page.getByRole('button',{name:'Меню трека'}).click();
+    const nativeSettings=page.locator('#fixture-context [data-ymc-native-lyrics-tools]');
+    await nativeSettings.getByText('Текст трека',{exact:true}).click();
+    await nativeSettings.getByRole('button',{name:'LRCLIB',exact:true}).click();
+    await pane.getByText('Только строки LRCLIB',{exact:true}).first().waitFor();
+    await nativeSettings.getByRole('button',{name:'Mornye',exact:true}).click();
+    await nativeSettings.locator('input[type=file]').setInputFiles({
+      name:'lyrics.lrc',mimeType:'text/plain',
+      buffer:Buffer.from('[00:01.00]<00:01.00>Локальные <00:02.00>строки<00:03.00>\n[00:04.00]Строка без меток слов')
+    });
+    await pane.getByText('Локальные строки',{exact:true}).first().waitFor();
+    await page.evaluate(()=>YMusicCustomizer.update({wordSync:true}));
+    const seekTo=position=>page.evaluate(position=>{
+      window.waveSonata.position=position;
+      navigator.mediaSession.setPositionState({position,duration:20});
+      YMusicCustomizer.update({});
+    },position);
+    await seekTo(1.5);
+    await pane.locator('[data-ymc-current-line] [data-timing=word]').waitFor({state:'attached',timeout:6000});
+    const mornyeCredit=await credit.innerText();
+    await seekTo(4.5);
+    await pane.locator('[data-ymc-current-line]').filter({hasText:'Строка без меток слов'}).waitFor({state:'attached',timeout:6000});
+    assert.equal(await credit.innerText(),mornyeCredit);
+    await page.reload();
+    assert.equal(await page.locator('[data-tab=lyrics]').textContent(),'Текст трека');
     if (process.env.YMC_TEST_FONT) {
       const file=page.locator('#ymc-lyric-font-file');
       await file.setInputFiles(process.env.YMC_TEST_FONT);

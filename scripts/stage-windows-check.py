@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import runpy
 import subprocess
 import sys
 import zipfile
@@ -43,9 +44,9 @@ def stage(previous, destination, expected):
     if not audio or not isinstance(json.loads(audio[1]), dict):
         raise ValueError("Invalid bundled audio")
     files[renderer] = files[renderer].replace(b"/* YMC_SEARCH_AUDIO */ {}", audio[1])
-    updater = git("show", "HEAD:shared/update.cjs")
-    key = git("show", "HEAD:shared/update-public.pem").decode()
-    files["scripts/update.cjs"] = updater.replace(b"'__YMC_UPDATE_PUBLIC_KEY__'", json.dumps(key).encode())
+    embed = runpy.run_path(str(root / "scripts" / "embed-update-key.py"))["embed"]
+    components = ["update.cjs", "update-public.pem", "mornye.cjs", "mornye_lyrics.py"]
+    files["scripts/update.cjs"] = embed(*(git("show", "HEAD:shared/" + name).decode() for name in components)).encode()
     actual = digest(files)
     if actual != expected:
         raise ValueError(f"Payload differs from the signed candidate: {actual}")

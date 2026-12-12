@@ -9,7 +9,10 @@ if (window === window.top && location.protocol === 'music-application:' && locat
     setConfig: settings => ipcRenderer.invoke('ymc:discord:config', settings),
     reportTrack: track => ipcRenderer.send('ymc:discord:track', track),
     checkUpdate: () => ipcRenderer.invoke('ymc:update:check'),
-    installUpdate: () => ipcRenderer.invoke('ymc:update:install')
+    installUpdate: () => ipcRenderer.invoke('ymc:update:install'),
+    mornyeStatus: () => ipcRenderer.invoke('ymc:mornye:status'),
+    installMornye: () => ipcRenderer.invoke('ymc:mornye:install'),
+    lookupMornye: track => ipcRenderer.invoke('ymc:mornye:lookup', track)
   });
   contextBridge.executeInMainWorld({
     func: () => {
