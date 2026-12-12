@@ -2587,18 +2587,21 @@
     [data-ymc-lyrics-credit][data-leading]{inset-inline:4% auto;text-align:start}
     [data-ymc-wave-lyrics-host] > [data-ymc-lyrics-credit]{inset:auto 25% 7px;max-width:none;
       color:var(--ymc-wave-credit-ink,#969696);font-size:10px;text-align:center;opacity:.62;overflow-wrap:anywhere}
-    [data-ymc-lyric-pause]{--ymc-pause-dot-size:clamp(12px,1.05vw,19px);display:flex;align-items:center;gap:clamp(8px,.72vw,14px);box-sizing:border-box;overflow:hidden;
+    [data-ymc-lyric-pause]{--ymc-pause-dot-size:clamp(12px,1.05vw,19px);--ymc-countdown-size:clamp(36px,4vw,68px);
+      display:flex;align-items:center;gap:clamp(8px,.72vw,14px);box-sizing:border-box;overflow:hidden;
       block-size:0;visibility:hidden;opacity:0;translate:0 .2em;pointer-events:none;
       padding-inline:var(--ymc-pause-inset,0px);justify-content:var(--ymc-pause-align,flex-start);
       color:var(--ymc-lyric-ink,currentColor);transition:block-size .28s,opacity .28s,translate .32s,visibility .28s}
     [data-ymc-lyric-pause][data-visible]{block-size:calc(var(--ymc-pause-dot-size) + 20px);visibility:visible;opacity:var(--ymc-pause-opacity,1);translate:none}
+    [data-ymc-lyric-pause][data-intro][data-visible]{block-size:calc(var(--ymc-countdown-size) + 12px)}
     [data-ymc-lyric-pause][data-overlay]{position:fixed;inset:var(--ymc-pause-y) auto auto var(--ymc-pause-x);
       inline-size:var(--ymc-pause-width);z-index:8;transition-property:opacity,translate,visibility}
     [data-ymc-lyric-pause][data-overlay][data-visible]{translate:0 -50%}
     [data-ymc-lyric-pause] span{inline-size:var(--ymc-pause-dot-size);block-size:var(--ymc-pause-dot-size);border-radius:50%;background:currentColor;
       opacity:calc(.36 + .64 * var(--ymc-dot-beat,0))}
     [data-ymc-lyric-pause][data-intro] span{translate:0 calc(-.32em * var(--ymc-dot-beat,0))}
-    [data-ymc-lyric-pause] strong{display:none;font:650 clamp(20px,2.1vw,38px)/1 system-ui;font-variant-numeric:tabular-nums}
+    [data-ymc-lyric-pause] strong{display:none;font:650 var(--ymc-countdown-size)/1 system-ui;font-variant-numeric:tabular-nums}
+    [data-ymc-lyric-pause][data-countdown]{justify-content:center}
     [data-ymc-lyric-pause][data-countdown] span{display:none}
     [data-ymc-lyric-pause][data-countdown] strong{display:block}
     @media(prefers-reduced-motion:reduce){[data-ymc-wave-lyrics-column],[data-ymc-wave-art],[data-ymc-lyric-pause],[data-ymc-lyric-pause][data-intro] span{transition:none;translate:none}}
