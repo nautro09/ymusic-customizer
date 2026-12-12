@@ -93,7 +93,7 @@
   const lyricSourceOrder = Object.keys(lyricSourceNames);
   const DEFAULT = Object.freeze({
     fullscreenTheme: true, fullscreenGlass: false, fullscreenLayout: 'native', fullscreenDesign: 'cards',
-    wordSync: false, lyricPredict: true, lyricAttribution: false, lyricPauseSync: true, lyricSkipSync: true,
+    wordSync: false, lyricPredict: true, lyricAttribution: false, lyricPauseDots: true, lyricPauseSync: true, lyricSkipSync: true,
     lyricSources:lyricSourceOrder.join(','),
     lyricOffsetButton:true, waveLyricOffsetButton:true, waveOffsetButtonSame:true,
     waveLyricsButton: true, waveLyricsSame: true, waveLyricSide: 'right', lyricSide:'right', fullscreenCover:'auto',
@@ -444,7 +444,7 @@
     // Imported 0.7.0 themes retain an effect after the old animation and contour are replaced.
     if (['mist', 'ribbons', 'orbits'].includes(value.waveStyle)) safe.waveStyle = 'custom';
     if (value.portraitEffect === 'ribbon') safe.portraitEffect = 'bloom';
-    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'lyricAccentOutline', 'lyricPredict', 'lyricAttribution', 'lyricPauseSync', 'lyricSkipSync', 'waveLyricsButton', 'waveLyricsSame', 'lyricOffsetButton', 'waveLyricOffsetButton', 'waveOffsetButtonSame', 'lyricCustomColors','waveLyricCustomColors', ...Object.keys(DEFAULT).filter(key => /^full[A-Z]/.test(key)), 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
+    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'lyricAccentOutline', 'lyricPredict', 'lyricAttribution', 'lyricPauseDots', 'lyricPauseSync', 'lyricSkipSync', 'waveLyricsButton', 'waveLyricsSame', 'lyricOffsetButton', 'waveLyricOffsetButton', 'waveOffsetButtonSame', 'lyricCustomColors','waveLyricCustomColors', ...Object.keys(DEFAULT).filter(key => /^full[A-Z]/.test(key)), 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
       if (typeof value[key] === 'boolean') safe[key] = value[key];
     }
     for (const key of ['hideVibePrevious','hideVibeNext']) {
@@ -2877,6 +2877,14 @@
       ${!t.showVibeWheel ? `${scoped(SELECTOR.vibeWheel)} { display:none !important; }` : ''}
       ${t.showVibeWheel && t.vibeWheelOpacity < 100 ? `${scoped(SELECTOR.vibeWheel)} { opacity:${t.vibeWheelOpacity / 100} !important; }` : ''}
       ${t.aiTrackCards && t.vibeAiOpacity < 100 ? `${scoped(SELECTOR.vibeAi)} { opacity:${t.vibeAiOpacity / 100} !important; }` : ''}
+      ${t.showVibePortrait && !decodeHomeLayout(t.homeLayout).portrait ? `
+        ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT} {
+          --ymc-split-portrait-scale:1.5;
+        }
+        ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT}[data-ymc-wave-art] { transform-origin:center bottom }
+        @media(max-width:800px),(max-height:620px) {
+          ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT} { --ymc-split-portrait-scale:1.15 }
+        }` : ''}
       ${portrait !== 'none' ? `${scoped(SELECTOR.portrait)} { filter:${portraitRule} !important; }` : ''}
       ${hasBeatAura(t) ? `${scoped(SELECTOR.portrait + '[data-ymc-beat-portrait]')} { filter:url(#ymc-portrait-beat) !important; }` : ''}
       @media (prefers-reduced-motion:no-preference) {
@@ -5739,8 +5747,8 @@
     wakeAudio();
   }
 
-  function syncSpectrumInput(now) {
-    const playing = audioCandidates().filter(media => !media.paused && media.readyState >= 2);
+  function syncSpectrumInput(now,lyricsMedia) {
+    const playing = (lyricsMedia ? [lyricsMedia] : audioCandidates()).filter(media => !media.paused && media.readyState >= 2);
     const preferred = playing[0];
     const source = preferred?.currentSrc || preferred?.srcObject;
     if (preferred !== spectrumPreferred || source !== spectrumSource) {
@@ -6123,7 +6131,8 @@
     const overlay = overlaySpectrum && theme.visualizer && activeDialog === 'now';
     const preview = previewActive();
     const effects = activeAudioEffects();
-    if (document.hidden || !(background || overlay || preview || effects.some(Boolean))) {
+    const visual=background || overlay || preview || effects.some(Boolean);
+    if (document.hidden || !(visual || analysingLyrics())) {
       clearVisualBeats();
       releaseSpectrumInput();
       spectrumSignal = 'idle';
@@ -6135,7 +6144,7 @@
     }
     if (now >= spectrumCheckAt) {
       spectrumCheckAt = now + (spectrumInput?.heard && !spectrumInput.media.paused ? 450 : 120);
-      if (isStyled()) spectrumConnection = syncSpectrumInput(now);
+      if (isStyled()) spectrumConnection = syncSpectrumInput(now,visual ? null : lyricView?.analyseMedia);
       else {
         releaseSpectrumInput();
         spectrumConnection = 'idle';
@@ -6152,6 +6161,13 @@
       }
     }
     spectrumSignal = bins ? 'live' : spectrumConnection;
+    if (!visual) {
+      // Lyrics only need the raw FFT. Skip normalization and all canvas work.
+      lastSpectrumFrame=now;
+      if (bins) spectrumFrame=requestAnimationFrame(spectrumTick);
+      else spectrumCheckAt=now+350;
+      return;
+    }
     const t = visualTheme();
     const dt = Math.min(70, now - (lastSpectrumFrame || now - 16));
     lastSpectrumFrame = now;
@@ -6194,7 +6210,7 @@
 
   function syncSpectrumAnimation(force = false) {
     if (!shadow) return;
-    if (!document.hidden && (backgroundSpectrumActive() || overlaySpectrum || previewActive() || activeAudioEffects().some(Boolean))) {
+    if (!document.hidden && (backgroundSpectrumActive() || overlaySpectrum || previewActive() || activeAudioEffects().some(Boolean) || analysingLyrics())) {
       if (spectrumFrame === undefined && (force || performance.now() >= spectrumCheckAt)) {
         if (force) spectrumCheckAt = 0;
         spectrumFrame = requestAnimationFrame(spectrumTick);
@@ -7107,11 +7123,12 @@
             ${check('lyricOffsetButton','Разрешить смещение текста')}
             ${lyricOptions('lyricSide','Сторона текста',{right:'Справа',left:'Слева'})}
             ${check('wordSync','Подсвечивать слова в такт вокалу')}
-            ${check('lyricPredict','Предсказывать слова по таймингам строки')}
+            ${check('lyricPredict','Предсказывать длительность слов по строкам и темпу песни')}
             ${check('lyricAttribution','Показывать источник текста на экране')}
             ${check('lyricPauseSync','Пересинхронизировать при паузе и продолжении')}
             ${check('lyricSkipSync','Пересинхронизировать при смене трека')}
             ${check('lyricHold','Свечение на протяжных словах')}
+            ${check('lyricPauseDots','Три точки в длинных паузах между словами и строками')}
             ${check('lyricKeywords','Выделять слова названия и повторяющихся строк')}
             ${check('lyricAccentOutline','Мягкая тень выделенных слов')}
             ${check('lyricDepth','Уход строк вверх и мягкое размытие по краям')}
@@ -9268,12 +9285,327 @@
   const lyricOrigin=id=>id==='file' ? 'Текст из файла' : id==='yandex' ? 'Текст Яндекс Музыки' :
     'Текст '+(lyricSourceNames[id] || 'внешнего источника');
 
-  function spokenWeight(token) {
-    const word=lyricKey(token);
-    const syllables=word.match(/[аеёиоуыэюя]+|[aeiouy]+/gu)?.length || 0;
+  // Durations are relative vocal units, converted to seconds for each phrase.
+  const shortLyricWords=new Set(('в во с со к ко из за на по под от до у о об и а но да не бы же ли что '+
+    'a an the to of for in on at as by and or but is was with that de la el le les en et un une').split(' '));
+  const lyricWordSegmenter=new Intl.Segmenter(undefined,{granularity:'word'});
+  function lyricTokens(text) {
+    if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(text)) {
+      return text.match(/\s+|\S+/gu) || [];
+    }
+    return Array.from(lyricWordSegmenter.segment(text),part=>part.segment);
+  }
+  function spokenWeight(word) {
+    if (!word) return 0;
+    const vowels=word.match(/[аеёиоуыэюяіїє]|[aeiouyà-åè-ïò-öù-ü]+/gu);
+    let syllables=vowels?.length || 0;
+    if (syllables>1 && /^[a-z]+[^aeiouyl]e$/.test(word)) syllables--;
     const length=[...word].length;
-    if (!length) return .14;
-    return .28+Math.max(1,syllables)*.69+Math.sqrt(length)*.12+(/[.!?…]$/u.test(token) ? .18 : 0);
+    if (!syllables && !/[a-zа-я]/u.test(word)) syllables=Math.ceil(length/2);
+    return .58+.42*Math.max(1,syllables)+.065*Math.min(8,length-1);
+  }
+  function lineRhythm(row) {
+    if (row.rhythm) return row.rhythm;
+    const tokens=lyricTokens(row.text);
+    const words=[];
+    let units=0;
+    for (const token of tokens) {
+      if (!token.trim()) continue;
+      const key=lyricKey(token);
+      if (!key) {
+        if (words.length) words.at(-1).token+=token;
+        continue;
+      }
+      const weight=spokenWeight(key);
+      words.push({key,token,weight});
+      units+=weight;
+    }
+    return row.rhythm={tokens,words,units};
+  }
+
+  // Ignore outlying instrumental gaps and follow local changes in vocal pace.
+  function nearbyLyricPace(rows,index) {
+    const samples=[];
+    for (let i=Math.max(0,index-4);i<=Math.min(rows.length-1,index+4);i++) {
+      const row=rows[i];
+      if (i===index || !Number.isFinite(row.start)) continue;
+      const {units,words}=lineRhythm(row);
+      if (words.length<3) continue;
+      const duration=(row.end>row.start ? row.end : rows[i+1]?.start)-row.start;
+      const pace=duration/units;
+      if (pace>=.08 && pace<=.9) samples.push(pace);
+    }
+    samples.sort((a,b)=>a-b);
+    return samples.length ? samples[Math.floor((samples.length-1)/2)] : .34;
+  }
+
+  // Stress is unknown in line-only lyrics. Score phrase boundaries by position,
+  // punctuation and syllable shape, without a list of words that can be held.
+  function lyricBreakWeight(words,index,drawnOut,punctuation) {
+    if (index===words.length-1) return 0;
+    const {key,weight}=words[index];
+    if (drawnOut || punctuation===.65) return 1;
+    if (words.length<5 || index===0 || index===words.length-2) return 0;
+    const middle=1-Math.abs(2*(index+1)/words.length-1);
+    if (punctuation) return .68*middle;
+    if (weight>1.4 || key===words[index-1].key || key===words[index+1].key) return 0;
+    // A balanced phrase is weak evidence on its own. Prefer an open vowel
+    // or a written break over an arbitrary word near the middle.
+    return middle>=.8 ? middle*(/[aeiouyаеёиоуыэюя]$/iu.test(key) ? .86 : .3) : 0;
+  }
+
+  // Look for a common metre, not identical words. Use the local median
+  // rather than stretching an opening when the line ends with a longer rest.
+  function lyricOpening(rows,index,span,rhythm) {
+    const {words,units}=rhythm;
+    if (rows[index].anchors?.has(1)) return rows[index].anchors.get(1);
+    if (!Number.isFinite(span) || span<3 || words.length<4) return 0;
+    const measured=[], lengths=[span], distinct=new Set([rows[index].text]);
+    for (let i=Math.max(0,index-5);i<=Math.min(rows.length-1,index+5);i++) {
+      if (i===index) continue;
+      const row=rows[i];
+      const length=(row.end>row.start ? row.end : rows[i+1]?.start)-row.start;
+      if (!(Math.abs(span-length)<Math.max(span,length)*.18)) continue;
+      const peer=lineRhythm(row);
+      if (Math.abs(peer.units-units)>Math.max(units,peer.units)*.24) continue;
+      const offset=row.anchors?.get(1);
+      if (offset) {
+        const match=measured.find(other=>Math.abs(other-offset)<.2);
+        if (match) return (match+offset)/2;
+        measured.push(offset);
+      }
+      if (Math.abs(i-index)<=3 && !distinct.has(row.text)) {
+        distinct.add(row.text);
+        lengths.push(length);
+      }
+    }
+    const first=words[0];
+    if (words[1].key===first.key || span>8) return 0;
+    const marked=/[,，…~—–]|\.{2,}/u.test(first.token);
+    const verse=lengths.length>=4 && span>=4 && words.length>=8;
+    const openSyllable=first.weight<1.2 && /[aeiouyаеёиоуыэюя]$/iu.test(first.key);
+    if (!marked && !openSyllable && !verse) return 0;
+    lengths.sort((a,b)=>a-b);
+    return Math.min(1.95,(verse ? lengths[Math.floor(lengths.length/2)] : span)*.3);
+  }
+
+  function predictLyricWords(rows,index,start,captionEnd) {
+    const row=rows[index];
+    const rhythm=lineRhythm(row);
+    const {words,units}=rhythm;
+    if (!words.length) return [];
+    const next=rows[index+1]?.start;
+    const limit=Math.min(captionEnd>start ? captionEnd : Infinity,next>start ? next : Infinity);
+    const opening=lyricOpening(rows,index,limit-start,rhythm);
+    if (row.prediction?.start===start && row.prediction.limit===limit && row.prediction.opening===opening &&
+        row.prediction.revision===row.revision) return row.prediction.times;
+    const pace=nearbyLyricPace(rows,index);
+    const typical=Math.max(.65,units*pace);
+    const gap=limit-start;
+    // Explicit line ends can include a sustained note. Next-line starts often
+    // include an instrumental break, so use a tighter limit for those.
+    const explicitEnd=Number.isFinite(captionEnd) && captionEnd>start;
+    const vocalLimit=explicitEnd ? Math.max(7,typical*3.4) : typical*2.25;
+    const instrumental=gap>vocalLimit && gap-typical>=lyricPauseMin;
+    // Start-only LRC includes the breath before the following phrase.
+    const breath=explicitEnd ? 0 : Math.min(.38,gap*.085);
+    const duration=instrumental ? typical : gap-breath;
+    const stretch=Math.max(0,Math.min(1,(duration/typical-.82)/.95));
+    let total=0, breakIndex=-1, strength=0;
+    const beats=words.map(({token,key,weight},i)=>{
+      const last=i===words.length-1;
+      const punctuation=/[.!?…;:。！？]|[—–]$/u.test(token) ? .65 : /[,，、]/u.test(token) ? .35 : 0;
+      const drawnOut=/([аеёиоуыэюяaeiou])\1{2,}/iu.test(key) || /[~…]|([аеёиоуыэюяaeiou])(?:-\1)+/iu.test(token);
+      const weak=shortLyricWords.has(key) && !last && !punctuation;
+      const score=lyricBreakWeight(words,i,drawnOut,punctuation);
+      if (score>strength) { strength=score; breakIndex=i; }
+      let sung=weight*(weak ? .67 : 1);
+      if (drawnOut) sung+=1.2+stretch;
+      if (last) sung+=.25+stretch*.4;
+      else if (punctuation) sung+=.8+stretch*.7;
+      if (i===0 && !weak && words.length>2) sung+=stretch*1.1;
+      const rest=last ? 0 : punctuation;
+      total+=sung+rest;
+      return {sung,rest};
+    });
+    // Keep fast passages moving. With spare time, split the extra beat into
+    // a sustained vowel and a rest where the following word stays unlit.
+    const room=Math.max(0,duration-units*.2);
+    const extra=Math.max(0,duration-typical);
+    const reserve=(opening && strength<1 ? 0 : strength)*Math.min(room*.55,duration*.32,pace*2.6+extra*.65);
+    const seconds=(duration-reserve)/total;
+    let cursor=start;
+    const times=beats.map(({sung,rest},i)=>{
+      const from=cursor;
+      const held=i===breakIndex ? reserve : 0;
+      const to=i===beats.length-1 ? start+duration : from+sung*seconds+held*.56;
+      cursor=to+rest*seconds+held*.44;
+      return {from,to};
+    });
+    if (opening && times.length>1) {
+      const target=Math.min(opening,duration*.43,duration-(units-words[0].weight)*.205);
+      const original=times[1].from-start;
+      if (target>original+.12) {
+        const scale=(duration-target)/(duration-original);
+        times[0].to=start+target*.58;
+        for (let i=1;i<times.length;i++) {
+          times[i].from=start+duration-(start+duration-times[i].from)*scale;
+          times[i].to=start+duration-(start+duration-times[i].to)*scale;
+        }
+      }
+    }
+    if (row.anchors) applyLyricAnchors(times,row.anchors,start);
+    row.prediction={start,limit,times,opening,revision:row.revision};
+    return times;
+  }
+
+  // Fit each section between observed attacks independently. Ignore stale
+  // or inconsistent observations rather than reversing a word on replay.
+  function applyLyricAnchors(times,anchors,start) {
+    let first=0, left=start;
+    const end=times.at(-1).to;
+    for (let i=1;i<=times.length;i++) {
+      if (i<times.length && !anchors.has(i)) continue;
+      const right=i===times.length ? end : start+anchors.get(i);
+      if (right<=left || right>end-(times.length-i)*.06) continue;
+      const base=times[first].from;
+      const scale=(right-left)/((times[i]?.from ?? end)-base);
+      for (let j=first;j<i;j++) {
+        const word=times[j];
+        word.from=left+(word.from-base)*scale;
+        word.to=Math.min(right,left+(word.to-base)*scale);
+      }
+      first=i;
+      left=right;
+    }
+    times.at(-1).to=end;
+  }
+
+  // The six peaks describe a changing spectral envelope, not phonemes.
+  // Require changes across both lower and upper bands relative to the bass.
+  const lyricBands=[280,460,730,1100,1650,2450,3600];
+  function lyricBandPeak(input,low,high) {
+    const bins=input.bins;
+    const scale=2*bins.length/input.analyser.context.sampleRate;
+    const end=Math.min(bins.length,Math.ceil(high*scale));
+    let peak=-100;
+    for (let i=Math.ceil(low*scale);i<end;i++) if (bins[i]>peak) peak=bins[i];
+    return peak;
+  }
+  function lyricMidDip(state,input,time) {
+    if (time-state.sampleAt<.03) return state.dip;
+    state.sampleAt=time;
+    const low=lyricBandPeak(input,55,230);
+    if (!state.levels) {
+      state.levels=new Float32Array(6);
+      state.floor=new Float32Array(6);
+      state.peaks=new Float32Array(6);
+      state.low=low;
+      state.since=time;
+    }
+    const {levels,floor,peaks}=state;
+    let down=0, up=0, lower=false, upper=false, stable=0, loudest=-100, weakest=0;
+    let rising=0, falling=0;
+    for (let i=0;i<levels.length;i++) {
+      const peak=peaks[i]=lyricBandPeak(input,lyricBands[i],lyricBands[i+1]);
+      if (time===state.since) levels[i]=peak;
+      const drop=levels[i]-peak;
+      if (peak>-70 && drop<=-6) rising++;
+      if (levels[i]>-70 && drop>=5) falling++;
+      if (peak>-76 && Math.abs(drop)<3) stable++;
+      loudest=Math.max(loudest,peak);
+      weakest=Math.min(weakest,peak);
+      if (levels[i]>-78 && drop>=7 && drop-(state.low-low)>5) {
+        down++;
+        if (i<3) lower=true;
+        else upper=true;
+      }
+      if (state.quietAt!==undefined && peak-floor[i]>=6 && drop<5) up++;
+    }
+    // A stable, non-flat envelope can bridge the last fraction of a vowel
+    // until the dip is measurable. Never extend a steady background indefinitely.
+    state.sustained=stable>=5 && loudest-weakest>=10 && time-state.since>=.15;
+    // Continuous singing may have no dip at all. A sustained change in
+    // spectral shape is evidence against an assumed long opening rest.
+    if (rising>=2 && falling>=2 && Math.abs(state.low-low)<5 && state.quietAt===undefined) {
+      state.changeAt??=time;
+      if (time-state.changeAt>=.055) state.change=state.changeAt;
+    } else state.changeAt=undefined;
+    if (low>-75 && lower && upper && down>=4) {
+      if (state.quietAt===undefined) {
+        state.quietAt=time;
+        floor.set(peaks);
+      }
+      state.attack=undefined;
+      state.dip=time-state.since>=.23 && time-state.quietAt>=.105;
+      return state.dip;
+    }
+    if (state.dip && up>=3) {
+      // Reject a single transient. Date a confirmed attack to its first frame.
+      state.attack??=time;
+      if (time-state.attack<.025) return true;
+      if (state.attack-state.quietAt>=.2) state.onset=state.attack;
+    }
+    state.low+=.1*(low-state.low);
+    for (let i=0;i<levels.length;i++) levels[i]+=.1*(peaks[i]-levels[i]);
+    state.quietAt=state.attack=undefined;
+    state.dip=false;
+    return state.dip;
+  }
+
+  function predictedLyricTime(state,times,time,input,row) {
+    const end=times.at(-1).to;
+    if (time>=end) return time;
+    const at=state.rate===undefined ? time : state.anchor+(time-state.resume)*state.rate;
+    state.onset=state.change=undefined;
+    const dip=input && lyricMidDip(state,input,time);
+    if (state.blocked) {
+      if (!dip) state.blocked=false;
+      return at;
+    }
+    // Keep scanning after each correction. Lock the candidate index while
+    // waiting so the uncorrected clock cannot advance through multiple words.
+    if (!state.waiting) {
+      state.next??=1;
+      while (state.next<times.length && times[state.next].from<=at) state.next++;
+      if (state.next>=times.length) return at;
+    }
+    const index=state.next, boundary=times[index].from;
+    if (index===1 && state.change>=times[0].from+.28 && state.change-state.since>=.18 &&
+        boundary-time>.18 && boundary-times[0].to>.24 && !state.waiting) {
+      state.onset=state.change;
+      state.waiting=true;
+    }
+    const bridge=input && at>=boundary-.08 && at<boundary+.32 &&
+      (state.sustained && index===1 || state.quietAt!==undefined && state.attack===undefined);
+    if (!state.waiting) {
+      if ((!dip && !bridge) || end-boundary<.55 || time<times[0].from) return at;
+      // Cap the aggregate catch-up rate, including any earlier holds.
+      state.deadline=Math.min(time+2.6,end-(end-boundary)*.68);
+      if (state.deadline<=time) return at;
+      state.waiting=true;
+    }
+    // Let an attack on the deadline get its second sample before releasing.
+    const confirming=state.attack<=state.deadline && time-state.attack<.06;
+    if ((dip || bridge) && (time<state.deadline || confirming)) return Math.min(at,boundary-.001);
+    state.waiting=false;
+    state.blocked=Boolean(dip);
+    const onset=state.onset;
+    const confirmed=onset!==undefined && (onset===state.change ||
+      onset-state.since>=.2 && (index!==1 || onset-times[0].from>=.55));
+    if (!confirmed && at<boundary) return at;
+    state.resume=confirmed ? onset : Math.min(time,state.deadline);
+    state.anchor=boundary;
+    state.rate=(end-boundary)/(end-state.resume);
+    if (row && confirmed) {
+      const offset=onset-times[0].from;
+      if (index!==1 || offset<=Math.min(2.6,(end-times[0].from)*.43)) {
+        row.anchors??=new Map();
+        row.anchors.set(index,offset);
+        row.revision=(row.revision || 0)+1;
+      }
+    }
+    return boundary+(time-state.resume)*state.rate;
   }
 
   const lyricProviders={file:fetchImportedLyrics,red:fetchRedLyrics,plus:fetchPlusLyrics,lrclib:fetchLrclibLyrics,mornye:fetchMornyeLyrics};
@@ -9425,6 +9757,10 @@
     actions.prepend(empty);
     pane.replaceChildren(actions);
   }
+  function analysingLyrics() {
+    const media=lyricView?.analyseMedia;
+    return media && !media.paused && !media.seeking && media.readyState>=2;
+  }
   function clearLyricView() {
     cancelAnimationFrame(lyricFrame);
     lyricFrame=undefined;
@@ -9547,7 +9883,7 @@
       lyricPauseDots=null;
       return;
     }
-    if (!gap) {
+    if (!gap || !gap.intro && !theme.lyricPauseDots) {
       lyricPauseDots?.removeAttribute('data-visible');
       return;
     }
@@ -9621,14 +9957,14 @@
           return row===cached.nodes[index] && native===cached.rows[index].native && (native?.textContent || '')===cached.rows[index].text;
         })) return cached;
     const repeats=new Map(), frequencies=new Map();
-    const rows = nodes.map(row=>{
+    const rows = nodes.map((row,index)=>{
       const native=row.querySelector(lyricText);
       const text=native?.textContent || '';
       const key=lyricKey(text);
       if (key) repeats.set(key,(repeats.get(key)||0)+1);
       const words=new Set((text.match(/\S+/gu)||[]).map(word=>lyricRoot(lyricKey(word))));
       for (const word of words) frequencies.set(word,(frequencies.get(word)||0)+1);
-      return {row,native,text,key,...nativeLyricInterval(row)};
+      return {row,native,text,key,index,occurrence:(repeats.get(key) || 1)-1,...nativeLyricInterval(row)};
     });
     const pauses=[];
     let previousEnd=0;
@@ -9637,8 +9973,12 @@
       const {start,end}=next;
       const intro=!previous;
       if (start-previousEnd>=(intro ? 1 : lyricPauseMin)) pauses.push({from:previousEnd,to:start,before:previous,after:next,intro});
-      const estimate=(next.text.match(/\S+/gu)||[]).reduce((sum,word)=>sum+spokenWeight(word),0)*.34;
-      previousEnd=Math.max(previousEnd,start,Number.isFinite(end) ? end : start+Math.max(2,estimate));
+      let until=end;
+      if (!Number.isFinite(end)) {
+        const following=rows[next.index+1]?.start;
+        until=following-start>=lyricPauseMin ? predictLyricWords(rows,next.index,start).at(-1)?.to : following;
+      }
+      previousEnd=Math.max(previousEnd,start,until ?? start);
       previous=next;
     }
     const data={trackKey,nodes,rows,repeats,frequencies,pauses};
@@ -9651,10 +9991,16 @@
   function editionOffset(data,table) {
     if (data.timingTable===table) return data.editionOffset;
     const external=new Map();
-    for (const row of table) external.set(row.key,external.has(row.key) ? null : row);
+    for (const row of table) {
+      if (!external.has(row.key)) external.set(row.key,[]);
+      external.get(row.key).push(row);
+    }
+    data.cuesByText=external;
     const differences=[];
     for (const row of data.rows) {
-      const match=external.get(row.key);
+      const matches=external.get(row.key);
+      if (matches?.length!==1) continue;
+      const match=matches[0];
       const start=Number.isFinite(match?.start) ? match.start : match?.words[0]?.start;
       if (data.repeats.get(row.key)===1 && Number.isFinite(row.start) && Number.isFinite(start)) differences.push(row.start-start);
     }
@@ -9932,15 +10278,14 @@
     }
     const text=chosen.text;
     const signature=JSON.stringify([effect,motion,get('Paint'),get('MotionAmount'),theme.lyricPredict,theme.lyricHold,theme.lyricKeywords,theme.wordSync]);
-    if (lyricView?.native===active && lyricView.table===timedLines && lyricView.signature===signature &&
+    if (lyricView?.native===active && lyricView.media===media && lyricView.table===timedLines && lyricView.signature===signature &&
         lyricView.text===text && lyricView.layer.isConnected && lyricView.key===key) return;
     const reference = interval.start ?? position;
     const edition=editionOffset(data,timedLines);
     const distance = row => Math.abs((Number.isFinite(row.start) ? row.start : row.words[0]?.start)+(edition ?? 0)-reference);
-    const candidates = timedLines.filter(row => row.key === lyricKey(text));
-    const nativeOccurrences=data.rows.filter(row=>row.key===chosen.key);
-    const byOrder=candidates.length>1 && nativeOccurrences.length===candidates.length
-      ? candidates[nativeOccurrences.indexOf(chosen)] : null;
+    const candidates = data.cuesByText.get(chosen.key) || [];
+    const byOrder=candidates.length>1 && data.repeats.get(chosen.key)===candidates.length
+      ? candidates[chosen.occurrence] : null;
     const nearest=candidates.reduce((best,row) => !best || distance(row)<distance(best) ? row : best,null);
     const line=byOrder || nearest;
     const firstCue = line?.words[0]?.start;
@@ -9948,7 +10293,9 @@
     // a shifted phrase to the client's own line, preserving the internal rhythm.
     const delta = Number.isFinite(interval.start) ? interval.start - firstCue : 0;
     const cueShift = edition ?? (Math.abs(delta)>1.25 ? delta : 0);
-    const exact = Boolean((theme.wordSync || external && enabled) && line?.words.length);
+    const {tokens,words}=lineRhythm(chosen);
+    const hasCues=Boolean((theme.wordSync || external && enabled) && line?.words.length);
+    const exact=hasCues && (!canEstimate || words.length===1 || line.words.some(word=>word.start>firstCue));
     const estimated = !exact && canEstimate;
     if (!exact && !estimated) {
       watchLyricLine();
@@ -9956,19 +10303,13 @@
     }
     const previousStart=lyricView?.native===active ? lyricView.start : undefined;
     clearLyricView();
-    const tokens = text.match(/\s+|\S+/gu);
     const repeated = candidates.length>1 || data.repeats.get(chosen.key)>1;
     const accents = lyricAccents(tokens,track.title || '',repeated,data.frequencies);
-    const weights=tokens.filter(token=>token.trim()).map(spokenWeight);
-    const total = weights.reduce((sum,w) => sum + w,0);
     const start = interval.start ?? (Number.isFinite(line?.start) ? line.start : previousStart ?? position);
-    const following=data.rows[data.rows.indexOf(chosen)+1]?.start;
-    const gap=[interval.end,following].filter(value=>value>start).reduce((a,b)=>Math.min(a,b),Infinity)-start;
-    const captionDuration=line?.end-line?.start;
-    const samePhrase=Number.isFinite(captionDuration) && captionDuration>.25 && distance(line)<.65;
-    const typical=Math.max(.6,total*.29);
-    const estimate=samePhrase ? captionDuration : gap<=typical*2.25 ? gap*.94 : typical;
-    const end=start+Math.min(gap,estimate);
+    const following=data.rows[chosen.index+1]?.start;
+    const cueLimit=hasCues && line.end>firstCue ? line.end+cueShift : Infinity;
+    const captionEnd=Math.min(interval.end>start ? interval.end : Infinity,cueLimit);
+    const predicted=estimated ? predictLyricWords(data.rows,chosen.index,start,captionEnd) : null;
     const layer = document.createElement('span');
     layer.className = active.className;
     layer.dataset.ymcLyric = effect;
@@ -9977,7 +10318,7 @@
     layer.dataset.timing = exact ? 'word' : 'estimated';
     layer.setAttribute('aria-hidden','true');
     const entries = [];
-    let cue = 0, offset = 0, cueOffset = 0, weight = 0;
+    let cue=0, offset=0, cueOffset=0;
     const cues = line?.words || [];
     const cueEnd = i => {
       const {start,end,key}=cues[i];
@@ -9988,20 +10329,20 @@
     };
     const cueAt = (i,characters) => cues[i].start + (cueEnd(i)-cues[i].start)*characters/cues[i].key.length + cueShift;
     for (const token of tokens) {
-      if (!token.trim()) { layer.append(token); continue; }
+      const key=lyricKey(token);
+      if (!key) { layer.append(token); continue; }
       const word = document.createElement('span');
       word.className = 'ymc-lyric-word';
       word.toggleAttribute('data-natural-wrap',/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(token));
-      let from = start + weight / total * (end-start);
-      weight += weights[entries.length];
-      let to = start + weight / total * (end-start);
-      const key = lyricKey(token);
-      if (exact && key) {
+      let from,to;
+      if (exact) {
         while (cue+1 < cues.length && offset >= cueOffset+cues[cue].key.length) cueOffset += cues[cue++].key.length;
         from = cueAt(cue,offset-cueOffset);
         offset += key.length;
         while (cue+1 < cues.length && offset > cueOffset+cues[cue].key.length) cueOffset += cues[cue++].key.length;
         to = cueAt(cue,offset-cueOffset);
+      } else {
+        ({from,to}=predicted[entries.length]);
       }
       word.toggleAttribute('data-keyword',theme.lyricKeywords && accents.has(key));
       word.toggleAttribute('data-hold',theme.lyricHold && key.length > 0 && to-from >= .72 && get('Paint') !== 'none' &&
@@ -10016,7 +10357,7 @@
         }
       } else word.textContent = token;
       layer.append(word);
-      entries.push({word,glyphs,from,to:Math.max(from+.04,to),hold:word.hasAttribute('data-hold')});
+      entries.push({word,glyphs,from,to:exact ? Math.max(from+.04,to) : to,hold:word.hasAttribute('data-hold')});
     }
     active.parentElement.querySelector('[data-ymc-phrase]')?.remove();
     active.after(layer);
@@ -10032,13 +10373,15 @@
           pauses.push({from:before.to,to:after.from,before:chosen});
         }
       }
-      const last=entries.at(-1);
-      if (last && following-last.to>=lyricPauseMin) {
-        pauses.push({from:last.to,to:following,before:chosen,after:data.rows[data.rows.indexOf(chosen)+1]});
-      }
     }
-    lyricView = {native:active,layer,table:timedLines,signature,text,key,start,pauses,lastWordEnd:entries.at(-1)?.to};
+    const last=entries.at(-1);
+    if (last && following-last.to>=lyricPauseMin) {
+      pauses.push({from:last.to,to:following,before:chosen,after:data.rows[chosen.index+1]});
+    }
+    lyricView = {native:active,media,layer,table:timedLines,signature,text,key,start,pauses,lastWordEnd:entries.at(-1)?.to,
+      analyseMedia:predicted?.length>1 ? media : null};
     const amount=get('MotionAmount')/100;
+    let breakState, previousTime;
     const tick = now => {
       lyricFrame=undefined;
       if (!slide.isConnected || document.hidden) { clearLyricView(); return; }
@@ -10048,8 +10391,27 @@
       const canFinish=playing() && !reducedMotion() && !pendingLyricSeek &&
         time>=chosen.start && Number.isFinite(lastWordEnd);
       const handoff=next!==chosen && !keepSungLine(chosen,next,time,lastWordEnd);
-      const at=handoff && canFinish ? Math.min(time,lastWordEnd) : time;
+      let at=handoff && canFinish ? Math.min(time,lastWordEnd) : time;
       updatePause(at,pauses);
+      if (predicted?.length>1 && !handoff) {
+        if (pendingLyricSeek || media?.seeking || time<previousTime-.02 || time-previousTime>.35) {
+          breakState=undefined;
+          if (chosen.prediction?.revision!==chosen.revision) {
+            clearLyricView();
+            syncLyrics(root);
+            return;
+          }
+        }
+        if (spectrumFrame===undefined && now>=spectrumCheckAt && analysingLyrics()) syncSpectrumAnimation();
+        const input=media && spectrumInput?.media===media && spectrumInput.heard &&
+          now-spectrumInput.signalAt<160 ? spectrumInput : null;
+        if (input && playing() && !pendingLyricSeek && !breakState) breakState={};
+        if (breakState) {
+          at=playing() ? predictedLyricTime(breakState,predicted,time,input,chosen) : breakState.at ?? time;
+          breakState.at=at;
+        }
+        previousTime=time;
+      }
       for (const entry of entries) {
         const {word,glyphs,from,to,hold} = entry;
         const progress = Math.round(Math.max(0,Math.min(1,(at-from)/(to-from))) * 1000)/10;
@@ -10339,11 +10701,22 @@
       const inkCenter=(ink.left+ink.right)/2;
       const origin=(inkCenter-box.left)/scale-(parseFloat(style.transformOrigin)||0);
       const x=inkCenter-(parseFloat(style.translate)||0)-(scale-1)*origin;
-      return {element,width,origin,x};
+      const portraitScale=parseFloat(style.getPropertyValue('--ymc-split-portrait-scale'));
+      return {element,width,origin,x,portraitScale,bottom:box.bottom,height:box.height/scale,inkBottom:ink.bottom};
     });
     const portrait=geometry.find(entry=>entry.element.matches(PORTRAIT));
-    for (const {element,width,origin,x} of geometry) {
-      const size=width ? Math.min(scaleLimit,(right-left)/width) : scaleLimit;
+    const title=geometry.find(entry=>entry.element.matches(SELECTOR.vibeArtist));
+    const portraitTop=Math.max(safeBounds.top+gutter,(title?.inkBottom ?? safeBounds.top)+gutter);
+    for (const entry of geometry) {
+      const {element,width,origin,x,portraitScale,bottom,height}=entry;
+      let targetScale=scaleLimit;
+      if (entry===portrait && portraitScale>0 && height>0) {
+        // The portrait grows upward from its bottom edge. Keep its top below
+        // the artist name, and retain the standard split size in cramped layouts.
+        const verticalLimit=(bottom-portraitTop)/height;
+        targetScale=Math.max(scaleLimit,Math.min(portraitScale,verticalLimit));
+      }
+      const size=width ? Math.min(targetScale,(right-left)/width) : targetScale;
       const half=width*size/2;
       const target=portrait && element.matches(VIBE_ALBUM) ? center+(x-portrait.x)*size : center;
       const aligned=Math.max(left+half,Math.min(right-half,target));

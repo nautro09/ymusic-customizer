@@ -62,7 +62,7 @@ const {chromium} = require('playwright');
       heading.textContent='Моя волна';
       hero.append(heading);
       hero.insertAdjacentHTML('beforeend',`<div data-test-id="VIBE_DYNAMIC_ARTISTS" style="position:absolute;left:8%;top:12%;width:200px">Артист</div>
-        <div data-test-id="VIBE_ARTIST_COVER" style="position:absolute;left:32%;top:20%;width:120px;height:100px"></div>`);
+        <div data-test-id="VIBE_ARTIST_COVER" style="position:absolute;left:32%;bottom:32%;width:120px;height:100px"></div>`);
       hero.insertAdjacentHTML('beforeend','<div data-test-id="WORDS_CARD_FULLSCREEN_MESSAGE">AI-факт о треке</div>');
       hero.querySelector('[data-test-id=NEXT_TRACK_BUTTON]').onclick=()=>{window.transportClicks=(window.transportClicks||0)+1;};
       document.body.append(hero);
@@ -109,6 +109,8 @@ const {chromium} = require('playwright');
     await page.waitForFunction(()=>document.querySelector('[data-ymc-wave-floating] [data-ymc-wave-lyrics-button]'));
     assert.match(await fill(button),transparent);
     await page.evaluate(()=>YMusicCustomizer.update({hideVibeControls:false}));
+    const portrait=page.locator('[data-test-id=VIBE_ARTIST_COVER]');
+    assert.equal(await portrait.evaluate(el=>el.getBoundingClientRect().width),120);
     await button.click();
     assert.match(await fill(button),transparent);
     const repeat=page.locator('[data-ymmods="repeat"]');
@@ -152,7 +154,9 @@ const {chromium} = require('playwright');
       const portrait=document.querySelector('[data-test-id=VIBE_ARTIST_COVER]');
       const name=document.createRange();
       name.selectNodeContents(artist);
-      return Math.abs(center(name)-center(portrait))<1;
+      const art=portrait.getBoundingClientRect();
+      return Math.abs(center(name)-center(portrait))<1 &&
+        Math.abs(art.width-180)<1 && art.top>=name.getBoundingClientRect().bottom;
     });
     const widthRatio=await pane.evaluate(el=>el.clientWidth/el.closest('[data-ymc-wave-lyrics-host]').clientWidth);
     assert(widthRatio>.44);
@@ -237,6 +241,11 @@ const {chromium} = require('playwright');
     await lyricsClearOfControls('left');
     await page.setViewportSize({width:720,height:540});
     await lyricsClearOfControls('left');
+    await page.waitForFunction(()=>{
+      const art=document.querySelector('[data-test-id=VIBE_ARTIST_COVER]').getBoundingClientRect();
+      const lyrics=document.querySelector('[data-ymc-wave-lyrics-column]').getBoundingClientRect();
+      return Math.abs(art.width-138)<1 && art.left>=lyrics.right;
+    },null,{timeout:3000});
     await page.setViewportSize({width:1280,height:720});
     await page.getByRole('button',{name:'Следующая песня'}).click();
     assert.equal(await page.evaluate(()=>window.transportClicks),2);
@@ -251,6 +260,10 @@ const {chromium} = require('playwright');
     await pane.waitFor({state:'detached'});
     assert(await page.locator('#ymc-wave-song-text [data-test-id=SYNC_LYRICS_LINE]').count(),'rows remain mounted for the exit transition');
     await page.locator('[data-ymc-wave-lyrics-column]').waitFor({state:'hidden'});
+    await page.waitForFunction(()=>{
+      const portrait=document.querySelector('[data-test-id=VIBE_ARTIST_COVER]');
+      return !portrait.hasAttribute('data-ymc-wave-art') && Math.abs(portrait.getBoundingClientRect().width-120)<1;
+    },null,{timeout:3000});
     await page.waitForFunction(()=>!document.querySelector('[data-ymc-wave-tools]'));
     await page.evaluate(()=>{window.lyricModel.lines=[];});
     await button.click();
@@ -298,7 +311,8 @@ const {chromium} = require('playwright');
     await nativeSettings.getByRole('button',{name:'Mornye',exact:true}).click();
     await nativeSettings.locator('input[type=file]').setInputFiles({
       name:'lyrics.ttml',mimeType:'application/ttml+xml',
-      buffer:Buffer.from('<tt><body><p begin="4.5" end="11"><span begin="4.5" end="5">Локальные</span> <span begin="10" end="11">строки</span></p><p begin="12" end="15">Строка без меток слов</p></body></tt>')
+      buffer:Buffer.from('<tt><body><p begin="4.5" end="11"><span begin="4.5" end="5">Локальные</span> <span begin="10" end="11">строки</span></p>'+
+        '<p begin="12" end="15">Строка без меток слов</p><p begin="15" end="19"><span begin="15" end="19">И до-о-олго, иду</span></p></body></tt>')
     });
     await pane.getByText('Локальные строки',{exact:true}).first().waitFor();
     await page.evaluate(()=>YMusicCustomizer.update({wordSync:true}));
@@ -318,9 +332,59 @@ const {chromium} = require('playwright');
     await pause.waitFor();
     assert.equal(await pause.locator(':scope > span:visible').count(),3);
     assert.deepEqual(await dots.evaluateAll(nodes=>nodes.map(dot=>getComputedStyle(dot).translate)),['none','none','none']);
+    const dotSwitch=page.locator('#p-lyricPauseDots');
+    assert.ok(await dotSwitch.isChecked());
+    await dotSwitch.evaluate(control=>control.click());
+    await pause.waitFor({state:'hidden',timeout:3000});
+    assert.equal(await page.evaluate(()=>YMusicCustomizer.getTheme().lyricPauseDots),false);
+    await seekTo(.5);
+    await pause.and(page.locator('[data-intro]:not([data-countdown])')).waitFor({timeout:3000});
+    await seekTo(2.6);
+    await pause.locator('strong').getByText('2',{exact:true}).waitFor({timeout:3000});
+    await seekTo(7);
+    await pause.waitFor({state:'hidden',timeout:3000});
+    await dotSwitch.evaluate(control=>control.click());
+    await pause.waitFor({timeout:3000});
     await seekTo(12.5);
     await pane.locator('[data-ymc-current-line]').filter({hasText:'Строка без меток слов'}).waitFor({state:'attached',timeout:6000});
     assert.equal(await credit.innerText(),'Текст из файла · метки слов');
+    await page.evaluate(()=>YMusicCustomizer.update({lyricPredict:true}));
+    const predicted=pane.locator('[data-ymc-current-line] [data-timing=estimated]');
+    await predicted.waitFor({state:'attached'});
+    await seekTo(15.75);
+    await predicted.locator('[data-current][data-hold]').filter({hasText:'до-о-олго,'}).waitFor({timeout:3000});
+    const firstFill=await predicted.locator('[data-current]').evaluate(word=>parseFloat(word.style.getPropertyValue('--fill')));
+    await seekTo(17);
+    assert.equal(await predicted.locator('[data-current]').textContent(),'до-о-олго,');
+    await seekTo(18.9);
+    assert.equal(await predicted.locator('[data-current]').textContent(),'иду');
+    await seekTo(15.75);
+    assert.equal(await predicted.locator('[data-current]').evaluate(word=>parseFloat(word.style.getPropertyValue('--fill'))),firstFill);
+    // Similar line lengths, no punctuation or word cues at the phrase break.
+    await nativeSettings.locator('input[type=file]').setInputFiles({
+      name:'rest.lrc',mimeType:'text/plain',
+      buffer:Buffer.from('[00:01.00]All my letters are flying so far that I lose them now\n'+
+        '[00:06.75]All the birds in the garden are flying out over the town\n'+
+        '[00:12.22]So I’m always walking down a quiet street after the rain stops\n'+
+        '[00:18.01]Lights go out')
+    });
+    await seekTo(3.35);
+    const phrase=predicted.locator('.ymc-lyric-word');
+    await predicted.locator('[data-current]').filter({hasText:/^so$/}).waitFor({timeout:3000});
+    await seekTo(4.05);
+    assert.equal(await phrase.nth(5).evaluate(word=>word.style.getPropertyValue('--fill')),'100%');
+    assert.equal(await phrase.nth(6).evaluate(word=>word.hasAttribute('data-sung')),false);
+    await seekTo(4.45);
+    assert.equal(await predicted.locator('[data-current]').textContent(),'far');
+    await seekTo(6.88);
+    assert.equal(await predicted.locator('[data-current]').textContent(),'All');
+    await seekTo(13.6);
+    assert.equal(await phrase.nth(0).textContent(),'So');
+    assert.equal(await phrase.nth(1).evaluate(word=>word.hasAttribute('data-sung')),false);
+    await seekTo(14.05);
+    assert.equal(await predicted.locator('[data-current]').textContent(),'I’m');
+    await seekTo(13.6);
+    assert.equal(await phrase.nth(1).evaluate(word=>word.hasAttribute('data-sung')),false);
     await page.reload();
     assert.equal(await page.locator('[data-tab=lyrics]').textContent(),'Текст трека');
     if (process.env.YMC_TEST_FONT) {
