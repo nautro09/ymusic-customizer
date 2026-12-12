@@ -179,11 +179,11 @@
     motionEnabled: false, motionDuration: 420, motionCurve: 'smooth', motionCards: true,
     motionCardScale: 103, motionCardLift: 5, motionAura: false, motionAuraSpeed: 3200,
     motionBackground: false, motionBackgroundSpeed: 18, glowIntensity: 0,
-    hideVibeVolume: false, hideVibeMenu: false, hideVibeLike: false, hideVibeDislike: false,
+    hideVibeVolume: false, hideVibeMenu: false, hideVibeLike: false, hideVibeDislike: false, hideVibeRepeat:false,
     hideVibePrevious: false, hideVibeNext: false, hideVibePlay: false,
     showArtistName:true, showSoloCover:true, showArtistCover:true,
     showWaveTrackName:true, showWaveTrackArtist:true, showWaveTime:true, showWaveContext:true,
-    hideBarVolume: false, hideBarQueue: false, hideBarCover: false, hideBarTitle: false, hideBarArtist: false,
+    hideBarVolume: false, hideBarQueue: false, hideBarCover: false, hideBarTitle: false, hideBarArtist: false, hideBarRepeat:false,
     barButtonsCustom: false, barButtonFill: '#251C36', barButtonText: '#F7F4FF',
     barButtonHover: '#51366F', barButtonOpacity: 92, barButtonRound: 14,
     barLayout: 'native', barHeight: 80, barCoverSize: 64, barControlsSize: 100,
@@ -405,8 +405,8 @@
     'clockCustom', 'clockSeconds',
     'sidebarEdgeHint', 'sidebarEdgeCustom',
     'customVibeIcons', 'aiTrackCards', 'showVibeWheel', 'playlistButtons', 'likedCustom', 'likedTintImage',
-    'customAccentStates', 'spectrumPeaks', 'customVibeButtons', 'hideVibeVolume', 'hideVibeMenu', 'hideVibeLike',
-    'hideVibeDislike', 'hideVibePrevious', 'hideVibeNext', 'showArtistName', 'showSoloCover', 'showArtistCover', 'showWaveTrackName', 'showWaveTrackArtist', 'showWaveTime', 'showWaveContext', 'hideVibePlay', 'hideBarVolume', 'hideBarQueue', 'hideBarCover', 'hideBarTitle', 'hideBarArtist',
+    'customAccentStates', 'spectrumPeaks', 'customVibeButtons', 'hideVibeVolume', 'hideVibeMenu', 'hideVibeLike', 'hideVibeRepeat',
+    'hideVibeDislike', 'hideVibePrevious', 'hideVibeNext', 'showArtistName', 'showSoloCover', 'showArtistCover', 'showWaveTrackName', 'showWaveTrackArtist', 'showWaveTime', 'showWaveContext', 'hideVibePlay', 'hideBarVolume', 'hideBarQueue', 'hideBarCover', 'hideBarTitle', 'hideBarArtist', 'hideBarRepeat',
     'playlistCustomButtons', 'playlistCoverCustom', 'playlistSearchCustom', 'barButtonsCustom',
     'smartTheme', ...smartGroups,
     'motionEnabled', 'motionCards', 'motionAura', 'motionBackground',
@@ -583,6 +583,7 @@
     progress: 'input[type="range"][class*="PlayerBarDesktopWithBackgroundProgressBar_slider"], input[type="range"][class*="FullscreenPlayerDesktopContent_slider"]'
   };
   const testId = id => `[data-test-id="${id}"]`;
+  const repeatControl=':is([data-ymmods="repeat"],[data-test-id^="REPEAT_BUTTON"],[data-test-id="VIBE_CONTEXT_MENU_REPEAT_ITEM"],button:is([data-test-id*="REPEAT"],[class*="repeatButton" i],[aria-label*="повтор" i],[aria-label*="repeat" i]))';
   const PLAYER_ACTIONS = {
     prev: ['PREVIOUS_TRACK_BUTTON', 'PREV_TRACK_BUTTON'],
     toggle: ['PAUSE_BUTTON', 'PLAY_BUTTON'],
@@ -595,6 +596,7 @@
     hideVibeMenu: 'button:is([data-test-id="CONTEXT_MENU_BUTTON"],[data-test-id="VIBE_CONTEXT_MENU_BUTTON"],[aria-label="Контекстное меню" i],[aria-label="Context menu" i],[aria-label="More options" i])',
     hideVibeLike: 'button:is([data-test-id="LIKE_BUTTON"],[aria-label="Нравится" i],[aria-label="Убрать лайк" i],[aria-label="Больше не нравится" i],[aria-label="Like" i],[aria-label="Unlike" i])',
     hideVibeDislike: 'button:is([data-test-id="DISLIKE_BUTTON"],[aria-label="Не нравится" i],[aria-label="Убрать дизлайк" i],[aria-label="Dislike" i],[aria-label="Remove dislike" i])',
+    hideVibeRepeat: repeatControl,
     hideVibePrevious: VIBE_PREVIOUS,
     hideVibeNext: ':is([data-test-id="NEXT_TRACK_BUTTON"],button[aria-label*="Следующ" i],[class*="VibePlayerControls_skipButton__"]):not(:where('+VIBE_PREVIOUS+'))',
     hideVibePlay: VIBE_PLAY
@@ -602,6 +604,7 @@
   const BAR_VISIBILITY = {
     hideBarVolume: ':is([class*="ChangeVolume_root__"],[class*="ChangeVolume_button__"],[class*="PlayerBarDesktopWithBackgroundProgressBar_volume__"])',
     hideBarQueue: '[data-test-id="PLAYERBAR_DESKTOP_PLAY_QUEUE_BUTTON"]',
+    hideBarRepeat: repeatControl,
     hideBarCover: SELECTOR.barCover,
     hideBarTitle: SELECTOR.barTitle,
     hideBarArtist: SELECTOR.barArtist
@@ -1598,6 +1601,10 @@
   const NAV_STYLES = `
     [data-ymc-nav-hide] { display:none !important; }
     ${SELECTOR.navbar} :is(a,button,[role=link],[role=button]){-webkit-app-region:no-drag}
+    body:has([data-ymc-wave-lyrics-open],:is(${SELECTOR.fullscreen}):not([aria-hidden=true])) ${SELECTOR.navbar}:not([data-ymc-nav-dock]){
+      position:relative;z-index:16
+    }
+    :is(${SELECTOR.vibeAnimation}) :is(canvas,svg){pointer-events:none!important}
     [data-ymc-native-nav-order] { order:var(--ymc-nav-order) !important; }
     [data-ymc-nav-sized]:not([data-ymc-nav-dock]) :is([data-test-id^="NAVBAR_NAVIGATION_ITEM_"],[data-ymc-launcher]) svg {
       inline-size:var(--ymc-nav-icon-size) !important; block-size:var(--ymc-nav-icon-size) !important; flex:none;
@@ -2330,7 +2337,7 @@
     const button = controls+' :is([class*="sonataControls__"] button,button[class*="FullscreenPlayerDesktopControls_"])';
     const side = scene+' [class*="FullscreenPlayerDesktopContent_additionalContent__"]';
     const slide = scene+' [data-test-id="SYNC_LYRICS_LINE"]';
-    const split = scene+':has([class*="FullscreenPlayerDesktopContent_additionalContent__"])';
+    const split = scene+':has('+activeLyricSide+')';
     const width = {compact:'320px',wide:'600px',theater:'680px'}[t.fullscreenLayout] || '520px';
     return `
       ${scene}{--scene-ink:${paint(t.text)};--scene-panel:${paint(t.panel)};--scene-accent:${paint(t.accent)};
@@ -2385,6 +2392,7 @@
       }
       ${side}{position:relative!important;grid-column:2;grid-row:1;align-self:stretch;width:100%!important;min-height:0;
         height:100%;transform:none!important;animation:none!important;transition:none!important;overflow:hidden}
+      ${side}[data-ymc-side-exit]:not([data-ymc-owned-lyrics-side]){opacity:0;transition:opacity .42s ease!important}
       ${side} [class*="FullscreenPlayerDesktopContent_syncLyrics__"]{height:100%!important;margin:0;
         mask-image:linear-gradient(to bottom,transparent,#000 13%,#000 85%,transparent)}
       ${side} [class*="SyncLyrics_content__"]::before,${side} [class*="SyncLyrics_content__"]::after{background:none;pointer-events:none}
@@ -2441,7 +2449,7 @@
     fullPrev:['Предыдущий трек','[data-test-id="PREVIOUS_TRACK_BUTTON"],[data-test-id="PREV_TRACK_BUTTON"]'],
     fullNext:['Следующий трек','[data-test-id="NEXT_TRACK_BUTTON"]'],
     fullPlay:['Воспроизведение и пауза','[data-test-id="PLAY_BUTTON"],[data-test-id="PAUSE_BUTTON"]'],
-    fullRepeat:['Повтор','[data-test-id^="REPEAT"],button[aria-label*="повтор" i],button[aria-label*="repeat" i]'],
+    fullRepeat:['Повтор',repeatControl],
     fullShuffle:['Перемешивание','[data-test-id^="SHUFFLE_BUTTON"]'],
     fullSpeed:['Скорость','[class*="FullscreenPlayerDesktopControls_speedButton__"]'],
     fullQueue:['Очередь','[class*="FullscreenPlayerDesktopControls_playQueueButton__"],[data-test-id="PLAYERBAR_DESKTOP_PLAY_QUEUE_BUTTON"]'],
@@ -2460,6 +2468,8 @@
   const lyricPane = '[class*="FullscreenPlayerDesktopContent_syncLyrics__"]';
   const lyricButtonSelector='button[data-test-id="PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON"]';
   const lyricSideSelector='[class*="FullscreenPlayerDesktopContent_additionalContent__"]';
+  const activeLyricSide=lyricSideSelector+':not([data-ymc-side-exit],[data-ymc-hidden-native-lyrics],[class*="additionalContent_exit__"],[class*="additionalContent_exit_active__"])';
+  const fullscreenDeck='[data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]';
   const meaningfulLyric=text=>/[\p{L}\p{N}]/u.test(text||'');
   const lyricActive = ':is([data-ymc-current-line],[class*="SyncLyricsScroller_line_active__"]:not([data-ymc-native-inactive]))';
 
@@ -2470,14 +2480,14 @@
     const ink = custom ? get('Ink') : t.text;
     const sung = custom ? get('SungInk') : t.text;
     const surfaces = t.mode === 'solid' ? [t.background] : [t.background,t.gradientEnd];
-    const accent = custom ? get('AccentInk') : tintedInk(t.accent,surfaces,4.5);
-    const accentEdge = readableText(accent,accent);
+    const accent = tintedInk(custom ? get('AccentInk') : t.accent,surfaces,4.5);
+    const accentEdge = readableText(ink,ink);
     const fadeTop = get('FadeTop'), fadeBottom = get('FadeBottom');
     const align = {start:'flex-start',center:'center',end:'flex-end'}[get('Align')];
     const edge = get('Tilt') ? 'clamp(25px,6%,86px)' : wave ? 'clamp(8px,2%,18px)' : 'clamp(16px,4%,52px)';
     return `
       ${root}{--ymc-lyric-ink:${paint(ink)};--ymc-lyric-sung:${paint(sung)};--ymc-lyric-accent:${paint(accent)};
-        --ymc-lyric-accent-edge:${paint(rgba(accentEdge,82))};
+        --ymc-lyric-accent-edge:${paint(rgba(accentEdge,42))};
         --ymc-credit-ink:${paint(luminance(t.background)>.36 ? '#626262' : '#ADADAD')}}
       ${pane}{box-sizing:border-box;padding-inline:${edge};
         ${get('Tilt') ? 'transform:perspective(1600px) rotateY('+get('Tilt')+'deg) scale(.96);' : ''}
@@ -2514,7 +2524,7 @@
         background-image:linear-gradient(90deg,currentColor calc(var(--fill) - .12em),color-mix(in srgb,var(--ymc-lyric-ink) 57%,transparent) calc(var(--fill) + .12em))}
       ${root} [data-ymc-phrase] [data-keyword]{color:var(--ymc-lyric-accent)}
       ${t.lyricAccentOutline ? `${root} :is(.ymc-lyric-word[data-keyword][data-sung],[data-ymc-phrase] [data-keyword]){
-        filter:drop-shadow(0 0 .035em var(--ymc-lyric-accent-edge)) drop-shadow(0 0 .045em var(--ymc-lyric-accent-edge))}` : ''}
+        text-shadow:0 .045em .13em var(--ymc-lyric-accent-edge)}` : ''}
       ${root} [data-ymc-paint="sweep"]:is([data-ymc-lyric="type"],[data-ymc-lyric="drop"],[data-ymc-lyric="flow"]) .ymc-lyric-word[data-current] > span{
         background:linear-gradient(90deg,currentColor calc(var(--glyph-fill,0%) - 14%),color-mix(in srgb,var(--ymc-lyric-ink) 57%,transparent) calc(var(--glyph-fill,0%) + 14%));
         background-clip:text;-webkit-text-fill-color:transparent}
@@ -2586,9 +2596,12 @@
       inline-size:var(--ymc-pause-width);z-index:8;transition-property:opacity,translate,visibility}
     [data-ymc-lyric-pause][data-overlay][data-visible]{translate:0 -50%}
     [data-ymc-lyric-pause] span{inline-size:var(--ymc-pause-dot-size);block-size:var(--ymc-pause-dot-size);border-radius:50%;background:currentColor;
-      opacity:clamp(.3,calc(var(--ymc-pause-progress,0) * 3 - var(--ymc-dot-index) + .3),1);
-      scale:clamp(.8,calc(var(--ymc-pause-progress,0) * 3 - var(--ymc-dot-index) + .8),1)}
-    @media(prefers-reduced-motion:reduce){[data-ymc-wave-lyrics-column],[data-ymc-wave-art],[data-ymc-lyric-pause]{transition:none;translate:none}}
+      opacity:calc(.36 + .64 * var(--ymc-dot-beat,0))}
+    [data-ymc-lyric-pause][data-intro] span{translate:0 calc(-.32em * var(--ymc-dot-beat,0))}
+    [data-ymc-lyric-pause] strong{display:none;font:650 clamp(20px,2.1vw,38px)/1 system-ui;font-variant-numeric:tabular-nums}
+    [data-ymc-lyric-pause][data-countdown] span{display:none}
+    [data-ymc-lyric-pause][data-countdown] strong{display:block}
+    @media(prefers-reduced-motion:reduce){[data-ymc-wave-lyrics-column],[data-ymc-wave-art],[data-ymc-lyric-pause],[data-ymc-lyric-pause][data-intro] span{transition:none;translate:none}}
     [data-ymc-lyrics-notice]{display:grid;place-items:center;padding:clamp(12px,4vw,36px);padding-block:0;color:inherit}
     [data-ymc-plain-lyrics]{mask-image:none!important;padding-block:12px!important}
     [data-ymc-plain-lyrics] p{margin:0 0 .65em;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600}
@@ -2608,10 +2621,11 @@
     .ymc-lyric-source-list [role=status]:empty{display:none}
     .ymc-lyrics-source-actions a{text-decoration:none}
     .ymc-lyrics-source-actions p{margin:0;line-height:1.35;font-size:.92em}
-    [data-ymc-native-lyrics-tools]{display:block;max-inline-size:min(320px,80vw);margin:4px 8px;font:inherit}
-    [data-ymc-native-lyrics-tools] .ymc-lyrics-offset summary{display:flex;gap:9px;justify-content:start;
-      inline-size:100%;min-block-size:38px;block-size:auto;padding:6px 9px;border-radius:9px;font:inherit;
+    [data-ymc-native-lyrics-tools]{display:block;margin:0;font:inherit}
+    [data-ymc-native-lyrics-tools] .ymc-lyrics-offset summary{display:flex;align-items:center;gap:10px;justify-content:start;
+      inline-size:100%;min-block-size:40px;block-size:auto;padding:6px 20px;border-radius:9px;font:inherit;font-weight:600;
       box-sizing:border-box;background:transparent}
+    [data-ymc-native-lyrics-tools] .ymc-lyrics-offset summary svg{inline-size:20px;block-size:20px;flex:none}
     [data-ymc-native-lyrics-tools] .ymc-lyrics-offset summary:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 12%,transparent)}
     [data-ymc-native-lyrics-tools] .ymc-lyrics-offset > div{position:static;inline-size:auto;max-block-size:45vh;overflow:auto;
       margin:2px 0;padding:9px;border:0;border-radius:10px;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);backdrop-filter:none}
@@ -2653,6 +2667,7 @@
       ${waveLyricsStyles}
       ${Object.entries(FULLSCREEN_BUTTONS).filter(([key])=>!t[key]).map(([, [,selector]])=>
         root+' [class*="FullscreenPlayerDesktopControls_root__"] :is('+selector+'){display:none!important}').join('')}
+      ${!t.fullRepeat ? `${root} ${repeatControl}{display:none!important}` : ''}
       @media(prefers-reduced-motion:no-preference){
         ${root} [data-ymc-lyric]:not([data-ymc-lyric=flow]) .ymc-lyric-word[data-hold][data-current]:not([data-keyword]),
         [data-ymc-wave-lyrics] [data-ymc-lyric]:not([data-ymc-lyric=flow]) .ymc-lyric-word[data-hold][data-current]:not([data-keyword]){
@@ -2676,15 +2691,19 @@
         opacity:0!important;clip-path:inset(50%)!important;overflow:hidden!important;pointer-events:none!important}
       ${root} [data-ymc-hidden-native-lyrics]{display:none!important}
       ${root}:not([data-ymc-scene]) [data-ymc-owned-lyrics-side]{position:absolute;inset:8% 3% 8% 52%;width:auto;overflow:hidden}
-      ${root}:not([data-ymc-scene]):has([data-ymc-owned-lyrics-side]) [data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]{translate:-20vw 0;scale:.76}
+      ${root}:not([data-ymc-scene]):has([data-ymc-owned-lyrics-side]:not([data-ymc-side-exit])) ${fullscreenDeck}{translate:-20vw 0;scale:.76}
+      ${root}[data-ymc-managed-full-lyrics] ${fullscreenDeck}{animation:none!important;transition:none!important}
+      ${root} [data-ymc-side-exit]{position:absolute!important;
+        inset:var(--ymc-exit-top) auto auto var(--ymc-exit-left)!important;
+        width:var(--ymc-exit-width)!important;height:var(--ymc-exit-height)!important;pointer-events:none}
       ${root} [data-ymc-fallback-lyrics]{position:relative;width:100%;height:100%;overflow:auto;overscroll-behavior:contain;
         padding-block:var(--ymc-wave-words-padding,23vh);overflow-anchor:none;scroll-behavior:auto!important}
-      ${root} [data-ymc-fallback-lyrics][data-ymc-lyrics-notice]{padding-block:0}
+      ${root} [data-ymc-fallback-lyrics][data-ymc-lyrics-notice]{padding-block:16px;mask-image:none!important}
       ${root},${root} :is(${lyricPane},[data-ymc-fallback-lyrics],[class*="SyncLyrics_content__"],[class*="SyncLyricsScroller_root__"]){
         scrollbar-width:none!important;scrollbar-gutter:auto!important}
       ${root}::-webkit-scrollbar,${root} :is(${lyricPane},[data-ymc-fallback-lyrics],[class*="SyncLyrics_content__"],[class*="SyncLyricsScroller_root__"])::-webkit-scrollbar{
         display:none!important;width:0!important;height:0!important}
-      ${root} [data-ymc-fallback-lyrics] button{width:100%;background:none;border:0;color:inherit;display:flex;padding-block:.28em}
+      ${root} [data-ymc-fallback-lyrics] ${lyricRow}{width:100%;background:none;border:0;color:inherit;display:flex;padding-block:.28em}
       ${root} [class*="SyncLyricsFooter_major__"]{color:var(--ymc-credit-ink)!important}
       [data-ymc-lyric]{pointer-events:none}
       [data-ymc-lyric=glide] .ymc-lyric-word[data-current]{transform:translateX(calc(.08em * (1 - var(--enter))));opacity:calc(.72 + .28 * var(--enter))}
@@ -2897,8 +2916,9 @@
           box-shadow:0 0 ${Math.round(t.glowIntensity * .24)}px ${paint(rgba(t.accent, t.glowIntensity * .66))} !important;
         }
       ` : ''}
-      ${visibilityRules(':is([data-test-id="VIBE_PLAYERBAR"],[class*="VibePlayerControls_root__"])', VIBE_VISIBILITY, t)}
+      ${visibilityRules(VIBE_TRANSPORT, VIBE_VISIBILITY, t)}
       ${visibilityRules(SELECTOR.player, BAR_VISIBILITY, t)}
+      ${t.hideVibeRepeat ? `${scoped(':is([data-ymmods="repeat"],[data-test-id="VIBE_CONTEXT_MENU_REPEAT_ITEM"])')}{display:none!important}` : ''}
       ${t.barButtonsCustom || smartButtons ? buttonRules(`${SELECTOR.player} button:not([data-ymc-launcher])`, {
         fill: t.barButtonFill, ink: buttonInk(t.barButtonText, blendedFill(t.barButtonFill, t.barButtonOpacity, panelFill(t, player))),
         hover: t.barButtonHover, opacity: t.barButtonOpacity, radius: t.barButtonsCustom ? t.barButtonRound : null,
@@ -6921,7 +6941,7 @@
               ${check('hideVibePlay', 'Скрыть воспроизведение и паузу')}
               ${check('hideVibePrevious', 'Скрыть предыдущий трек')}
               ${check('hideVibeNext', 'Скрыть следующий трек')}
-              ${check('hideVibeLike', 'Скрыть лайк')}${check('hideVibeDislike', 'Скрыть дизлайк')}
+              ${check('hideVibeLike', 'Скрыть лайк')}${check('hideVibeDislike', 'Скрыть дизлайк')}${check('hideVibeRepeat','Скрыть повтор трека')}
               ${check('hideVibeVolume', 'Скрыть громкость')}${check('hideVibeMenu', 'Скрыть контекстное меню')}`)}
           </section>
           <section id="ymc-home-sidebar"><h3>Панель навигации</h3>
@@ -7090,7 +7110,7 @@
             ${check('lyricSkipSync','Пересинхронизировать при смене трека')}
             ${check('lyricHold','Свечение на протяжных словах')}
             ${check('lyricKeywords','Выделять слова названия и повторяющихся строк')}
-            ${check('lyricAccentOutline','Обводка выделенных слов')}
+            ${check('lyricAccentOutline','Мягкая тень выделенных слов')}
             ${check('lyricDepth','Уход строк вверх и мягкое размытие по краям')}
             ${lyricAppearance()}
             <div class="line"><button id="ymc-lyric-font-pick" type="button">Загрузить шрифт</button><span id="ymc-lyric-font-name" class="muted"></span><input id="ymc-lyric-font-file" type="file" accept=".ttf,.otf,.woff,.woff2" hidden></div>
@@ -7117,7 +7137,7 @@
             <p id="ymc-layout-status" class="muted"></p>
           </section>
           <section id="ymc-player-buttons"><h3>Элементы нижнего плеера</h3>
-            ${check('hideBarCover', 'Скрыть обложку')}${check('hideBarVolume', 'Скрыть громкость')}${check('hideBarQueue', 'Скрыть кнопку очереди')}
+            ${check('hideBarCover', 'Скрыть обложку')}${check('hideBarVolume', 'Скрыть громкость')}${check('hideBarQueue', 'Скрыть кнопку очереди')}${check('hideBarRepeat','Скрыть повтор трека')}
             ${check('hideBarTitle', 'Скрыть название трека')}${check('hideBarArtist', 'Скрыть исполнителя')}
             ${check('barButtonsCustom', 'Свои цвета и форма кнопок плеера')}
             ${whenAvailable('barButtonFill', 'barButtonsCustom', `
@@ -7720,7 +7740,7 @@
       vibeAdaptiveCoverSize: !t.vibeAdaptiveCover, vibeHideCoverWithPortrait: !t.showVibePortrait,
       vibeTrackOpacity: t.hideVibeTrack,
       hideVibePlay: t.hideVibeControls, hideVibePrevious: t.hideVibeControls, hideVibeNext: t.hideVibeControls,
-      hideVibeLike: t.hideVibeControls, hideVibeDislike: t.hideVibeControls,
+      hideVibeLike: t.hideVibeControls, hideVibeDislike: t.hideVibeControls, hideVibeRepeat:t.hideVibeControls,
       hideVibeVolume: t.hideVibeControls, hideVibeMenu: t.hideVibeControls,
       sidebar: !t.navCustomColor, player: !t.separateSurfaces,
       sidebarEnd: !t.sidebarGradient, sidebarAngle: !(t.navCustomColor && t.sidebarGradient),
@@ -9092,18 +9112,28 @@
     const select=hits=>hits.filter(hit=>/^[A-Z0-9]{12}$/i.test(hit.isrc) && typeof hit.artist==='string' &&
       lyricKey(hit.title)===title && lyricKey(romanizeLyricArtist(hit.artist))===artist &&
       (!track.duration || !hit.duration || Math.abs(hit.duration-track.duration)<6))
-      .sort((a,b)=>Math.abs(a.duration-track.duration)-Math.abs(b.duration-track.duration))[0];
-    let hit=select(await search(track.title+' '+track.artist));
-    if (!hit && !signal.aborted) {
+      .sort((a,b)=>Math.abs((a.duration || track.duration)-track.duration)-Math.abs((b.duration || track.duration)-track.duration));
+    let hits=select(await search(track.title+' '+track.artist));
+    if (!hits.length && !signal.aborted) {
       // The title can remain Cyrillic when the distributor lists the artist
       // in Latin characters. The search index may only find each separately.
       const romanized=romanizeLyricArtist(track.artist);
       const queries=[...new Set([romanized,track.title])];
       const results=await Promise.allSettled(queries.map(search));
-      hit=select(results.flatMap(result=>result.status==='fulfilled' ? result.value : []));
+      hits=select(results.flatMap(result=>result.status==='fulfilled' ? result.value : []));
     }
-    if (!hit) return [];
-    return parseLyricTtml(await (await getLyricsResponse('https://lrc.red/s/'+hit.isrc+'.ttml',signal)).text());
+    const isrcs=[...new Set(hits.map(hit=>hit.isrc))].slice(0,3);
+    const captions=isrcs.map(async isrc=>{
+      try { return parseLyricTtml(await (await getLyricsResponse('https://lrc.red/s/'+isrc+'.ttml',signal)).text()); }
+      catch { return []; }
+    });
+    let fallback=[];
+    for (const candidate of captions) {
+      const lines=await candidate;
+      if (hasLyricWordTiming(lines)) return lines;
+      if (!fallback.length) fallback=lines;
+    }
+    return fallback;
   }
   function parseLyricTtml(raw) {
     if (raw.length>2_000_000) return [];
@@ -9228,6 +9258,12 @@
     }
     return lines;
   }
+  const importedLyricKey=key=>'file:'+key;
+  const fetchImportedLyrics=track=>localStorageRequest('lyrics','readonly',store=>
+    store.get(importedLyricKey(timedLyricKey(track)))).catch(()=>[]);
+  const lyricSourceName=id=>id==='file' ? 'Из файла' : lyricSourceNames[id];
+  const lyricOrigin=id=>id==='file' ? 'Текст из файла' : id==='yandex' ? 'Текст Яндекс Музыки' :
+    'Текст '+(lyricSourceNames[id] || 'внешнего источника');
 
   function spokenWeight(token) {
     const word=lyricKey(token);
@@ -9237,7 +9273,7 @@
     return .28+Math.max(1,syllables)*.69+Math.sqrt(length)*.12+(/[.!?…]$/u.test(token) ? .18 : 0);
   }
 
-  const lyricProviders={red:fetchRedLyrics,plus:fetchPlusLyrics,lrclib:fetchLrclibLyrics,mornye:fetchMornyeLyrics};
+  const lyricProviders={file:fetchImportedLyrics,red:fetchRedLyrics,plus:fetchPlusLyrics,lrclib:fetchLrclibLyrics,mornye:fetchMornyeLyrics};
   const hasLyricWordTiming=lines=>lines.some(line=>line.words.some(word=>word.start>line.words[0].start));
   const lyricResultCache=new Map();
   const noLyricLines=Object.freeze([]);
@@ -9264,7 +9300,7 @@
       }
     }
     if (!key || !needed) return;
-    const plan=lyricsChoice || theme.lyricSources;
+    const plan=lyricsChoice || 'file,'+theme.lyricSources;
     if (plan!==lyricPlan) {
       lyricsRequest?.abort();
       lyricsRequest=null;
@@ -9296,7 +9332,7 @@
         continue;
       }
       if (lyricsRequest) return;
-      if (source!=='mornye' && (!track.title || !track.artist)) continue;
+      if (source!=='mornye' && source!=='file' && (!track.title || !track.artist)) continue;
       if (fallback && (!lyricsActiveSource || lyricFallbackRank()<fallback.rank)) {
         lyricsActiveSource=fallback.source;
         timedLines=fallback.lines;
@@ -9368,9 +9404,9 @@
         const content=await selected.text();
         const lines=/\.ttml$/i.test(selected.name) ? parseLyricTtml(content) : parseLyricLrc(content);
         if (!lines.length) throw Error('В файле нет строк с таймингами.');
-        await localStorageRequest('lyrics','readwrite',store=>store.put(lines,key));
-        lyricResultCache.get(key)?.set('mornye',{lines,wordTiming:hasLyricWordTiming(lines)});
-        if (key===lyricsTrack) chooseLyricSource('mornye');
+        await localStorageRequest('lyrics','readwrite',store=>store.put(lines,importedLyricKey(key)));
+        lyricResultCache.get(key)?.set('file',{lines,wordTiming:hasLyricWordTiming(lines)});
+        if (key===lyricsTrack) chooseLyricSource('file');
         setText(status,'Текст сохранён на этом устройстве.');
       } catch (error) {
         setText(status,error.message || 'Не удалось сохранить текст.');
@@ -9523,7 +9559,8 @@
       }
     }
     const {from,to,after,before}=gap;
-    const anchor=after?.row || before.row;
+    const anchor=after?.row || before?.row;
+    if (!anchor) return;
     if (!anchor.isConnected) return;
     const overlay=Boolean(anchor.closest('.swiper-wrapper'));
     const entering=!lyricPauseDots.hasAttribute('data-visible') ||
@@ -9553,8 +9590,23 @@
     }
     lyricPauseDots.style.setProperty('--ymc-pause-align',align==='center' ? 'center' : align==='end' ? 'flex-end' : 'flex-start');
     lyricPauseDots.style.setProperty('--ymc-pause-inset',customScroller ? '4px' : 'clamp(12px,2vw,24px)');
-    lyricPauseDots.style.setProperty('--ymc-pause-progress',((time-from)/(to-from)).toFixed(3));
-    lyricPauseDots.style.setProperty('--ymc-pause-opacity',Math.min(lyricEase((time-from)/.32),lyricEase((to-time)/.34)).toFixed(3));
+    lyricPauseDots.toggleAttribute('data-intro',Boolean(gap.intro));
+    const countdown=gap.intro && to-time<=3;
+    lyricPauseDots.toggleAttribute('data-countdown',Boolean(countdown));
+    if (countdown) {
+      let number=lyricPauseDots.querySelector('strong');
+      if (!number) number=lyricPauseDots.appendChild(document.createElement('strong'));
+      setText(number,String(Math.max(1,Math.ceil(to-time))));
+    } else {
+      const reduced=reducedMotion();
+      for (const [index,dot] of [...lyricPauseDots.children].slice(0,3).entries()) {
+        const phase=(time-from+1.4-index*.16)%1.4;
+        const progress=(time-from)/(to-from)*3-index;
+        const beat=reduced ? 1 : gap.intro ? Math.sin(Math.PI*Math.min(1,phase/.73))**2 : lyricEase(progress);
+        dot.style.setProperty('--ymc-dot-beat',beat.toFixed(2));
+      }
+    }
+    lyricPauseDots.style.setProperty('--ymc-pause-opacity',Math.min(lyricEase((time-from)/.32),lyricEase((to-time)/.24)).toFixed(3));
   }
 
   function getLyricRows(root,trackKey) {
@@ -9580,8 +9632,10 @@
     let previous;
     for (const next of rows.filter(row=>row.key && Number.isFinite(row.start)).sort((a,b)=>a.start-b.start)) {
       const {start,end}=next;
-      if (start-previousEnd>=lyricPauseMin) pauses.push({from:previousEnd,to:start,before:previous,after:next});
-      previousEnd=Number.isFinite(end) ? Math.max(start,end,previousEnd || 0) : NaN;
+      const intro=!previous;
+      if (start-previousEnd>=(intro ? 1 : lyricPauseMin)) pauses.push({from:previousEnd,to:start,before:previous,after:next,intro});
+      const estimate=(next.text.match(/\S+/gu)||[]).reduce((sum,word)=>sum+spokenWeight(word),0)*.34;
+      previousEnd=Math.max(previousEnd,start,Number.isFinite(end) ? end : start+Math.max(2,estimate));
       previous=next;
     }
     const data={trackKey,nodes,rows,repeats,frequencies,pauses};
@@ -9708,7 +9762,7 @@
     if (!root || plain) {
       clearLyricView();
       showLyricPause(null);
-      credit(plain ? 'Текст '+(lyricSourceNames[lyricsActiveSource] || 'внешнего источника') : '');
+      credit(plain ? lyricOrigin(lyricsActiveSource)+' · без тайминга' : '');
       return;
     }
     const wave = root?.hasAttribute('data-ymc-wave-lyrics');
@@ -9822,9 +9876,12 @@
     }
     const updatePause=(time,wordPauses=[])=>{
       const contains=({from,to})=>time>=from && time<to;
-      showLyricPause(root,wordPauses.find(contains) || data.pauses.find(contains),time,customScroller,get('Align'));
+      const actual=wordPauses.find(contains);
+      const singing=lyricView?.layer.dataset.timing==='word' && time>=lyricView.start && time<lyricView.lastWordEnd;
+      showLyricPause(root,actual || (!singing && data.pauses.find(contains)),time,customScroller,get('Align'));
     };
-    updatePause(position,lyricView?.native===chosen?.native ? lyricView?.pauses : undefined);
+    const previousWordPauses=lyricView?.table===timedLines && previous && position>=previous.start ? lyricView.pauses : [];
+    updatePause(position,previousWordPauses);
     function watchLyricLine() {
       if (lyricFrame || !data.rows.length || !customScroller && !lyricOffset(track,wave) && !validMedia && !readSession() && !data.pauses.length) return;
       const check=now=>{
@@ -9833,7 +9890,7 @@
         const time=clockAt(now);
         if (chooseLine(time,chosen)!==chosen) syncLyrics(root);
         else {
-          updatePause(time);
+          updatePause(time,previousWordPauses);
           lyricFrame=requestAnimationFrame(check);
         }
       };
@@ -9862,10 +9919,10 @@
     }
     const active=chosen?.native, slide=chosen?.row;
     const interval=chosen || {};
-    const origin=external ? 'Текст '+(lyricSourceNames[lyricsActiveSource] || 'внешнего источника') : 'Текст Яндекс Музыки';
+    const origin=lyricOrigin(external ? lyricsActiveSource : 'yandex');
     const canEstimate = theme.lyricPredict && enabled;
-    const estimatedTrack=external && canEstimate && !lyricResults.get(lyricsActiveSource)?.wordTiming;
-    credit(data.rows.length ? origin+(estimatedTrack ? ' · слова по таймингам строк' : '') : '');
+    const realWords=external && lyricResults.get(lyricsActiveSource)?.wordTiming;
+    credit(data.rows.length ? origin+(realWords ? ' · метки слов' : ' · тайминг строк') : '');
     if (!active || !meaningfulLyric(chosen.text)) {
       watchLyricLine();
       return;
@@ -9919,8 +9976,13 @@
     const entries = [];
     let cue = 0, offset = 0, cueOffset = 0, weight = 0;
     const cues = line?.words || [];
-    const cueEnd = i => cues[i].end > cues[i].start ? cues[i].end :
-      cues[i+1]?.start ?? (line.end > cues[i].start ? line.end : cues[i].start + .4);
+    const cueEnd = i => {
+      const {start,end,key}=cues[i];
+      if (end>start) return end;
+      const next=cues[i+1]?.start;
+      if (next-start>=lyricPauseMin+1.8) return start+Math.min(1.8,.35+spokenWeight(key)*.42);
+      return next ?? (line.end>start ? line.end : start+.4);
+    };
     const cueAt = (i,characters) => cues[i].start + (cueEnd(i)-cues[i].start)*characters/cues[i].key.length + cueShift;
     for (const token of tokens) {
       if (!token.trim()) { layer.append(token); continue; }
@@ -9958,12 +10020,18 @@
     active.setAttribute('data-ymc-replaced','');
     const pauses=[];
     if (exact) {
-      if (entries[0]?.from-interval.start>=lyricPauseMin) pauses.push({from:interval.start,to:entries[0].from,after:chosen});
+      if (entries[0]?.from-interval.start>=lyricPauseMin) {
+        pauses.push({from:interval.start,to:entries[0].from,after:chosen,intro:chosen===data.rows.find(row=>row.key)});
+      }
       for (let index=1; index<entries.length; index++) {
         const before=entries[index-1], after=entries[index];
         if (after.from-before.to>=lyricPauseMin) {
-          pauses.push({from:before.to,to:after.from,before:chosen,after:data.rows[data.rows.indexOf(chosen)+1]});
+          pauses.push({from:before.to,to:after.from,before:chosen});
         }
+      }
+      const last=entries.at(-1);
+      if (last && following-last.to>=lyricPauseMin) {
+        pauses.push({from:last.to,to:following,before:chosen,after:data.rows[data.rows.indexOf(chosen)+1]});
       }
     }
     lyricView = {native:active,layer,table:timedLines,signature,text,key,start,pauses,lastWordEnd:entries.at(-1)?.to};
@@ -10098,11 +10166,13 @@
     element.replaceChildren(fragment);
   }
 
-  let externalLyricsInput, externalLyricsOutput;
-  function externalLyricRows() {
-    if (externalLyricsInput!==timedLines) {
+  let externalLyricsInput, externalLyricsReference, externalLyricsOutput;
+  function externalLyricRows(reference) {
+    if (externalLyricsInput!==timedLines || externalLyricsReference!==reference) {
       externalLyricsInput=timedLines;
-      externalLyricsOutput=timedLines.map(row=>({text:row.text,fromSec:row.start,toSec:row.end}));
+      externalLyricsReference=reference;
+      const spelling=new Map((reference || []).filter(line=>meaningfulLyric(line.text)).map(line=>[lyricKey(line.text),line.text]));
+      externalLyricsOutput=timedLines.map(row=>({text:spelling.get(lyricKey(row.text)) || row.text,fromSec:row.start,toSec:row.end}));
     }
     return externalLyricsOutput;
   }
@@ -10169,7 +10239,7 @@
     const nativeLines=canLoad && String(lyrics.currentTrackId)===String(id) && lyrics.isResolved ? lyrics.lines : null;
     const resolvedNative=!canLoad || Boolean(nativeLines) || waveLyricsAttempt===id && waveLyricsRequest!==id;
     ensureTimedLyrics(track,waveLyricsOpen,usableWaveLines(nativeLines) ? 'ready' : resolvedNative ? 'missing' : 'pending');
-    const lines=timedLines.length ? externalLyricRows() : nativeLines;
+    const lines=timedLines.length ? externalLyricRows(nativeLines) : nativeLines;
     const hasLines=Boolean(timedLines.length) || usableWaveLines(lines);
     const notice=waveLyricsOpen && !hasLines && lyricsLookupComplete && resolvedNative;
     const visible=waveLyricsOpen && (hasLines || notice);
@@ -10200,7 +10270,7 @@
     moveWaveArt(hero,visible);
     if (!waveLyricsOpen) return;
 
-    if ((!timedLines.length || lyricsChoice==='yandex') && canLoad && !nativeLines && waveLyricsRequest==null && waveLyricsAttempt!==id) {
+    if (canLoad && !nativeLines && waveLyricsRequest==null && waveLyricsAttempt!==id) {
       waveLyricsAttempt=waveLyricsRequest=id;
       Promise.resolve().then(()=>lyrics.getData(id)).catch(()=>{}).finally(()=>{
         if (waveLyricsRequest===id) waveLyricsRequest=null;
@@ -10282,33 +10352,44 @@
     }
   }
 
-  let stagedDeck, stagedBounds, stagedSplit, deckAnimation;
+  let stagedDeck, stagedBounds, stagedSplit, deckAnimation, stagedMotionStart;
   function animateFullscreenDeck(stage) {
-    const deck=stage?.querySelector('[data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]');
-    if (!deck) {stagedDeck=stagedBounds=stagedSplit=null;return;}
-    const split=Boolean(stage.querySelector(lyricPane+' '+lyricRow) || stage.querySelector('[class*="FullscreenPlayerDesktopContent_additionalContent__"]'));
+    const managed=stage?.matches('[data-ymc-scene],[data-ymc-managed-full-lyrics]');
+    const deck=managed && stage.querySelector(fullscreenDeck);
+    if (!deck) {
+      deckAnimation?.cancel();
+      deckAnimation=stagedDeck=stagedBounds=stagedSplit=stagedMotionStart=null;
+      return;
+    }
+    const split=Boolean(stage.querySelector(activeLyricSide));
     if (stagedDeck!==deck) {
       deckAnimation?.cancel();
+      stagedMotionStart=null;
       stagedDeck=deck;stagedBounds=deck.getBoundingClientRect();stagedSplit=split;
       return;
     }
     const animating=deckAnimation?.playState==='running';
     if (stagedSplit===split && animating) return;
-    const previous=animating ? deck.getBoundingClientRect() : stagedBounds;
+    const previous=stagedMotionStart || (animating ? deck.getBoundingClientRect() : stagedBounds);
+    stagedMotionStart=null;
     deckAnimation?.cancel();
     const next=deck.getBoundingClientRect();
     stagedBounds=next;
     if (stagedSplit===split || reducedMotion() || !previous?.width || !next.width) {stagedSplit=split;return;}
     stagedSplit=split;
     if (split) {
-      const pane=stage.querySelector('[class*="FullscreenPlayerDesktopContent_additionalContent__"]');
+      const pane=stage.querySelector(activeLyricSide);
       pane?.animate([{opacity:0,translate:(theme.lyricSide==='left' ? '-16px' : '16px')+' 0'},{opacity:1,translate:'none'}],
         {duration:360,easing:'ease-out'});
     }
-    const dx=previous.left-next.left,dy=previous.top-next.top;
+    const dx=previous.left-next.left+(previous.width-next.width)/2;
+    const dy=previous.top-next.top+(previous.height-next.height)/2;
     const scale=previous.width/next.width;
-    deckAnimation=deck.animate([{transform:'translate('+dx+'px,'+dy+'px) scale('+scale+')',transformOrigin:'top left'},
-      {transform:'none',transformOrigin:'top left'}],{duration:480,easing:'cubic-bezier(.22,.72,.24,1)'});
+    if (Math.abs(dx)<1 && Math.abs(dy)<1 && Math.abs(scale-1)<.01) return;
+    deckAnimation=deck.animate([
+      {translate:dx+'px '+dy+'px',scale:String(scale)},
+      {translate:'0px 0px',scale:'1'}
+    ],{duration:420,easing:'cubic-bezier(.25,.68,.25,1)',composite:'add'});
   }
 
   const lyricOffsetStorage='ymc:lyric-offset-by-track:v1';
@@ -10482,7 +10563,7 @@
       const sourceButton=(id,label)=>'<button type="button" data-lyric-pick="'+id+'" aria-pressed="false">'+label+'<span aria-hidden="true">✓</span></button>';
       tools.innerHTML='<details class="ymc-lyrics-offset"><summary title="Текст трека" aria-label="Настройки текста">'+lyricOffsetIcon+'<span hidden>Текст трека</span></summary><div>'+
         '<div class="ymc-lyric-source-list" role="group" aria-label="Источник текста"><span>Источник текста</span>'+
-        sourceButton('','По приоритету')+lyricSourceOrder.map(id=>sourceButton(id,lyricSourceNames[id])).join('')+
+         sourceButton('','По приоритету')+sourceButton('file','Из файла')+lyricSourceOrder.map(id=>sourceButton(id,lyricSourceNames[id])).join('')+
         '<span data-lyric-source-status role="status"></span></div>'+
         '<strong data-offset-control>Смещение для этого трека</strong><button data-offset-control type="button" data-step="-50" aria-label="На 50 миллисекунд позже">−</button>'+
         '<input data-offset-control type="range" min="-3000" max="3000" step="1" aria-label="Смещение текста в миллисекундах"><button data-offset-control type="button" data-step="50" aria-label="На 50 миллисекунд раньше">+</button>'+
@@ -10556,14 +10637,15 @@
     tools.hidden=Boolean(stockTrigger && !native);
     tools.querySelectorAll('[data-offset-control]').forEach(node=>{node.hidden=!showOffset;});
     for (const item of tools.querySelectorAll('[data-lyric-pick]')) {
+      if (item.dataset.lyricPick==='file') item.hidden=!lyricResults.get('file')?.lines.length;
       const selected=String(item.dataset.lyricPick===lyricsChoice);
       if (item.getAttribute('aria-pressed')!==selected) item.setAttribute('aria-pressed',selected);
     }
     const sourceFailed=lyricsLookupComplete && lyricsChoice && lyricsActiveSource!==lyricsChoice;
     setText(tools.querySelector('[data-lyric-source-status]'),sourceFailed ?
       lyricResults.get(lyricsChoice)?.error || 'Текст у этого источника не найден.' :
-      lyricsActiveSource ? 'Сейчас · '+lyricSourceNames[lyricsActiveSource] : lyricsLookupComplete ? 'Текст песни не найден.' : '');
-    tools.querySelector('div.ymc-lyrics-source-actions').hidden=lyricsChoice!=='mornye' && !(lyricsLookupComplete && !lyricsActiveSource);
+      lyricsActiveSource ? 'Сейчас · '+lyricSourceName(lyricsActiveSource) : lyricsLookupComplete ? 'Текст песни не найден.' : '');
+    tools.querySelector('div.ymc-lyrics-source-actions').hidden=false;
     tools.toggleAttribute('data-ymc-stage-tools-fallback',bar===host);
     badge.toggleAttribute('data-leading',(wave ? theme.waveLyricSide : theme.lyricSide)==='left');
     badge.hidden=!visible || !theme.lyricAttribution || !lyricCredit;
@@ -10596,6 +10678,18 @@
   const fullscreenTextChoices=new WeakMap();
   const fullscreenLyricExits=new WeakMap();
   let pendingFullscreenText;
+  function pinFullscreenLyricSide(stage,side) {
+    if (!side || side.hasAttribute('data-ymc-side-exit')) return;
+    const bounds=side.getBoundingClientRect();
+    side.dataset.ymcSideExit='';
+    const parent=side.offsetParent || stage;
+    const origin=parent.getBoundingClientRect();
+    for (const [edge,value] of Object.entries({
+      top:bounds.top-origin.top-parent.clientTop+parent.scrollTop,
+      left:bounds.left-origin.left-parent.clientLeft+parent.scrollLeft,
+      width:bounds.width,height:bounds.height
+    })) side.style.setProperty('--ymc-exit-'+edge,value+'px');
+  }
   const nativeLyricsButtonUsable=button=>Boolean(button &&
     !button.matches(':disabled') && !button.closest('[hidden],[aria-disabled=true],[inert]') &&
     getComputedStyle(button).pointerEvents!=='none' && getComputedStyle(button).visibility==='visible');
@@ -10633,7 +10727,13 @@
     if (button) {
       const custom=button.hasAttribute('data-ymc-full-lyrics-toggle');
       if (event.isTrusted || custom) {
-        fullscreenTextChoices.set(stage,!fullscreenTextOpen(stage));
+        if (stagedDeck && stage.contains(stagedDeck)) stagedMotionStart=stagedDeck.getBoundingClientRect();
+        const closing=fullscreenTextOpen(stage);
+        fullscreenTextChoices.set(stage,!closing);
+        if (closing && !reducedMotion() && stage.hasAttribute('data-ymc-scene') &&
+            !stage.querySelector('[data-ymc-owned-lyrics-side]')) {
+          pinFullscreenLyricSide(stage,stage.querySelector(lyricPane)?.closest(lyricSideSelector));
+        }
       }
       openedLyricStages.add(stage);
       if (custom) queueMicrotask(()=>refresh(false));
@@ -10663,6 +10763,10 @@
     const nativeSide=Array.from(stage.querySelectorAll(lyricSideSelector)).find(node=>
       !node.hasAttribute('data-ymc-owned-lyrics-side') &&
       (node.querySelector(lyricPane+','+lyricRow) || !node.querySelector('[data-test-id*="PLAY_QUEUE"]')));
+    if (opened && nativeSide?.hasAttribute('data-ymc-side-exit')) {
+      delete nativeSide.dataset.ymcSideExit;
+      if (lastLyricRoot===stage) clearLyricView();
+    }
     let ownedSide=stage.querySelector('[data-ymc-owned-lyrics-side]');
     const nativeReady=Array.from(stage.querySelectorAll(lyricRow)).some(row=>
       !row.closest('[data-ymc-fallback-lyrics]') && meaningfulLyric(row.querySelector(lyricText)?.textContent));
@@ -10675,7 +10779,7 @@
     const usableNative=nativeLyricsButtonUsable(nativeToggle) && (!missingNative || nativeReady);
     const trackKey=timedLyricKey(track);
     const needsText=opened && !nativeReady && !timedLines.length && Boolean(trackKey);
-    const waiting=needsText && !lyricsLookupComplete && !usableNative;
+    const waiting=needsText && !lyricsLookupComplete;
     const notice=needsText && (waiting || lyricsLookupComplete);
     const useExternal=opened && (nativeSide || controls) && (timedLines.length>0 || notice);
     const customToggle=stage.querySelector('[data-ymc-full-lyrics-toggle]');
@@ -10701,33 +10805,38 @@
       if (!opened && old && !reducedMotion()) {
         const exit=fullscreenLyricExits.get(old);
         if (!exit) {
+          pinFullscreenLyricSide(stage,old.parentElement);
+          old.inert=true;
+          old.dataset.ymcLyricsExiting='';
           const animation=old.animate([{opacity:1,translate:'none'},{opacity:0,translate:(theme.lyricSide==='left' ? '-14px' : '14px')+' 0'}],
-            {duration:280,easing:'ease-in',fill:'forwards'});
+            {duration:420,easing:'cubic-bezier(.25,.68,.25,1)',fill:'forwards'});
           fullscreenLyricExits.set(old,animation);
           animation.onfinish=()=>refresh(false);
-          return null;
+          return old;
         }
-        if (exit.playState!=='finished') return null;
+        if (exit.playState!=='finished') return old;
       }
       ownedSide?.remove();
       old?.remove();
       for (const node of stage.querySelectorAll('[data-ymc-hidden-native-lyrics]')) node.removeAttribute('data-ymc-hidden-native-lyrics');
-      return opened ? stage : null;
+      if (opened && nativeReady) stage.removeAttribute('data-ymc-managed-full-lyrics');
+      return opened || nativeSide && lastLyricRoot===stage && !reducedMotion() ? stage : null;
     }
     if (old && fullscreenLyricExits.has(old)) {
       fullscreenLyricExits.get(old).cancel();
       fullscreenLyricExits.delete(old);
+      delete old.parentElement.dataset.ymcSideExit;
+      old.inert=false;
+      delete old.dataset.ymcLyricsExiting;
+      if (lastLyricRoot===old) clearLyricView();
     }
-    let side=nativeSide;
-    if (!side) {
-      if (!ownedSide) {
-        ownedSide=document.createElement('div');
-        ownedSide.className='FullscreenPlayerDesktopContent_additionalContent__ymc';
-        ownedSide.dataset.ymcOwnedLyricsSide='';
-        const layout=stage.querySelector('[class*="FullscreenPlayerDesktopContent_root__"]') || stage;
-        layout.append(ownedSide);
-      }
-      side=ownedSide;
+    stage.setAttribute('data-ymc-managed-full-lyrics','');
+    if (!ownedSide) {
+      ownedSide=document.createElement('div');
+      ownedSide.className='FullscreenPlayerDesktopContent_additionalContent__ymc';
+      ownedSide.dataset.ymcOwnedLyricsSide='';
+      const layout=stage.querySelector('[class*="FullscreenPlayerDesktopContent_root__"]') || stage;
+      layout.append(ownedSide);
     }
     let pane=old;
     if (!pane) {
@@ -10737,9 +10846,8 @@
       pane.setAttribute('aria-label','Текст трека');
       pane.addEventListener('wheel',()=>{waveLyricScrollAt=performance.now();},{passive:true});
     }
-    if (pane.parentElement!==side) side.append(pane);
-    if (nativeSide) ownedSide?.remove();
-    for (const node of side.children) if (node!==pane) node.setAttribute('data-ymc-hidden-native-lyrics','');
+    if (pane.parentElement!==ownedSide) ownedSide.append(pane);
+    nativeSide?.setAttribute('data-ymc-hidden-native-lyrics','');
     const renderKey=lyricsTrack+':'+(waiting ? 'loading' : notice ? 'notice' : lyricsActiveSource);
     if (pane.dataset.track!==renderKey || pane.lyricLines!==timedLines) {
       pane.dataset.track=renderKey;
@@ -10753,7 +10861,11 @@
         status.textContent='Ищем текст песни…';
         pane.replaceChildren(status);
       } else if (notice) writeLyricsNotice(pane,track);
-      else writeLyricRows(pane,externalLyricRows());
+      else {
+        const reference=[...stage.querySelectorAll(lyricRow)].filter(row=>!pane.contains(row))
+          .map(row=>({text:row.querySelector(lyricText)?.textContent}));
+        writeLyricRows(pane,externalLyricRows(reference));
+      }
     }
     const padding=Math.round(pane.clientHeight*.42)+'px';
     if (pane.style.getPropertyValue('--ymc-wave-words-padding')!==padding) pane.style.setProperty('--ymc-wave-words-padding',padding);
@@ -10795,8 +10907,11 @@
     next.toggleAttribute('data-ymc-disc-playing',disc && (sessionState === 'playing' ||
       sessionState !== 'paused' && Boolean(next.querySelector('[data-test-id="PAUSE_BUTTON"]') || currentMedia()?.paused === false)));
   }
+  const lyricLayoutNodes=lyricSideSelector+','+fullscreenDeck;
   const lyricObserver = new MutationObserver(records => {
-    if (records.some(({target})=>target.matches(lyricRow+','+lyricButtonSelector))) refresh(false);
+    if (records.some(({type,target,addedNodes,removedNodes})=>type==='attributes' ?
+        target.matches(lyricRow+','+lyricButtonSelector+','+lyricLayoutNodes) :
+        [...addedNodes,...removedNodes].some(node=>node.nodeType===1 && node.matches(lyricLayoutNodes)))) refresh(false);
   });
   let lastNavSync = -Infinity, navWasFullscreen=false;
   function syncNativeMounts(checkNav = true) {
@@ -10823,14 +10938,13 @@
           openedLyricStages.add(stage);
         }
         pendingFullscreenText=undefined;
-        lyricObserver.observe(stage,{attributes:true,subtree:true,attributeFilter:['class','aria-pressed','disabled','aria-disabled']});
+        lyricObserver.observe(stage,{attributes:true,childList:true,subtree:true,attributeFilter:['class','aria-pressed','disabled','aria-disabled']});
         stage.addEventListener('pointermove',moveGlassLight,{passive:true});
         stage.addEventListener('click',seekStageLyric);
         stage.addEventListener('click',noteStageLyricClick,true);
       }
     }
     syncParticles(stage);
-    animateFullscreenDeck(stage);
     syncAppBackground(stage && theme.fullscreenTheme ? stage : document.body);
     const scanLayout = checkNav || fullscreenChanged || performance.now() - lastNavSync >= 5000;
     if (scanLayout) {
@@ -10848,12 +10962,16 @@
     syncWaveLyrics(activeHero,track);
     const stageLyrics=stage ? syncFullscreenLyrics(stage,track) : null;
     syncListeningScene(stage);
+    animateFullscreenDeck(stage);
     if (!stage && !activeHero) ensureTimedLyrics(track,Boolean(lyricsChoice && lyricsChoice!=='yandex'));
     syncLyricTools(stage,false,track);
     syncLyricTools(activeHero,true,track);
     if (regular) syncLyricTools(regular,false,fullscreenTrack(null,discordTrack(regular)),true);
     const lyricRoot=stageLyrics || (waveLyrics?.hasAttribute('data-visible') ? waveLyrics : null);
-    syncLyrics(lyricRoot?.hasAttribute('data-ymc-lyrics-notice') ? null : lyricRoot);
+    if (lyricRoot?.hasAttribute('data-ymc-lyrics-exiting') || lyricRoot && lyricRoot===stage && !fullscreenTextOpen(stage)) {
+      cancelAnimationFrame(lyricFrame);
+      lyricFrame=undefined;
+    } else syncLyrics(lyricRoot?.hasAttribute('data-ymc-lyrics-notice') ? null : lyricRoot);
     syncPatternMount(fullscreen, stage && theme.fullscreenTheme ? stage : null);
     syncBeatPortrait(fullscreen);
     syncBottomBar(fullscreen);

@@ -48,6 +48,7 @@ const {chromium} = require('playwright');
       hero.innerHTML=`<div class="VibePlayerControls_root__fixture" style="position:absolute;left:6px;bottom:110px">
         <button type="button" class="VibePlayerControls_skipButton__fixture" data-test-id="PREVIOUS_TRACK_BUTTON">Предыдущая песня</button>
         <button type="button" class="VibePlayerControls_skipButton__fixture" data-test-id="NEXT_TRACK_BUTTON">Следующая песня</button>
+        <button type="button" data-ymmods="repeat" aria-label="Тректі қайталау">↻</button>
       </div>`;
       const clientStyles=document.createElement('style');
       clientStyles.textContent=`
@@ -110,13 +111,32 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>YMusicCustomizer.update({hideVibeControls:false}));
     await button.click();
     assert.match(await fill(button),transparent);
+    const repeat=page.locator('[data-ymmods="repeat"]');
+    await page.evaluate(()=>YMusicCustomizer.update({hideVibeRepeat:true}));
+    await repeat.waitFor({state:'hidden'});
+    await page.evaluate(()=>YMusicCustomizer.update({hideVibeRepeat:false}));
+    await repeat.waitFor();
+    const collection=page.getByText('Коллекция',{exact:true}).first();
+    await collection.evaluate(node=>{
+      navigator.mediaSession.playbackState='playing';
+      node.onclick=()=>node.dataset.clicked='true';
+      document.querySelector('[data-test-id="VIBE_PAGE"]').insertAdjacentHTML('beforeend',
+        '<div class="VibePage_vibeAnimation__test"><canvas style="position:fixed;inset:0;width:100%;height:100%;z-index:40"></canvas></div>');
+    });
+    await collection.click();
+    assert.equal(await collection.getAttribute('data-clicked'),'true');
+    await page.evaluate(()=>{
+      navigator.mediaSession.playbackState='paused';
+      document.querySelector('.VibePage_vibeAnimation__test').remove();
+      navigator.mediaSession.setPositionState({position:0,duration:20});
+    });
     const pane=page.locator('[data-ymc-wave-lyrics][data-visible]');
     const credit=page.locator('[data-ymc-wave-lyrics-host] > [data-ymc-lyrics-credit]');
     await credit.waitFor();
-    assert.equal(await credit.innerText(),'Текст Яндекс Музыки');
+    assert.equal(await credit.innerText(),'Текст Яндекс Музыки · тайминг строк');
     assert.equal(await pane.locator('[data-ymc-current-line]').count(),0);
     const pause=page.locator('[data-ymc-lyric-pause]');
-    await pause.waitFor({state:'hidden'});
+    await pause.locator('strong').getByText('2',{exact:true}).waitFor();
     assert.match(await credit.evaluate(el=>getComputedStyle(el).color),/^rgb\((\d+), \1, \1\)$/);
     const lyricsClearOfControls=side=>page.waitForFunction(side=>{
       const column=document.querySelector('[data-ymc-wave-lyrics-column]');
@@ -159,9 +179,9 @@ const {chromium} = require('playwright');
     });
     await page.locator('.ymc-lyric-word[data-keyword][data-sung]').waitFor();
     assert.notEqual(await keyword.evaluate(el=>getComputedStyle(el).color),idleInk);
-    assert.match(await keyword.evaluate(el=>getComputedStyle(el).filter),/drop-shadow/);
+    assert.notEqual(await keyword.evaluate(el=>getComputedStyle(el).textShadow),'none');
     await page.evaluate(()=>YMusicCustomizer.update({lyricAccentOutline:false}));
-    assert.equal(await keyword.evaluate(el=>getComputedStyle(el).filter),'none');
+    assert.equal(await keyword.evaluate(el=>getComputedStyle(el).textShadow),'none');
     await page.getByRole('button',{name:'Следующая песня'}).click();
     assert.equal(await page.evaluate(()=>window.transportClicks),1);
     const offset=page.locator('.ymc-lyrics-offset');
@@ -200,7 +220,7 @@ const {chromium} = require('playwright');
     }));
     await page.waitForFunction(()=>window.lastSeek===4.01);
     await pane.locator('[data-ymc-past] [data-keyword]').waitFor();
-    assert.equal(await credit.innerText(),'Текст Яндекс Музыки');
+    assert.equal(await credit.innerText(),'Текст Яндекс Музыки · тайминг строк');
     await page.evaluate(()=>{
       window.waveSonata.position=10;
       navigator.mediaSession.setPositionState({position:10,duration:20});
@@ -277,8 +297,8 @@ const {chromium} = require('playwright');
     await pane.getByText('Только строки LRCLIB',{exact:true}).first().waitFor();
     await nativeSettings.getByRole('button',{name:'Mornye',exact:true}).click();
     await nativeSettings.locator('input[type=file]').setInputFiles({
-      name:'lyrics.lrc',mimeType:'text/plain',
-      buffer:Buffer.from('[00:01.00]<00:01.00>Локальные <00:02.00>строки<00:03.00>\n[00:04.00]Строка без меток слов')
+      name:'lyrics.ttml',mimeType:'application/ttml+xml',
+      buffer:Buffer.from('<tt><body><p begin="4.5" end="11"><span begin="4.5" end="5">Локальные</span> <span begin="10" end="11">строки</span></p><p begin="12" end="15">Строка без меток слов</p></body></tt>')
     });
     await pane.getByText('Локальные строки',{exact:true}).first().waitFor();
     await page.evaluate(()=>YMusicCustomizer.update({wordSync:true}));
@@ -287,12 +307,20 @@ const {chromium} = require('playwright');
       navigator.mediaSession.setPositionState({position,duration:20});
       YMusicCustomizer.update({});
     },position);
-    await seekTo(1.5);
+    await seekTo(.5);
+    const dots=pause.locator(':scope > span:visible');
+    await pause.and(page.locator('[data-intro]:not([data-countdown])')).waitFor();
+    assert.equal(new Set(await dots.evaluateAll(nodes=>nodes.map(dot=>getComputedStyle(dot).translate))).size,3);
+    await seekTo(4.7);
     await pane.locator('[data-ymc-current-line] [data-timing=word]').waitFor({state:'attached',timeout:6000});
-    const mornyeCredit=await credit.innerText();
-    await seekTo(4.5);
+    assert.equal(await credit.innerText(),'Текст из файла · метки слов');
+    await seekTo(7);
+    await pause.waitFor();
+    assert.equal(await pause.locator(':scope > span:visible').count(),3);
+    assert.deepEqual(await dots.evaluateAll(nodes=>nodes.map(dot=>getComputedStyle(dot).translate)),['none','none','none']);
+    await seekTo(12.5);
     await pane.locator('[data-ymc-current-line]').filter({hasText:'Строка без меток слов'}).waitFor({state:'attached',timeout:6000});
-    assert.equal(await credit.innerText(),mornyeCredit);
+    assert.equal(await credit.innerText(),'Текст из файла · метки слов');
     await page.reload();
     assert.equal(await page.locator('[data-tab=lyrics]').textContent(),'Текст трека');
     if (process.env.YMC_TEST_FONT) {

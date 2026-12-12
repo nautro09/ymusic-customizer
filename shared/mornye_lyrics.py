@@ -10,13 +10,17 @@ from mornye.core.lyrics import fetch_lyrics_async
 
 PROVIDERS = ("apple", "binilyrics", "unison", "lrclib")
 LRC_LINE = re.compile(r"^\[\d+:\d+(?:\.\d+)?\]", re.MULTILINE)
-LRC_WORD = re.compile(r"<\d+:\d+(?:\.\d+)?>")
+LRC_WORD = re.compile(r"<(\d+:\d+(?:\.\d+)?)>([^<]*)")
 
 
 def timing_rank(lyrics):
     if not LRC_LINE.search(lyrics):
         return 0
-    return 2 if any(len(set(LRC_WORD.findall(line))) > 1 for line in lyrics.splitlines()) else 1
+    for line in lyrics.splitlines():
+        timings = {timestamp for timestamp, word in LRC_WORD.findall(line) if any(ch.isalnum() for ch in word)}
+        if len(timings) > 1:
+            return 2
+    return 1
 
 
 async def lookup_providers(track, album, timeout):
