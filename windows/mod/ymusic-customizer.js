@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.14.6 for Windows and macOS. MIT.
+ * YMusic Customizer v0.14.7 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.14.6';
+  const version = '0.14.7';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -8461,6 +8461,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.14.7', notes:['Новая вкладка «Текст трека» с порядком источников и отдельным оформлением для Моей волны и полного экрана.','В меню трека можно выбрать источник, импортировать LRC или TTML и поправить смещение. Модуль Mornye-Python подключается из настроек. Улучшена оценка времени слов по строкам.'], steps:['ymc-lyric-providers','ymc-lyric-mornye','ymc-full-lyrics','ymc-home-lyrics'] },
     { version:'0.14.6', notes:['Непрозрачность подложки предыдущего трека работает на всех панелях «Моей волны». Кнопка текста получила отдельные настройки подложки.','Полоса прокрутки текста скрыта и при переопределении оформления клиентом.'], steps:['ymc-home-buttons','ymc-home-lyrics'] },
     { version:'0.14.5', notes:['Полоса прокрутки текста на Моей волне скрыта. Прокрутка колёсиком и тачпадом доступна.'], steps:['ymc-home-lyrics'] },
     { version:'0.14.4', notes:['Кнопку смещения можно скрыть на каждом экране или связать её видимость с полным экраном.',

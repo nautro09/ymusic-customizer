@@ -10,13 +10,13 @@ const { chromium } = require('playwright');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      localStorage.setItem('ymc:last-version','0.14.6');
+      localStorage.setItem('ymc:last-version','0.14.7');
       localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true,
         fullscreenLayout:'wide', patternEnabled:true, hideCornerPromo:true, hideNavAvatar:true}));
     });
     await page.route('https://lrc.red/search.json?**', r => r.fulfill({json:{hits:[{title:'One',artist:'Artist',isrc:'XXABC1234567',duration:207}]}}));
     await page.route('https://lrc.red/s/XXABC1234567.ttml', r => r.fulfill({body:'<tt><body><p><span begin="1000ms" end="4.5">One</span> <span begin="10">two</span></p><p><span begin="20" end="24">Deep blue</span></p><p><span begin="50" end="54">Deep blue</span></p></body></tt>'}));
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../macos/demo.html')).href);
+    await page.goto(pathToFileURL(path.resolve(__dirname,process.argv.includes('--windows') ? '../windows/demo.html' : '../macos/demo.html')).href);
     await page.locator('[data-ymc-launcher]').waitFor();
     await page.evaluate(() => {
       navigator.mediaSession.metadata = new MediaMetadata({title:'One',artist:'Artist'});
@@ -166,7 +166,7 @@ const { chromium } = require('playwright');
     })));
     assert.match(stable,/Next line/,'a minor clock correction keeps the active phrase');
     await page.evaluate(() => {
-      const row=document.querySelector('[data-test-id=SYNC_LYRICS_LINE]:last-child');
+      const row=[...document.querySelectorAll('[data-test-id=SYNC_LYRICS_LINE]')].find(row=>row.__reactFiber$test?.key==='12:16');
       row.remove();
       navigator.mediaSession.playbackState='paused';
       navigator.mediaSession.setPositionState({position:2.1,duration:207});
