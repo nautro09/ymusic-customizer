@@ -7,7 +7,10 @@ const path = require('node:path');
 const { promisify } = require('node:util');
 
 const run = promisify(execFile);
-const VERSION = '0.14.8';
+const VERSION = '0.15.0';
+const attachPlugins = /* YMC_PLUGINS */ null;
+const localCatalog = /* YMC_LOCAL_CATALOG */ null;
+const pluginKey = /* YMC_PLUGIN_KEY */ null;
 const attachMornye = /* YMC_MORNYE_MAIN */ null;
 const RELEASES = 'https://github.com/nautro09/ymusic-customizer/releases';
 const LATEST = RELEASES + '/latest/download/';
@@ -105,6 +108,12 @@ function attachUpdater(app, ipcMain, trusted) {
   const packageName = PACKAGE[process.platform];
   if (!packageName) return;
   attachMornye?.(app, ipcMain, trusted);
+  attachPlugins?.(app, ipcMain, trusted, { key: pluginKey || KEY, local: localCatalog, download, releases: RELEASES });
+  if (localCatalog) {
+    ipcMain.handle('ymc:update:check', () => ({ available: false, version: VERSION }));
+    ipcMain.handle('ymc:update:install', () => ({ error: 'Локальная сборка' }));
+    return;
+  }
   let request;
   let installing = false;
   let selected;

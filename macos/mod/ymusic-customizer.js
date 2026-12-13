@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.14.8 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.0 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.14.8';
+  const version = '0.15.0';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -89,11 +89,11 @@
     ] }
   };
   const smartGroups = Object.keys(SMART_GROUPS);
-  const lyricSourceNames = Object.freeze({red:'lrc.red',plus:'Lyrics+',lrclib:'LRCLIB',yandex:'Яндекс Музыка',mornye:'Mornye'});
+  const lyricSourceNames = Object.freeze({replacement:'F_ckCensor',red:'lrc.red',plus:'Lyrics+',lrclib:'LRCLIB',yandex:'Яндекс Музыка',mornye:'Mornye'});
   const lyricSourceOrder = Object.keys(lyricSourceNames);
   const DEFAULT = Object.freeze({
     fullscreenTheme: true, fullscreenGlass: false, fullscreenLayout: 'native', fullscreenDesign: 'cards',
-    wordSync: false, lyricPredict: true, lyricAttribution: false, lyricPauseDots: false, lyricPauseDefaults: 2, lyricPauseSync: true, lyricSkipSync: true,
+    wordSync: false, lyricPredict: true, lyricAttribution: false, lyricNotice: false, lyricPauseDots: false, lyricPauseDefaults: 2, lyricPauseSync: true, lyricSkipSync: true,
     lyricSources:lyricSourceOrder.join(','),
     lyricOffsetButton:true, waveLyricOffsetButton:true, waveOffsetButtonSame:true,
     waveLyricsButton: true, waveLyricsSame: true, waveLyricSide: 'right', lyricSide:'right', fullscreenCover:'auto',
@@ -423,6 +423,7 @@
     const value = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
     const safe = { ...DEFAULT };
     const sources = typeof value.lyricSources==='string' ? value.lyricSources.split(',').filter(id=>lyricSourceOrder.includes(id)) : [];
+    if (!sources.includes("replacement")) sources.unshift("replacement");
     safe.lyricSources = [...new Set([...sources,...lyricSourceOrder])].join(',');
     for (const key of COLORS) {
       const raw = value[key];
@@ -444,7 +445,7 @@
     // Imported 0.7.0 themes retain an effect after the old animation and contour are replaced.
     if (['mist', 'ribbons', 'orbits'].includes(value.waveStyle)) safe.waveStyle = 'custom';
     if (value.portraitEffect === 'ribbon') safe.portraitEffect = 'bloom';
-    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'lyricAccentOutline', 'lyricPredict', 'lyricAttribution', 'lyricPauseDots', 'lyricPauseSync', 'lyricSkipSync', 'waveLyricsButton', 'waveLyricsSame', 'lyricOffsetButton', 'waveLyricOffsetButton', 'waveOffsetButtonSame', 'lyricCustomColors','waveLyricCustomColors', ...Object.keys(DEFAULT).filter(key => /^full[A-Z]/.test(key)), 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
+    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'lyricAccentOutline', 'lyricPredict', 'lyricAttribution', 'lyricNotice', 'lyricPauseDots', 'lyricPauseSync', 'lyricSkipSync', 'waveLyricsButton', 'waveLyricsSame', 'lyricOffsetButton', 'waveLyricOffsetButton', 'waveOffsetButtonSame', 'lyricCustomColors','waveLyricCustomColors', ...Object.keys(DEFAULT).filter(key => /^full[A-Z]/.test(key)), 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
       if (typeof value[key] === 'boolean') safe[key] = value[key];
     }
     for (const key of ['hideVibePrevious','hideVibeNext']) {
@@ -2477,21 +2478,23 @@
 
   function lyricAccentColor(base, surfaces, sung, custom) {
     const color=tintedInk(base,surfaces);
-    // Contrast correction can push both text and accent to the same white or black.
-    const distinct=candidate=>[1,3,5].some(i=>
-      Math.abs(parseInt(candidate.slice(i,i+2),16)-parseInt(sung.slice(i,i+2),16))>=68);
-    if (custom || distinct(color)) return color;
-    const hue=hueOf(...rgb(base).split(',').map(Number));
-    const bright=luminance(sung)>.4;
-    const alternatives=bright ? ['#FFBC54','#53DEFF'] : ['#7431BE','#006287'];
-    if (hue.saturation>.1) alternatives.unshift(coverTone(hue,.95,bright ? .65 : .35));
-    for (const minimum of [4.5,3]) {
-      for (const alternative of alternatives) {
-        const candidate=tintedInk(alternative,surfaces,minimum);
-        if (distinct(candidate) && surfaces.every(surface=>contrastRatio(candidate,surface)>=minimum)) return candidate;
-      }
+    if (custom) return color;
+    const channels=hex=>rgb(hex).split(',').map(Number);
+    const tones=[base,...surfaces].map(hex=>hueOf(...channels(hex)));
+    const tone=tones[0].chroma>.045 ? tones[0] : tones.reduce((a,b)=>a.chroma>b.chroma ? a : b);
+    const saturation=tone.chroma<.025 ? 0 : Math.min(.98,.36+tone.saturation*.65);
+    const text=channels(sung), seed=channels(base);
+    let best=color, score=-Infinity;
+    for (let step=2;step<=38;step++) {
+      const candidate=coverTone(tone,saturation,step/40);
+      const contrast=Math.min(...surfaces.map(bg=>contrastRatio(candidate,bg)));
+      if (contrast<3) continue;
+      const values=channels(candidate);
+      const distance=target=>Math.hypot(...values.map((v,i)=>v-target[i]));
+      const rank=Math.min(contrast,4.5)*22+Math.min(distance(text),118)-distance(seed)*.16;
+      if (rank>score) {best=candidate;score=rank;}
     }
-    return color;
+    return best;
   }
 
   function lyricAppearanceStyles(t,root,paint,wave = false) {
@@ -2603,6 +2606,7 @@
     .ymc-lyrics-offset input[type=range]{width:100%;margin:0}
     .ymc-lyrics-offset label[data-offset-control]{display:flex;align-items:center;gap:4px;grid-column:1 / span 2;font-variant-numeric:tabular-nums}
     .ymc-lyrics-offset input[type=number]{inline-size:70px;min-inline-size:0;padding:4px;color:inherit;background:#ffffff1a;border:0;border-radius:6px}
+    [data-ymc-lyrics-credit][hidden]{display:none!important}
     [data-ymc-lyrics-credit]{position:absolute;inset:auto 4% max(8px,2dvh) auto;z-index:5;pointer-events:none;
       max-width:min(38ch,40%);text-align:end;font:500 12px/1.4 system-ui;color:var(--ymc-credit-ink,#aaa)}
     [data-ymc-lyrics-credit][data-leading]{inset-inline:4% auto;text-align:start}
@@ -2800,6 +2804,9 @@
       const primary = paint(ink), secondary = paint(subtext);
       return `
       --ym-controls-color-primary-text-enabled:${primary} !important;
+      --ym-controls-color-primary-text-hovered:${primary} !important;
+      --ym-controls-color-primary-text-pressed:${primary} !important;
+      --ym-controls-color-secondary-text-pressed:${primary} !important;
       --ym-controls-color-primary-text-enabled_variant:${primary} !important;
       --ym-controls-color-secondary-text-enabled:${secondary} !important;
       --ym-controls-color-secondary-text-enabled_variant:${secondary} !important;
@@ -2826,6 +2833,7 @@
         --ym-background-color-primary-enabled-vibe:transparent !important;
         --ym-background-color-primary-enabled-player:${paint(rgba(player, t.panelOpacity))} !important;
         --ym-background-color-primary-enabled-popover:${paint(t.panel)} !important;
+        --ym-background-color-primary-enabled-tooltip:${paint(t.panel)} !important;
         --ym-background-color-primary-enabled-menu:${paint(t.panel)} !important;
       }
       ${scoped('body')} {
@@ -2837,6 +2845,11 @@
         background-repeat:no-repeat !important;
         background-attachment:fixed !important;
         ${FONTS[t.font] ? `font-family:${FONTS[t.font]} !important;` : ''}
+      }
+      ${scoped('[role="tooltip"], [class*="Tooltip_root__"], [class*="TooltipWithTitle_root__"]')} {
+        background-color:${paint(t.panel)} !important;
+        color:${paint(tintedInk(t.text,[t.panel]))} !important;
+        ${textTokens(tintedInk(t.text,[t.panel]),tintedInk(t.textSecondary,[t.panel]))}
       }
       ${scoped(SELECTOR.surface + ', [class*="VibePage_root__"]')} { background:transparent !important; }
       ${smartText ? `
@@ -2902,7 +2915,8 @@
         ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT} {
           --ymc-fit-portrait:1;
         }
-        ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT}[data-ymc-wave-art] { transform-origin:center bottom }
+        ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT}[data-ymc-wave-art] { transform-origin:center bottom;pointer-events:none }
+        ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT}[data-ymc-wave-art] img {object-fit:contain!important;object-position:center bottom!important;pointer-events:auto}
         ` : ''}
       ${portrait !== 'none' ? `${scoped(SELECTOR.portrait)} { filter:${portraitRule} !important; }` : ''}
       ${hasBeatAura(t) ? `${scoped(SELECTOR.portrait + '[data-ymc-beat-portrait]')} { filter:url(#ymc-portrait-beat) !important; }` : ''}
@@ -6400,6 +6414,13 @@
     #ymc-editor[data-pick-filter] [data-pane] > :not(section,.settings-group),
     #ymc-editor[data-pick-filter] .settings-group:not(:has([data-picked])){display:none!important}
     .tabs{flex-wrap:wrap}
+    .plugin-card{padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--control)}
+    .plugin-card .line>h3{font-size:16px;text-transform:none;color:inherit;letter-spacing:normal}
+    .plugin-card .line>h3,.plugin-card .line>span{margin:0 auto 0 0;overflow-wrap:anywhere}
+    .plugin-card [data-settings],.plugin-card [data-info]{border-top:1px solid var(--border);padding-top:12px;margin-top:12px}
+    .plugin-card [data-exceptions]{margin:8px 0 16px}
+    .plugin-card [data-plugin-action="remove"]{color:var(--fg);background:color-mix(in srgb,#d94444 17%,transparent)}
+    .plugin-card [data-check]:empty{display:none}
     .settings-section{border:1px solid var(--border);border-radius:12px;background:var(--control);margin:7px 0;padding:0;overflow:clip}
     .settings-section[data-feature]{border-color:color-mix(in srgb,var(--accent) 33%,var(--border))}
     .settings-heading{display:flex;align-items:center;gap:10px;padding-inline-end:12px}
@@ -6639,6 +6660,7 @@
   const whenAvailable = (key, enable, content) => `<div class="settings-fold" data-available="${key}" data-enable="${enable}">
     <div class="settings-inner">${content}</div></div>`;
   const PANES = {
+    plugins: ['Плагины', 'Дополнительные возможности для этого устройства.'],
     fullscreen: ['Полный экран', 'Оформление полноэкранного плеера.'],
     lyrics: ['Текст трека', 'Источники, синхронизация и оформление текста.'],
     theme: ['Тема', 'Цвета по обложке, эквалайзер и узоры на фоне.'],
@@ -6684,7 +6706,7 @@
           <nav class="tabs" aria-label="Вкладки Customizer">
             <button class="btn" data-tab="theme">Тема</button><button class="btn" data-tab="layout">Главная</button>
             <button class="btn" data-tab="player">Плеер</button><button class="btn" data-tab="playlists">Плейлисты</button>
-            <button class="btn" data-tab="fullscreen">Полный экран</button><button class="btn" data-tab="lyrics">Текст трека</button><button class="btn" data-tab="library">Магазин и CSS</button>
+            <button class="btn" data-tab="fullscreen">Полный экран</button><button class="btn" data-tab="lyrics">Текст трека</button><button class="btn" data-tab="library">Магазин и CSS</button><button class="btn" data-tab="plugins">Плагины</button>
           </nav>
           <div class="editor-tools">
             <input id="ymc-settings-search" type="search" aria-label="Поиск настроек" placeholder="Найти настройку">
@@ -7149,17 +7171,14 @@
             <p class="muted">Customizer ищет метки отдельных слов по порядку. Если их нет, показывает построчный результат или обычный текст. Источник можно сменить в меню трека «⋯».</p>
             <ol id="ymc-lyric-source-order"></ol>
           </section>
-          <section id="ymc-lyric-mornye"><h3>Модуль Mornye-Python</h3>
-            <button type="button" class="btn" id="ymc-mornye-save">Подключить Mornye</button>
-            <p class="muted" id="ymc-mornye-status" role="status">Модуль устанавливается один раз из Customizer.</p>
-          </section>
           <section id="ymc-full-lyrics"><h3>Синхронизация и полный экран</h3>
             ${check('fullLyrics','Кнопка текста в полном экране')}
             ${check('lyricOffsetButton','Разрешить смещение текста')}
             ${lyricOptions('lyricSide','Сторона текста',{right:'Справа',left:'Слева'})}
             ${check('wordSync','Подсвечивать слова в такт вокалу')}
             ${check('lyricPredict','Предсказывать длительность слов по строкам и темпу песни')}
-            ${check('lyricAttribution','Показывать источник текста на экране')}
+            ${check('lyricAttribution','Показывать источник текста и тип синхронизации')}
+            ${check('lyricNotice','Показывать панель поиска и импорта, если текста нет')}
             ${check('lyricPauseSync','Пересинхронизировать при паузе и продолжении')}
             ${check('lyricSkipSync','Пересинхронизировать при смене трека')}
             ${check('lyricHold','Свечение на протяжных словах')}
@@ -7282,6 +7301,18 @@
             ${whenAvailable('playlistSearchFill', 'playlistSearchCustom', `
               <div class="grid">${swatch('playlistSearchFill', 'Подложка поиска')}${swatch('playlistSearchText', 'Текст поиска')}</div>
               ${range('playlistSearchOpacity', 'Непрозрачность подложки')}${range('playlistSearchRound', 'Скругление поиска')}`)}
+          </section>
+        </div>
+        <div data-pane="plugins" hidden>
+          ${paneIntro('plugins')}
+          <div id="ymc-plugins"></div>
+          <section class="plugin-card" id="ymc-lyric-mornye">
+            <div class="line"><h3>Mornye</h3>
+              <button type="button" class="btn" id="ymc-mornye-info" aria-label="О плагине Mornye" aria-expanded="false" aria-controls="ymc-mornye-description">ⓘ</button>
+              <button type="button" class="btn" id="ymc-mornye-save">Подключить Mornye</button>
+            </div>
+            <p class="muted" id="ymc-mornye-status" role="status">Модуль устанавливается один раз из Customizer.</p>
+            <p id="ymc-mornye-description" hidden>Дополнительный модуль поиска синхронизированного текста. Устанавливается на устройство и обращается к внешним источникам по данным трека. Приоритет меняется в разделе «Текст трека».</p>
           </section>
         </div>
         <div data-pane="library" hidden>
@@ -8086,7 +8117,7 @@
       [SELECTOR.cards,'theme-surfaces theme-fonts home-motion']
     ];
     const waveTargets=waveKeys.map(key=>[key,key==='Lyrics' ? VIBE_LYRICS_BUTTON : VIBE_VISIBILITY['hideVibe'+key]]);
-    const textSections=['home-lyrics','full-lyrics','lyric-providers','lyric-mornye'];
+    const textSections=['home-lyrics','full-lyrics','lyric-providers'];
     const sharedLyrics=[...$('ymc-full-lyrics').querySelectorAll('[data-prop]')]
       .map(control=>control.dataset.prop).filter(key=>!['fullLyrics','lyricSide'].includes(key));
     const trackFields=['hideVibeTrack','vibeTrackOpacity','vibeTrackLayout'];
@@ -8415,7 +8446,7 @@
     const useMedia = Number.isFinite(media?.duration) && media.duration > 0;
     const useModel = model.duration > 0 && Number.isFinite(model.position);
     return {
-      ...track, trackId, albumId, album: session?.metadata?.album || model.entity?.albums?.[0]?.title || '',
+      ...track, trackId, albumId, recording: installedPlugins.get('fckcensor')?.recording(trackId), album: session?.metadata?.album || model.entity?.albums?.[0]?.title || '',
       playing: session?.playbackState === 'playing' || (session?.playbackState !== 'paused' && track.playing),
       position: useModel ? model.position : useMedia ? media.currentTime : range?.valueAsNumber - min,
       duration: useModel ? model.duration : useMedia ? media.duration : Number(range?.max) - min
@@ -8564,6 +8595,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.15.0', notes:['Плагины F_ckCensor и Mornye, поиск и рекомендации восстановленных записей.','Настройки пустой панели текста и источников, масштаб портрета и контраст подсказок.'], steps:['ymc-full-lyrics','ymc-home-lyrics'] },
     { version:'0.14.8', notes:['Отключаемые точки при паузе в середине текста, увеличенный портрет и плавное появление текста.','Точный поиск настроек кнопок и исправление акцентных слов.'], steps:['ymc-full-lyrics','ymc-home-lyrics','ymc-settings-search'] },
     { version:'0.14.7', notes:['Новая вкладка «Текст трека» с порядком источников и отдельным оформлением для Моей волны и полного экрана.','В меню трека можно выбрать источник, импортировать LRC или TTML и поправить смещение. Модуль Mornye-Python подключается из настроек. Улучшена оценка времени слов по строкам.'], steps:['ymc-lyric-providers','ymc-lyric-mornye','ymc-full-lyrics','ymc-home-lyrics'] },
     { version:'0.14.6', notes:['Непрозрачность подложки предыдущего трека работает на всех панелях «Моей волны». Кнопка текста получила отдельные настройки подложки.','Полоса прокрутки текста скрыта и при переопределении оформления клиентом.'], steps:['ymc-home-buttons','ymc-home-lyrics'] },
@@ -8982,6 +9014,148 @@
     }
   }
 
+  const pluginCatalog = [{
+    id: 'fckcensor', title: 'F_ckCensor',
+    description: 'Возвращает оригинальные записи и удалённые релизы из базы замен.',
+    upstream: 'https://github.com/S4YN3X/F_ckCensor',
+    settings: {
+      enabled: 'Включить плагин',
+      replace: 'Заменять цензурированные версии',
+      restore: 'Показывать удалённые релизы',
+      downloads: 'Заменять скачанные треки при наличии сети',
+      search: 'Искать удалённые треки, альбомы и артистов',
+      wave: 'Добавлять удалённые треки в «Мою волну»'
+    }
+  }];
+  const installedPlugins = new Map();
+  function setupPlugins() {
+    const factories = new Map();
+    window.ymcRegisterPlugin = (id, factory) => factories.set(id, factory);
+    for (const plugin of pluginCatalog) {
+      const { id, title } = plugin;
+      const card = document.createElement('section');
+      card.id = 'ymc-plugin-' + id;
+      card.className = 'plugin-card';
+      card.innerHTML = `
+        <div class="line"><h3>${title}</h3>
+          <button class="btn" data-plugin-action="info" aria-label="О плагине ${title}" aria-expanded="false" hidden>ⓘ</button>
+          <button class="btn primary" data-plugin-action="install" data-find="${title}">Установить</button>
+          <button class="btn" data-plugin-action="settings" aria-expanded="false" hidden>Настройки</button>
+        </div>
+        <p class="muted" data-status role="status"></p>
+        <div data-info hidden><p>${plugin.description}</p>
+          <div class="buttons"><a class="btn" target="_blank" rel="noopener noreferrer" href="https://github.com/nautro09/ymusic-customizer/tree/main/plugins/${id}">Адаптация</a>
+          <a class="btn" target="_blank" rel="noopener noreferrer" href="${plugin.upstream}">Исходный проект</a></div>
+        </div>
+        <div data-settings hidden>
+          ${Object.entries(plugin.settings).map(([name,label]) =>
+            '<div class="line"><label for="'+id+'-'+name+'">'+label+'</label><input id="'+id+'-'+name+'" type="checkbox" data-option="'+name+'"></div>').join('')}
+          ${id==='fckcensor' ? '<p class="muted">Удалённые записи в плейлистах сохраняются только на этом устройстве. Для поиска и «Моей волны» включи показ удалённых релизов. При подборе учитываются исполнители из волны, лайки и пропуски на этом устройстве.</p>' : ''}
+          <div class="buttons"><button class="btn" data-plugin-action="update">Обновить базу замен</button>
+          <button class="btn" data-plugin-action="check">Проверить текущий трек</button></div>
+          <p role="status" data-check></p>
+          <h3>Исключения для треков</h3><div data-exceptions></div>
+          <button class="btn" data-plugin-action="remove">Удалить с устройства</button>
+        </div>`;
+      $('ymc-plugins').append(card);
+      const find = selector => card.querySelector(selector);
+      const action = name => find('[data-plugin-action="'+name+'"]');
+      const status = find('[data-status]');
+      const invoke = async command => {
+        if (!discordBridge?.plugin) throw Error('Для плагинов нужен загрузчик Customizer с поддержкой плагинов.');
+        const result = await discordBridge.plugin(command, id);
+        if (result?.error) throw Error(result.error);
+        return result;
+      };
+      const cache = (mode, value) => localStorageRequest('backgrounds', mode === 'read' ? 'readonly' : 'readwrite',
+        store => {
+          const key = 'plugin:' + id;
+          if (mode === 'read') return store.get(key);
+          return mode === 'write' ? store.put(value,key) : store.delete(key);
+        });
+      let instance, version, busy = false;
+      function redraw() {
+        action('install').hidden = Boolean(instance);
+        action('settings').hidden = action('info').hidden = !instance;
+        status.textContent = instance ? 'v' + version + ' · ' + instance.status() : plugin.description;
+        if (!instance) return;
+        for (const input of card.querySelectorAll('[data-option]')) input.checked = instance.settings[input.dataset.option];
+        const list = find('[data-exceptions]');
+        list.replaceChildren();
+        for (const [trackId, label] of Object.entries(instance.settings.exceptions)) {
+          const row = document.createElement('div');
+          row.className = 'line';
+          const name = document.createElement('span');
+          name.textContent = label;
+          const reset = document.createElement('button');
+          reset.className = 'btn';
+          reset.textContent = 'Сбросить';
+          reset.onclick = () => instance.reset(trackId);
+          row.append(name,reset);
+          list.append(row);
+        }
+        if (!list.childElementCount) list.textContent = 'Для всех треков действует автоматический выбор.';
+        find('[data-check]').textContent = '';
+        refresh(false);
+      }
+      async function run(command) {
+        if (busy) return;
+        busy = true;
+        card.inert = true;
+        try {
+          if (command === 'update') return await instance.update();
+          if (command === 'check') {
+            find('[data-check]').textContent = instance.diagnose();
+            return;
+          }
+          if (command === 'info' || command === 'settings') {
+            const panel = find('[data-'+command+']');
+            panel.hidden = !panel.hidden;
+            action(command).setAttribute('aria-expanded', String(!panel.hidden));
+            return;
+          }
+          const result = await invoke(command);
+          if (result.installed) {
+            version = result.version;
+            instance = factories.get(id)({
+              database: () => invoke('database'), cache, changed:redraw, media:currentMedia,
+              track: () => discordTrack(nativePlayer())
+            });
+            installedPlugins.set(id,instance);
+          } else if (command === 'remove') {
+            installedPlugins.delete(id);
+            factories.delete(id);
+            const old = instance;
+            instance = null;
+            for (const name of ['info','settings']) {
+              find('[data-'+name+']').hidden = true;
+              action(name).setAttribute('aria-expanded','false');
+            }
+            redraw();
+            await old.dispose();
+            refresh(false);
+          }
+          redraw();
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          busy = false;
+          card.inert = false;
+        }
+      }
+      card.addEventListener('click', event => {
+        const button = event.target.closest('[data-plugin-action]');
+        if (button) run(button.dataset.pluginAction);
+      });
+      card.addEventListener('change', event => {
+        const input = event.target;
+        if (input.dataset.option) instance.set(input.dataset.option,input.checked);
+      });
+      run('load');
+    }
+  }
+
+
   function setupUpdates() {
     if (!discordBridge?.checkUpdate || !discordBridge?.installUpdate) return;
     const trigger = $('ymc-update-summary'), label = $('ymc-update-label'), card = $('ymc-update-card');
@@ -9386,9 +9560,9 @@
   const importedLyricKey=key=>'file:'+key;
   const fetchImportedLyrics=track=>localStorageRequest('lyrics','readonly',store=>
     store.get(importedLyricKey(timedLyricKey(track)))).catch(()=>[]);
-  const lyricSourceName=id=>id==='file' ? 'Из файла' : lyricSourceNames[id];
+  const lyricSourceName=id=>id==='replacement' ? 'F_ckCensor' : id==='file' ? 'Из файла' : lyricSourceNames[id];
   const lyricOrigin=id=>id==='file' ? 'Текст из файла' : id==='yandex' ? 'Текст Яндекс Музыки' :
-    'Текст '+(lyricSourceNames[id] || 'внешнего источника');
+    'Текст '+(lyricSourceName(id) || 'внешнего источника');
 
   // Durations are relative vocal units, converted to seconds for each phrase.
   const shortLyricWords=new Set(('в во с со к ко из за на по под от до у о об и а но да не бы же ли что '+
@@ -9713,17 +9887,24 @@
     return boundary+(time-state.resume)*state.rate;
   }
 
-  const lyricProviders={file:fetchImportedLyrics,red:fetchRedLyrics,plus:fetchPlusLyrics,lrclib:fetchLrclibLyrics,mornye:fetchMornyeLyrics};
+  async function replacementLyrics(track, signal) {
+    const source = track.recording?.lyrics;
+    if (!source?.url.startsWith('https://')) return [];
+    const raw = await (await getLyricsResponse(source.url,signal)).text();
+    return source.sync ? parseLyricLrc(raw) : parsePlainLyrics(raw);
+  }
+  const lyricProviders={replacement:replacementLyrics,file:fetchImportedLyrics,red:fetchRedLyrics,plus:fetchPlusLyrics,lrclib:fetchLrclibLyrics,mornye:fetchMornyeLyrics};
   const hasLyricWordTiming=lines=>lines.some(line=>line.words.some(word=>word.start>line.words[0].start));
   const lyricResultCache=new Map();
   const noLyricLines=Object.freeze([]);
   let lyricsRequest, lyricsLookupComplete=false, lyricsTrack='', lyricsChoice='', lyricsActiveSource='',
     lyricPlan='', lyricResults=new Map(), timedLines=noLyricLines, lyricView, lyricFrame;
   function timedLyricKey(track) {
+    if (track?.recording) return 'recording:'+track.trackId+':'+track.recording.key;
     return track?.trackId ? 'id:'+track.trackId : track?.title && track.artist ?
       JSON.stringify([lyricKey(track.title),lyricKey(track.artist),lyricKey(track.album),Math.round(track.duration)||0]) : '';
   }
-  function ensureTimedLyrics(track,needed,native='missing') {
+  function ensureTimedLyrics(track,needed,native='missing',nativeText) {
     const key=timedLyricKey(track);
     if (key!==lyricsTrack) {
       lyricsRequest?.abort();
@@ -9740,12 +9921,19 @@
       }
     }
     if (!key || !needed) return;
+    // A replacement may reuse the native words, never the timestamps of a different edit.
+    if (track.recording && native==='ready' && !lyricResults.has('yandex')) {
+      const lines=typeof nativeText==='function' ? parsePlainLyrics(nativeText()) : [];
+      if (lines.length) lyricResults.set('yandex',{lines,wordTiming:false});
+    }
+    if (track.recording) native='missing';
     const plan=lyricsChoice || 'file,'+theme.lyricSources;
     if (plan!==lyricPlan) {
       lyricsRequest?.abort();
       lyricsRequest=null;
       lyricsLookupComplete=false;
       lyricPlan=plan;
+      if (track.recording) {timedLines=noLyricLines;lyricsActiveSource='';}
     }
     const accept=(source,lines)=>{
       lyricsActiveSource=source;
@@ -9757,7 +9945,8 @@
       if (!fallback || rank>fallback.rank) fallback={source,lines,rank};
     };
     for (const source of plan.split(',')) {
-      if (source==='yandex') {
+      if (source==='replacement' && !track.recording?.lyrics) continue;
+      if (source==='yandex' && !track.recording) {
         if (lyricsChoice==='yandex') {
           if (native==='pending') return;
           if (native==='ready') return accept(source,noLyricLines);
@@ -9767,19 +9956,27 @@
       }
       if (lyricResults.has(source)) {
         const {lines,wordTiming}=lyricResults.get(source);
-        if (wordTiming || lyricsChoice && lines.length) return accept(source,lines);
+        if (wordTiming || (lyricsChoice || track.recording) && lines.length) return accept(source,lines);
         if (lines.length) remember(source,lines,lines.some(line=>Number.isFinite(line.start)) ? 1 : 0);
         continue;
       }
       if (lyricsRequest) return;
-      if (source!=='mornye' && source!=='file' && (!track.title || !track.artist)) continue;
+      if (source==='yandex') continue;
+      if (source!=='mornye' && source!=='file' && source!=='replacement' && (!track.title || !track.artist)) continue;
       if (fallback && (!lyricsActiveSource || lyricFallbackRank()<fallback.rank)) {
         lyricsActiveSource=fallback.source;
         timedLines=fallback.lines;
       }
       const controller=lyricsRequest=new AbortController();
       lyricProviders[source](track,AbortSignal.any([controller.signal,AbortSignal.timeout(source==='mornye' ? 17000 : 6000)]))
-        .then(lines=>({lines:Array.isArray(lines) ? lines : []}),error=>({lines:[],error:source==='mornye' ? error?.message : ''}))
+        .then(lines=>{
+          if (!Array.isArray(lines)) return {lines:[]};
+          // Metadata matches cannot prove that two recordings have the same edit.
+          if (track.recording && source!=='file' && source!=='replacement') {
+            return {lines:parsePlainLyrics(lines.map(line=>line.text).join('\n'))};
+          }
+          return {lines};
+        },error=>({lines:[],error:source==='mornye' ? error?.message : ''}))
         .then(result=>{
           if (controller.signal.aborted) return;
           lyricsRequest=null;
@@ -9815,17 +10012,20 @@
     section.className='ymc-lyrics-source-actions';
     section.innerHTML='<button data-mornye-search type="button">Найти через модуль Mornye</button>'+
       '<button data-lyric-import type="button">Импортировать LRC или TTML</button><input type="file" accept=".lrc,.ttml" hidden>'+
-      '<p role="status">При первом запуске Customizer предложит подключить модуль.</p>';
+      '<p role="status">Подключить Mornye можно в разделе «Плагины».</p>';
     const file=section.querySelector('input'), status=section.querySelector('p');
     const search=section.querySelector('[data-mornye-search]');
     section.querySelector('[data-lyric-import]').onclick=()=>file.click();
     search.onclick=async()=>{
       const current=timedLyricKey(typeof track==='function' ? track() : track);
       search.disabled=true;
-      setText(status,'Подключаю модуль Mornye…');
-      const result=await installMornye();
+      const result=await mornyeBridge()?.mornyeStatus?.().catch(()=>null);
+      if (!result?.ready) {
+        setText(status,'Подключи Mornye в разделе «Плагины».');
+        search.disabled=false;
+        return;
+      }
       search.disabled=false;
-      if (!result?.ready) { setText(status,result?.error || 'Обнови установку Customizer для подключения модуля.'); return; }
       if (lyricsTrack!==current) {
         setText(status,'Трек сменился. Нажми ещё раз для поиска.');
         return;
@@ -10241,7 +10441,7 @@
     const key=timedLyricKey(track);
     const external=root?.hasAttribute('data-ymc-fallback-lyrics') || root?.hasAttribute('data-ymc-wave-fallback');
     const customScroller=Boolean(wave || external);
-    const identity = JSON.stringify([track.trackId,track.title,track.artist]);
+    const identity = JSON.stringify([track.trackId,track.title,track.artist,track.recording?.key]);
     const data = getLyricRows(root,identity);
     const nativeRow = data.rows.find(entry=>entry.row.matches('[class*="SyncLyricsScroller_line_active__"]'));
     if (!wave && !external) setFullscreenLyricSwiper((nativeRow || data.rows[0])?.row.closest('.swiper')?.swiper);
@@ -10252,12 +10452,13 @@
     const model = discordPlayerState?.entityMeta?.title === track.title ? discordPlayerState : null;
     const readSession=()=>lyricSessionPosition?.title===track.title && lyricSessionPosition?.artist===track.artist ? lyricSessionPosition : null;
     const session=readSession();
-    const duration=Number(model?.duration) || Number(model?.entityMeta?.durationMs)/1000 || session?.duration || track.duration;
+    const replacementMedia = track.recording && currentMedia();
+    const duration=replacementMedia?.duration || Number(model?.duration) || Number(model?.entityMeta?.durationMs)/1000 || session?.duration || track.duration;
     const matchesDuration = media => Number.isFinite(media?.duration) && media.duration>0 &&
       (!(duration>0) || Math.abs(media.duration-duration)<2.5);
     const audio=audioCandidates().filter(matchesDuration);
     const modelPosition=model?.position ?? session?.position;
-    const media=audio.find(item=>!item.paused && (!Number.isFinite(modelPosition) ||
+    const media=replacementMedia || audio.find(item=>!item.paused && (!Number.isFinite(modelPosition) ||
       Math.abs(item.currentTime-modelPosition)<4)) ||
       audio.find(item=>item.paused && Number.isFinite(modelPosition) && Math.abs(item.currentTime-modelPosition)<.8) ||
       (audio.length===1 && !Number.isFinite(modelPosition) ? audio[0] : null);
@@ -10658,6 +10859,12 @@
     }
     return externalLyricsOutput;
   }
+  const plainRows = new WeakMap();
+  function plainRecordingRows(lines) {
+    if (!lines?.length) return null;
+    if (!plainRows.has(lines)) plainRows.set(lines, lines.map(({text})=>({text,fromSec:NaN,toSec:NaN})));
+    return plainRows.get(lines);
+  }
   const usableWaveLines=lines=>Boolean(lines?.some(line=>meaningfulLyric(line.text) && Number.isFinite(line.fromSec)));
   function syncWaveLyrics(hero,track) {
     if (waveLyricsHero!==hero) {
@@ -10720,10 +10927,11 @@
     const canLoad=Boolean(lyrics && id!=null && entity.isSyncLyricsAvailable);
     const nativeLines=canLoad && String(lyrics.currentTrackId)===String(id) && lyrics.isResolved ? lyrics.lines : null;
     const resolvedNative=!canLoad || Boolean(nativeLines) || waveLyricsAttempt===id && waveLyricsRequest!==id;
-    ensureTimedLyrics(track,waveLyricsOpen,usableWaveLines(nativeLines) ? 'ready' : resolvedNative ? 'missing' : 'pending');
-    const lines=timedLines.length ? externalLyricRows(nativeLines) : nativeLines;
-    const hasLines=Boolean(timedLines.length) || usableWaveLines(lines);
-    const notice=waveLyricsOpen && !hasLines && lyricsLookupComplete && resolvedNative;
+    ensureTimedLyrics(track,waveLyricsOpen,usableWaveLines(nativeLines) ? 'ready' : resolvedNative ? 'missing' : 'pending',()=>nativeLines.map(row=>row.text).join('\n'));
+    const lines=timedLines.length ? externalLyricRows(track.recording ? null : nativeLines) :
+      track.recording ? plainRecordingRows(nativeLines) : nativeLines;
+    const hasLines=Boolean(timedLines.length || track.recording && lines?.length) || usableWaveLines(lines);
+    const notice=theme.lyricNotice && waveLyricsOpen && !hasLines && lyricsLookupComplete && resolvedNative;
     const visible=waveLyricsOpen && (hasLines || notice);
     waveLyricsButton.disabled=!canLoad && !timedLyricKey(track);
     waveLyricsButton.setAttribute('aria-expanded',String(visible));
@@ -10817,6 +11025,14 @@
       const {box,ink}=measureHome(element.matches(SELECTOR.vibeArtist) ? 'title' : '',element);
       const style=getComputedStyle(element);
       const scale=parseFloat(style.scale)||1;
+      const photo=element.matches(PORTRAIT) && element.querySelector('img');
+      const image=photo && photo.getBoundingClientRect();
+      let artWidth=ink.width/scale, artHeight=box.height/scale;
+      if (image?.width && image.height && photo.naturalWidth && photo.naturalHeight) {
+        const fit=Math.min(image.width/photo.naturalWidth,image.height/photo.naturalHeight)/scale;
+        artWidth=fit*photo.naturalWidth;
+        artHeight=fit*photo.naturalHeight;
+      }
       const width=ink.width/scale;
       const inkCenter=(ink.left+ink.right)/2;
       const transform=style.transform==='none' ? null : new DOMMatrixReadOnly(style.transform);
@@ -10833,7 +11049,8 @@
       const album=element.matches(transport) && element.querySelector(VIBE_ALBUM);
       const albumTop=album && album.getClientRects().length && getComputedStyle(album).visibility!=='hidden'
         ? project(album.getBoundingClientRect().top) : Infinity;
-      return {element,width,origin,x,height,bottom:top+height,normalSize,oy,
+      return {element,width,origin,x,height,bottom:top+height,normalSize,oy,artWidth,artHeight,
+        inset:image?.height ? (box.bottom-image.bottom)/scale : 0,
         inkBottom:project(ink.bottom),inkTop:Math.min(project(ink.top),albumTop),visible:style.visibility!=='hidden',
         autoFit};
     });
@@ -10849,10 +11066,10 @@
       const {element,width,origin,x,bottom,height}=entry;
       let size=entry.normalSize, dy=0;
       if (entry===portrait && entry.autoFit && height && width && portraitBottom>portraitTop) {
-        size=Math.min((right-left)/width,(portraitBottom-portraitTop)/height);
-        dy=portraitBottom-bottom-(size-1)*(height-entry.oy);
+        size=Math.min((right-left)/entry.artWidth,(portraitBottom-portraitTop)/entry.artHeight);
+        dy=portraitBottom-bottom-(size-1)*(height-entry.oy)+entry.inset*size;
       }
-      const half=width*size/2;
+      const half=(entry.autoFit ? entry.artWidth : width)*size/2;
       const target=portrait && element.matches(VIBE_ALBUM) ? center+(x-portrait.x)*size : center;
       const aligned=Math.max(left+half,Math.min(right-half,target));
       const shift=aligned-x-(size-1)*origin;
@@ -10913,6 +11130,7 @@
   } catch { /* Corrupt or unavailable storage starts with an empty list. */ }
 
   function lyricOffsetKey(track) {
+    if (track?.recording) return timedLyricKey(track);
     if (track?.trackId) return 'id:'+track.trackId;
     if (!track?.title || !track.artist) return '';
     return 'meta:'+JSON.stringify([track.title,track.artist,track.album || '',Math.round(track.duration)||0]);
@@ -11149,6 +11367,7 @@
     tools.hidden=Boolean(stockTrigger && !native);
     tools.querySelectorAll('[data-offset-control]').forEach(node=>{node.hidden=!showOffset;});
     for (const item of tools.querySelectorAll('[data-lyric-pick]')) {
+      if (item.dataset.lyricPick==='replacement') item.hidden=!track.recording?.lyrics;
       if (item.dataset.lyricPick==='file') item.hidden=!lyricResults.get('file')?.lines.length;
       const selected=String(item.dataset.lyricPick===lyricsChoice);
       if (item.getAttribute('aria-pressed')!==selected) item.setAttribute('aria-pressed',selected);
@@ -11282,7 +11501,12 @@
     let ownedSide=stage.querySelector('[data-ymc-owned-lyrics-side]');
     const nativeReady=Array.from(stage.querySelectorAll(lyricRow)).some(row=>
       !row.closest('[data-ymc-fallback-lyrics]') && meaningfulLyric(row.querySelector(lyricText)?.textContent));
-    ensureTimedLyrics(track,opened,nativeReady ? 'ready' : 'missing');
+    ensureTimedLyrics(track,opened,nativeReady ? 'ready' : 'missing',()=>[...nativeSide?.querySelectorAll(lyricRow) || []].map(row=>row.querySelector(lyricText)?.textContent).join('\n'));
+    if (opened && track.recording && nativeSide && nativeReady && !timedLines.length) {
+      const rows = [...nativeSide.querySelectorAll(lyricRow)].map(row=>row.querySelector(lyricText)?.textContent);
+      timedLines = parsePlainLyrics(rows.join('\n'));
+      lyricsActiveSource = 'yandex';
+    }
     const old=stage.querySelector('[data-ymc-fallback-lyrics]');
     const nativeToggle=stage.querySelector(lyricButtonSelector+':not([data-ymc-full-lyrics-toggle])');
     const controls=stage.querySelector('[class*="FullscreenPlayerDesktopControls_root__"]') ||
@@ -11292,7 +11516,7 @@
     const trackKey=timedLyricKey(track);
     const needsText=opened && !nativeReady && !timedLines.length && Boolean(trackKey);
     const waiting=needsText && !lyricsLookupComplete;
-    const notice=needsText && (waiting || lyricsLookupComplete);
+    const notice=theme.lyricNotice && needsText && (waiting || lyricsLookupComplete);
     const useExternal=opened && (nativeSide || controls) && (timedLines.length>0 || notice);
     const customToggle=stage.querySelector('[data-ymc-full-lyrics-toggle]');
     const useCustom=theme.fullLyrics && controls && trackKey && !usableNative;
@@ -11331,6 +11555,7 @@
       ownedSide?.remove();
       old?.remove();
       for (const node of stage.querySelectorAll('[data-ymc-hidden-native-lyrics]')) node.removeAttribute('data-ymc-hidden-native-lyrics');
+      if (needsText && !theme.lyricNotice && nativeSide) nativeSide.setAttribute('data-ymc-hidden-native-lyrics','');
       if (opened && nativeReady) stage.removeAttribute('data-ymc-managed-full-lyrics');
       return opened || nativeSide && lastLyricRoot===stage && !reducedMotion() ? stage : null;
     }
@@ -11376,7 +11601,7 @@
       else {
         const reference=[...stage.querySelectorAll(lyricRow)].filter(row=>!pane.contains(row))
           .map(row=>({text:row.querySelector(lyricText)?.textContent}));
-        writeLyricRows(pane,externalLyricRows(reference));
+        writeLyricRows(pane,externalLyricRows(track.recording ? null : reference));
       }
     }
     const padding=Math.round(pane.clientHeight*.42)+'px';
@@ -11560,6 +11785,7 @@
     shadow.append(style, frame);
     document.body.append(waveFilter, host);
     setupEditorSections();
+    setupPlugins();
     setupEditorResize();
 
     navToggle = document.createElement('button');
@@ -11690,6 +11916,11 @@
 
     const tabs = [...shadow.querySelectorAll('.tabs [data-tab]')];
     document.addEventListener('click',nativeLyricsMenuClick,true);
+    $('ymc-mornye-info').addEventListener('click',event=>{
+      const description=$('ymc-mornye-description');
+      description.hidden=!description.hidden;
+      event.currentTarget.setAttribute('aria-expanded',String(!description.hidden));
+    });
     $('ymc-mornye-save').addEventListener('click',()=>installMornye());
     $('ymc-lyric-source-order').addEventListener('click',event=>{
       const button=event.target.closest('[data-lyric-source]');
@@ -11716,7 +11947,7 @@
       for (const pane of shadow.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== name;
       $('ymc-editor').querySelector('.panel').scrollTop = 0;
       if (name === 'player') refreshDiscord();
-      if (name === 'lyrics' && !mornyeSetup) {
+      if (name === 'plugins' && !mornyeSetup) {
         Promise.resolve(mornyeBridge()?.mornyeStatus?.()).then(
           status=>{ if (!mornyeSetup) showMornyeStatus(status); },()=>showMornyeStatus(null));
       }

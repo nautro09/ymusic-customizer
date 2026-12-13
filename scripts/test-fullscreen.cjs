@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      localStorage.setItem('ymc:last-version','0.14.7');
+      localStorage.setItem('ymc:last-version','0.15.0');
       localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true, lyricPauseDots:true,
         fullscreenLayout:'wide', patternEnabled:true, hideCornerPromo:true, hideNavAvatar:true}));
     });
@@ -256,7 +256,11 @@ const { chromium } = require('playwright');
     await collection.click();
     assert.equal(await collection.getAttribute('data-clicked'),'true');
     const externalPane=page.locator('[data-ymc-fallback-lyrics]');
+    assert.equal(await externalPane.count(),0);
+    await page.evaluate(()=>YMusicCustomizer.update({lyricNotice:true}));
     await externalPane.waitFor({state:'attached'});
+    await page.locator('[data-test-id=FULLSCREEN_PLAYER_FULLSCREEN_CONTENT]').evaluate(deck=>
+      Promise.allSettled(deck.getAnimations().filter(a=>a.effect.getKeyframes().some(k=>k.translate)).map(a=>a.finished)));
     const closeGeometry=await stageToggle.evaluate(async button=>{
       const deck=document.querySelector('[data-test-id="FULLSCREEN_PLAYER_FULLSCREEN_CONTENT"]');
       const old=deck.getBoundingClientRect();

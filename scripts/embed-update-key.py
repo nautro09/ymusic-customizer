@@ -1,6 +1,7 @@
 from json import dumps
 from pathlib import Path
 from sys import argv
+from os import environ
 
 def embed(source, key, mornye, worker):
     marker = "'__YMC_UPDATE_PUBLIC_KEY__'"
@@ -10,6 +11,13 @@ def embed(source, key, mornye, worker):
         raise ValueError("Updater must have exactly one key and one slot per component")
     mornye = mornye.replace(worker_marker, dumps(worker))
     main = "(() => { const module = { exports: {} };\n" + mornye + "\nreturn module.exports.attachMornye; })()"
+    plugins = (Path(__file__).resolve().parents[1] / 'shared/plugins.cjs').read_text(encoding="utf-8")
+    bundle = "(() => { const module = { exports: {} };\n" + plugins + "\nreturn module.exports.attachPlugins; })()"
+    source = source.replace("/* YMC_PLUGINS */ null", bundle)
+    if environ.get("YMC_LOCAL_PLUGINS"):
+        catalog = Path(environ["YMC_LOCAL_PLUGINS"]).resolve()
+        source = source.replace("/* YMC_LOCAL_CATALOG */ null", dumps("windows-local" if "windows" in Path(argv[1]).parts else str(catalog)))
+        source = source.replace("/* YMC_PLUGIN_KEY */ null", dumps((catalog / 'public.pem').read_text()))
     return source.replace(marker, dumps(key)).replace(main_marker, main)
 
 

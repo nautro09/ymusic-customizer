@@ -120,6 +120,15 @@ try {
     if (-not $hasLoader) { Install-Loader $musicHome $loader $pendingLoader }
     $loaderText = [IO.File]::ReadAllText($loader)
     $updater = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'update.cjs'))
+    $catalog = Join-Path $root 'catalog'
+    if ($updater.Contains('const localCatalog = "') -and (Test-Path -LiteralPath $catalog -PathType Container)) {
+        $localCatalog = Join-Path $musicHome 'ymc-plugins\catalog'
+        New-Item -ItemType Directory -Path $localCatalog -Force | Out-Null
+        foreach ($name in @('fckcensor.ymcp', 'list_v2.json')) {
+            $file = Join-Path $catalog $name
+            if (Test-Path -LiteralPath $file -PathType Leaf) { Copy-Item -LiteralPath $file -Destination $localCatalog -Force }
+        }
+    }
     $patchedLoader = Edit-UpdateLoader (Edit-DiscordLoader $loaderText $formatter) $updater
     $preloadText = [IO.File]::ReadAllText($preload)
     $patchedPreload = Edit-UpdateLoader $preloadText $updater -Preload
@@ -195,7 +204,7 @@ try {
         } elseif (Test-Path -LiteralPath $stampFile) { Remove-Item -LiteralPath $stampFile }
     } catch { Write-Warning ('Не удалось обновить резервную копию мода: ' + $_.Exception.Message) }
     if ($movedDuplicate) { Write-Host ("Копия прежнего отключённого файла: " + $duplicateBackup) }
-    Write-Host 'YMusic Customizer v0.14.8 установлен.' -ForegroundColor Green
+    Write-Host 'YMusic Customizer v0.15.0 установлен.' -ForegroundColor Green
     if ($target -eq $disabled) {
         Write-Host 'Мод был отключён. Включите его в разделе «Моды», затем перезапустите приложение.'
     } else {

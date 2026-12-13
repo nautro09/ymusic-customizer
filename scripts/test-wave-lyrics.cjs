@@ -159,6 +159,24 @@ const {chromium} = require('playwright');
         art.width>240 && art.top>=name.getBoundingClientRect().bottom &&
         art.bottom<=document.querySelector('[data-ymc-wave-controls]').getBoundingClientRect().top;
     });
+    // The artist wrapper can be much larger than the visible image.
+    await page.evaluate(async()=>{
+      const artist=document.querySelector('[data-test-id=VIBE_ARTIST_COVER]');
+      const img=new Image();
+      img.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="80"><rect width="60" height="80"/></svg>');
+      img.style.cssText='position:absolute;bottom:0;left:30px;width:60px;height:80px';
+      artist.append(img);
+      await img.decode();
+      YMusicCustomizer.update({});
+    });
+    await page.waitForFunction(()=>{
+      const photo=document.querySelector('[data-test-id=VIBE_ARTIST_COVER] img').getBoundingClientRect();
+      return photo.height>200 && photo.bottom<=document.querySelector('[data-ymc-wave-controls]').getBoundingClientRect().top;
+    },null,{timeout:3500});
+    await page.evaluate(()=>{
+      document.querySelector('[data-test-id=VIBE_ARTIST_COVER] img').remove();
+      YMusicCustomizer.update({});
+    });
     // A native cover can protrude above its parent bar.
     await page.evaluate(()=>{
       const album=document.createElement('div');
@@ -308,6 +326,9 @@ const {chromium} = require('playwright');
     await page.waitForFunction(()=>!document.querySelector('[data-ymc-wave-tools]'));
     await page.evaluate(()=>{window.lyricModel.lines=[];});
     await button.click();
+    assert.equal(await page.evaluate(()=>YMusicCustomizer.getTheme().lyricNotice),false);
+    assert.equal(await page.locator('[data-ymc-wave-lyrics-open]').count(),0);
+    await page.evaluate(()=>YMusicCustomizer.update({lyricNotice:true}));
     await pane.getByText('Текст песни не найден.',{exact:true}).waitFor();
     await page.evaluate(()=>{
       document.querySelector('[data-test-id=VIBE_PAGE]').insertAdjacentHTML('beforeend',
@@ -436,6 +457,17 @@ const {chromium} = require('playwright');
       await page.waitForFunction(()=>[...document.fonts].some(face=>face.family==='YMC-Lyrics' && face.status==='loaded'));
     }
     assert.deepEqual(errors,[]);
+    const contrast=await page.evaluate(()=>{
+      const tip=document.createElement('span');
+      tip.setAttribute('role','tooltip');
+      tip.style.cssText='color:#222;background:#252525';
+      document.body.append(tip);
+      YMusicCustomizer.update({panel:'#222222',text:'#222222',contrastGuard:true});
+      const style=getComputedStyle(tip);
+      return [style.color,style.backgroundColor];
+    });
+    assert.notEqual(contrast[0],contrast[1]);
+    assert.notEqual(contrast[0],'rgb(34, 34, 34)');
     console.log('PASS: Wave lyrics, native fetch, seek, persistent accent, source, independent appearance and closing');
   } finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -29,6 +29,7 @@ notes="${1:-Обновление YMusic Customizer $version}"
 stage=$(mktemp -d "${TMPDIR:-/tmp}/ymc-release.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/artifacts"
+YMC_SIGNING_KEY="$key" node scripts/package-plugin.cjs "$stage/artifacts" --release
 bash macos/macos/build.sh "$stage/build"
 app="$stage/build/YMusic Customizer.app"
 if [[ -n "$identity" ]]; then

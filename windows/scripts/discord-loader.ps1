@@ -77,6 +77,7 @@ function Edit-UpdateLoader([string]$Text, [string]$Updater = '', [switch]$Preloa
     // BEGIN YMC_UPDATE
     checkUpdate: () => ipcRenderer.invoke("ymc:update:check"),
     installUpdate: () => ipcRenderer.invoke("ymc:update:install"),
+    plugin: (action, id) => ipcRenderer.invoke('ymc:plugin', action, id),
     mornyeStatus: () => ipcRenderer.invoke("ymc:mornye:status"),
     installMornye: () => ipcRenderer.invoke("ymc:mornye:install"),
     lookupMornye: track => ipcRenderer.invoke("ymc:mornye:lookup", track),
