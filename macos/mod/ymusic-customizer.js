@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.14.7 for Windows and macOS. MIT.
+ * YMusic Customizer v0.14.8 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.14.7';
+  const version = '0.14.8';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -93,7 +93,7 @@
   const lyricSourceOrder = Object.keys(lyricSourceNames);
   const DEFAULT = Object.freeze({
     fullscreenTheme: true, fullscreenGlass: false, fullscreenLayout: 'native', fullscreenDesign: 'cards',
-    wordSync: false, lyricPredict: true, lyricAttribution: false, lyricPauseDots: true, lyricPauseSync: true, lyricSkipSync: true,
+    wordSync: false, lyricPredict: true, lyricAttribution: false, lyricPauseDots: false, lyricPauseDefaults: 2, lyricPauseSync: true, lyricSkipSync: true,
     lyricSources:lyricSourceOrder.join(','),
     lyricOffsetButton:true, waveLyricOffsetButton:true, waveOffsetButtonSame:true,
     waveLyricsButton: true, waveLyricsSame: true, waveLyricSide: 'right', lyricSide:'right', fullscreenCover:'auto',
@@ -495,6 +495,8 @@
       try {
         const value = JSON.parse(localStorage.getItem(key));
         if (value?.version === version) {
+          // Older profiles persisted the old default even when the switch was untouched.
+          if (!value.lyricPauseDefaults) value.lyricPauseDots=false;
           if (value.name === 'Вкусно — и точка' && value.navBrand === 'vkusno' &&
               value.sidebarDock === 'top' && value.sidebarSize === 56 && value.sidebarInset === 12 &&
               !Object.hasOwn(value,'waveRelease')) {
@@ -593,7 +595,7 @@
   };
   const VIBE_VISIBILITY = {
     hideVibeVolume: ':is([class*="ChangeVolume_root__"],[class*="VibePlayerBar_changeVolume__"],button[aria-label*="звук" i],button[aria-label*="volume" i])',
-    hideVibeMenu: 'button:is([data-test-id="CONTEXT_MENU_BUTTON"],[data-test-id="VIBE_CONTEXT_MENU_BUTTON"],[aria-label="Контекстное меню" i],[aria-label="Context menu" i],[aria-label="More options" i])',
+    hideVibeMenu: 'button:is([data-test-id="CONTEXT_MENU_BUTTON"],[data-test-id="VIBE_CONTEXT_MENU_BUTTON"],[data-test-id="VIBE_PLAYERBAR_MORE"],[aria-label="Контекстное меню" i],[aria-label="Context menu" i],[aria-label="More options" i])',
     hideVibeLike: 'button:is([data-test-id="LIKE_BUTTON"],[aria-label="Нравится" i],[aria-label="Убрать лайк" i],[aria-label="Больше не нравится" i],[aria-label="Like" i],[aria-label="Unlike" i])',
     hideVibeDislike: 'button:is([data-test-id="DISLIKE_BUTTON"],[aria-label="Не нравится" i],[aria-label="Убрать дизлайк" i],[aria-label="Dislike" i],[aria-label="Remove dislike" i])',
     hideVibeRepeat: repeatControl,
@@ -2473,6 +2475,25 @@
   const meaningfulLyric=text=>/[\p{L}\p{N}]/u.test(text||'');
   const lyricActive = ':is([data-ymc-current-line],[class*="SyncLyricsScroller_line_active__"]:not([data-ymc-native-inactive]))';
 
+  function lyricAccentColor(base, surfaces, sung, custom) {
+    const color=tintedInk(base,surfaces);
+    // Contrast correction can push both text and accent to the same white or black.
+    const distinct=candidate=>[1,3,5].some(i=>
+      Math.abs(parseInt(candidate.slice(i,i+2),16)-parseInt(sung.slice(i,i+2),16))>=68);
+    if (custom || distinct(color)) return color;
+    const hue=hueOf(...rgb(base).split(',').map(Number));
+    const bright=luminance(sung)>.4;
+    const alternatives=bright ? ['#FFBC54','#53DEFF'] : ['#7431BE','#006287'];
+    if (hue.saturation>.1) alternatives.unshift(coverTone(hue,.95,bright ? .65 : .35));
+    for (const minimum of [4.5,3]) {
+      for (const alternative of alternatives) {
+        const candidate=tintedInk(alternative,surfaces,minimum);
+        if (distinct(candidate) && surfaces.every(surface=>contrastRatio(candidate,surface)>=minimum)) return candidate;
+      }
+    }
+    return color;
+  }
+
   function lyricAppearanceStyles(t,root,paint,wave = false) {
     const get = lyricSettings(t,wave);
     const pane = wave ? root : root+' '+lyricPane;
@@ -2480,14 +2501,14 @@
     const ink = custom ? get('Ink') : t.text;
     const sung = custom ? get('SungInk') : t.text;
     const surfaces = t.mode === 'solid' ? [t.background] : [t.background,t.gradientEnd];
-    const accent = tintedInk(custom ? get('AccentInk') : t.accent,surfaces,4.5);
+    const accent = lyricAccentColor(custom ? get('AccentInk') : t.accent,surfaces,sung,custom);
     const accentEdge = readableText(ink,ink);
     const fadeTop = get('FadeTop'), fadeBottom = get('FadeBottom');
     const align = {start:'flex-start',center:'center',end:'flex-end'}[get('Align')];
     const edge = get('Tilt') ? 'clamp(25px,6%,86px)' : wave ? 'clamp(8px,2%,18px)' : 'clamp(16px,4%,52px)';
     return `
       ${root}{--ymc-lyric-ink:${paint(ink)};--ymc-lyric-sung:${paint(sung)};--ymc-lyric-accent:${paint(accent)};
-        --ymc-lyric-accent-edge:${paint(rgba(accentEdge,42))};
+        --ymc-lyric-accent-edge:${paint(rgba(accentEdge,24))};
         --ymc-credit-ink:${paint(luminance(t.background)>.36 ? '#626262' : '#ADADAD')}}
       ${pane}{box-sizing:border-box;padding-inline:${edge};
         ${get('Tilt') ? 'transform:perspective(1600px) rotateY('+get('Tilt')+'deg) scale(.96);' : ''}
@@ -2514,16 +2535,14 @@
       ${root} [data-ymc-paint="sweep"]:is([data-ymc-lyric="type"],[data-ymc-lyric="drop"],[data-ymc-lyric="flow"]) .ymc-lyric-word > span{
         padding-inline:.14em;margin-inline:-.14em;background-origin:content-box;background-clip:text}
       ${root} .ymc-lyric-word[data-keyword][data-sung]{color:var(--ymc-lyric-accent)}
-      ${root} .ymc-lyric-word[data-keyword][data-current]{color:color-mix(in srgb,var(--ymc-lyric-accent) 70%,var(--ymc-lyric-sung))}
-      ${root} [data-ymc-paint="none"] .ymc-lyric-word:not([data-keyword]){color:var(--ymc-lyric-ink)}
-      ${root} [data-ymc-paint="line"] .ymc-lyric-word:not([data-keyword]){color:var(--ymc-lyric-sung)}
+      ${root} .ymc-lyric-word[data-keyword][data-current]{color:var(--ymc-lyric-accent);text-shadow:none}
+      ${root} [data-ymc-paint="none"] .ymc-lyric-word:not([data-keyword][data-sung]){color:var(--ymc-lyric-ink)}
+      ${root} [data-ymc-paint="line"] .ymc-lyric-word:not([data-keyword][data-sung]){color:var(--ymc-lyric-sung)}
       ${root} [data-ymc-paint="sweep"]:not([data-ymc-lyric="type"],[data-ymc-lyric="drop"],[data-ymc-lyric="flow"]) .ymc-lyric-word[data-current]{
         background:linear-gradient(90deg,currentColor calc(var(--fill) - .12em),color-mix(in srgb,var(--ymc-lyric-ink) 57%,transparent) calc(var(--fill) + .12em));
         background-clip:text;-webkit-text-fill-color:transparent}
-      ${root} [data-ymc-paint="sweep"]:not([data-ymc-lyric="type"],[data-ymc-lyric="drop"]) .ymc-lyric-word[data-current][data-keyword]{
-        background-image:linear-gradient(90deg,currentColor calc(var(--fill) - .12em),color-mix(in srgb,var(--ymc-lyric-ink) 57%,transparent) calc(var(--fill) + .12em))}
       ${root} [data-ymc-phrase] [data-keyword]{color:var(--ymc-lyric-accent)}
-      ${t.lyricAccentOutline ? `${root} :is(.ymc-lyric-word[data-keyword][data-sung],[data-ymc-phrase] [data-keyword]){
+      ${t.lyricAccentOutline ? `${root} :is(.ymc-lyric-word[data-keyword][data-sung]:not([data-current]),[data-ymc-phrase] [data-keyword]){
         text-shadow:0 .045em .13em var(--ymc-lyric-accent-edge)}` : ''}
       ${root} [data-ymc-paint="sweep"]:is([data-ymc-lyric="type"],[data-ymc-lyric="drop"],[data-ymc-lyric="flow"]) .ymc-lyric-word[data-current] > span{
         background:linear-gradient(90deg,currentColor calc(var(--glyph-fill,0%) - 14%),color-mix(in srgb,var(--ymc-lyric-ink) 57%,transparent) calc(var(--glyph-fill,0%) + 14%));
@@ -2533,7 +2552,7 @@
         ${root} [data-ymc-lyric=flow] .ymc-lyric-word{translate:0 var(--ymc-flow-lift,0px)}
         ${root} [data-ymc-lyric=flow] .ymc-lyric-word[data-current]{translate:0 calc(var(--word-lift,0px) + var(--ymc-flow-lift,0px))}
         ${root} [data-ymc-lyric=flow] .ymc-lyric-word > span{display:inline-block;translate:0 var(--ymc-glyph-lift,0px)}
-        ${root} [data-ymc-lyric=flow] .ymc-lyric-word[data-hold] > span{
+        ${root} [data-ymc-lyric=flow] .ymc-lyric-word[data-hold]:not([data-keyword]) > span{
           text-shadow:0 0 var(--ymc-glyph-glow,0em) color-mix(in srgb,currentColor 74%,transparent)}
       }
     `;
@@ -2551,19 +2570,21 @@
     [data-ymc-wave-lyrics-button]:disabled{opacity:.42;cursor:default}
     :where([data-ymc-wave-controls]){position:relative}
     [data-ymc-wave-controls]{z-index:7}
+    label[data-ymc-wave-controls]{display:inline-block}
     .ymc-wave-lyrics-floating{position:absolute;inset:auto 4% 4% auto;z-index:7;display:flex;align-items:center;gap:6px}
     [data-ymc-wave-lyrics-open]:has(> [data-ymc-wave-lyrics-column] > [data-side=right]) > .ymc-wave-lyrics-floating{inset-inline:4% auto}
     [data-ymc-wave-lyrics-open] :is([data-test-id="VIBE_DYNAMIC_TITLE_VIBE"],[data-test-id="RESET_VIBE_CONTEXT_STATIC_TEXT"]){
       visibility:hidden!important;pointer-events:none!important}
     [data-ymc-wave-lyrics-column]{--ymc-wave-lyrics-edge:clamp(12px,2%,32px);--ymc-wave-lyrics-gap:min(20px,2.5%);
       position:absolute;z-index:5;inset:9% var(--ymc-wave-lyrics-edge) max(14%,60px) calc(50% + var(--ymc-wave-lyrics-gap));
-      display:grid;grid-template-rows:minmax(0,1fr);opacity:0;visibility:hidden;translate:18px 0;transition:opacity .32s,translate .42s,visibility .32s}
+      display:grid;grid-template-rows:minmax(0,1fr);opacity:0;visibility:hidden;translate:18px 0;transition:opacity .34s ease,translate .48s ease,visibility .34s}
     [data-ymc-wave-lyrics-column]:has(> [data-side=left]){inset-inline:var(--ymc-wave-lyrics-edge) calc(50% + var(--ymc-wave-lyrics-gap));translate:-18px 0}
-    [data-ymc-wave-lyrics-open] > [data-ymc-wave-lyrics-column]{opacity:1;visibility:visible;translate:none}
+    [data-ymc-wave-lyrics-open] > [data-ymc-wave-lyrics-column]{opacity:1;visibility:visible;translate:none;transition-delay:.16s,.12s,0s}
     [data-ymc-wave-lyrics]{overflow:auto;overscroll-behavior:contain;overflow-anchor:none;padding-block:var(--ymc-wave-words-padding,23vh)}
     [data-ymc-wave-lyrics] button[data-test-id="SYNC_LYRICS_LINE"]{background:none;border:0;color:inherit;display:flex;width:100%;padding-block:.28em;opacity:.34}
     [data-ymc-wave-lyrics] .SyncLyricsLine_root__ymc{font-weight:770}
-    [data-ymc-wave-art]{translate:var(--ymc-art-x,0) 0;scale:var(--ymc-art-scale,1);transition:translate .46s cubic-bezier(.22,.72,.24,1),scale .46s cubic-bezier(.22,.72,.24,1)}
+    [data-ymc-wave-art]{translate:var(--ymc-art-x,0px) var(--ymc-art-y,0px);scale:var(--ymc-art-scale,1);
+      transition:translate .64s cubic-bezier(.32,0,.16,1),scale .64s cubic-bezier(.32,0,.16,1),opacity .24s,visibility .24s!important}
     .ymc-lyrics-tools{position:relative;display:inline-flex;align-items:center;flex:none;color:inherit;font:500 13px/1.35 system-ui}
     .ymc-lyrics-tools[hidden]{display:none!important}
     .ymc-lyrics-tools:has(details[open]){z-index:8}
@@ -2604,7 +2625,7 @@
     [data-ymc-lyric-pause][data-countdown]{justify-content:center}
     [data-ymc-lyric-pause][data-countdown] span{display:none}
     [data-ymc-lyric-pause][data-countdown] strong{display:block}
-    @media(prefers-reduced-motion:reduce){[data-ymc-wave-lyrics-column],[data-ymc-wave-art],[data-ymc-lyric-pause],[data-ymc-lyric-pause][data-intro] span{transition:none;translate:none}}
+    @media(prefers-reduced-motion:reduce){[data-ymc-wave-lyrics-column],[data-ymc-wave-art],[data-ymc-lyric-pause],[data-ymc-lyric-pause][data-intro] span{transition:none!important}}
     [data-ymc-lyrics-notice]{display:grid;place-items:center;padding:clamp(12px,4vw,36px);padding-block:0;color:inherit}
     [data-ymc-plain-lyrics]{mask-image:none!important;padding-block:12px!important}
     [data-ymc-plain-lyrics] p{margin:0 0 .65em;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600}
@@ -2879,12 +2900,10 @@
       ${t.aiTrackCards && t.vibeAiOpacity < 100 ? `${scoped(SELECTOR.vibeAi)} { opacity:${t.vibeAiOpacity / 100} !important; }` : ''}
       ${t.showVibePortrait && !decodeHomeLayout(t.homeLayout).portrait ? `
         ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT} {
-          --ymc-split-portrait-scale:1.5;
+          --ymc-fit-portrait:1;
         }
         ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT}[data-ymc-wave-art] { transform-origin:center bottom }
-        @media(max-width:800px),(max-height:620px) {
-          ${ACTIVE} :is(${VIBE_HERO}):not([inert]) ${PORTRAIT} { --ymc-split-portrait-scale:1.15 }
-        }` : ''}
+        ` : ''}
       ${portrait !== 'none' ? `${scoped(SELECTOR.portrait)} { filter:${portraitRule} !important; }` : ''}
       ${hasBeatAura(t) ? `${scoped(SELECTOR.portrait + '[data-ymc-beat-portrait]')} { filter:url(#ymc-portrait-beat) !important; }` : ''}
       @media (prefers-reduced-motion:no-preference) {
@@ -4927,7 +4946,7 @@
     if (state.line) {
       const effect = state.theme.patternBeatEffect;
       const vibrates = effect === 'shake' || effect === 'mixed';
-      if (beat === state.beat && !vibrates) return;
+      if (beat === state.beat && (!vibrates || !beat)) return;
       state.paintedAt = now;
       state.beat = beat;
       const { path, stroke, echo } = state.line;
@@ -4944,7 +4963,7 @@
       return;
     }
     const { pulse, shake, reflection, bend, arc } = state.planes;
-    if (beat === state.beat && !shake) return;
+    if (beat === state.beat && (!shake || !beat)) return;
     state.paintedAt = now;
     state.beat = beat;
     if (pulse) pulse.transform = beat ? `scale(${1 + beat * .045},${1 + beat * .027})` : '';
@@ -5497,8 +5516,13 @@
 
   let suggestedPalette, paletteUsesSeparateSurfaces, paletteVariant = 'balanced';
 
+  const paletteVariants=new WeakMap();
   function makePaletteVariant(base, variant) {
-    return base && variant !== 'balanced' ? paletteFromSample(base.sample, variant) : base;
+    if (!base || variant==='balanced') return base;
+    let variants=paletteVariants.get(base);
+    if (!variants) paletteVariants.set(base,variants=new Map());
+    if (!variants.has(variant)) variants.set(variant,paletteFromSample(base.sample,variant));
+    return variants.get(variant);
   }
 
   function syncSmartPreview(target) {
@@ -5936,15 +5960,26 @@
     const count = t.spectrumBands, step = width / count;
     const coverColors = smartOn(t, 'smartSpectrum');
     let highest = base;
-    const points = signal ? Array.from({ length: count }, (_, i) => {
-      const fraction = (i + .5) / count;
-      const index = t.spectrumLayout === 'mirror' ? Math.floor(Math.abs(2 * fraction - 1) * count) : i;
-      const taper = 1 - t.spectrumTaper / 100 * (1 - Math.sin(Math.PI * fraction) ** .65);
-      const extent = (height - Math.max(9, height * .09)) * taper;
-      const y = base - levels[index] * extent;
-      highest = Math.min(highest, y);
-      return { x: step * (i + .5), y, peak: base - peaks[index] * extent };
-    }) : [];
+    // Geometry changes on resize or layout edits, not on every audio frame.
+    if (signal && (surface.points?.length!==count || surface.pointWidth!==width ||
+        surface.pointHeight!==height || surface.layout!==t.spectrumLayout || surface.taper!==t.spectrumTaper)) {
+      surface.pointWidth=width;
+      surface.pointHeight=height;
+      surface.layout=t.spectrumLayout;
+      surface.taper=t.spectrumTaper;
+      surface.points=Array.from({length:count},(_,i)=>{
+        const fraction=(i+.5)/count;
+        const index=t.spectrumLayout==='mirror' ? Math.floor(Math.abs(2*fraction-1)*count) : i;
+        const taper=1-t.spectrumTaper/100*(1-Math.sin(Math.PI*fraction)**.65);
+        return {index,extent:(height-Math.max(9,height*.09))*taper,x:step*(i+.5),y:base,peak:base};
+      });
+    }
+    const points=surface.points;
+    if (signal) for (const point of points) {
+      point.y=base-levels[point.index]*point.extent;
+      point.peak=base-peaks[point.index]*point.extent;
+      highest=Math.min(highest,point.y);
+    }
     const fitGradient = coverColors && signal && (t.spectrumGradient === 'vertical' || t.spectrumGradient === 'diagonal');
     if (fitGradient) {
       const previousCrest = resized ? highest : surface.crest ?? highest;
@@ -6312,7 +6347,7 @@
     .shade{position:fixed;inset:0;background:#090610ad;pointer-events:auto}
     #ymc-pick-surface{position:fixed;inset:0 var(--ymc-dock) 0 0;pointer-events:auto;cursor:crosshair;-webkit-app-region:no-drag;touch-action:none}
     #ymc-pick-outline{position:fixed;pointer-events:none;outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
-    #ymc-editor[data-pick-filter] :is(#ymc-guide-offer,#ymc-shop-nav){display:none!important}
+    #ymc-editor[data-pick-filter] :is(#ymc-guide-offer,#ymc-shop-nav,[data-pick-omit]){display:none!important}
 
     #ymc-editor{position:fixed;inset:0 0 0 auto;width:var(--ymc-dock);pointer-events:auto;display:flex;flex-direction:column;-webkit-app-region:no-drag}
     .panel{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-left:1px solid var(--border);padding:0 clamp(10px,2vw,20px) 24px}
@@ -7128,7 +7163,7 @@
             ${check('lyricPauseSync','Пересинхронизировать при паузе и продолжении')}
             ${check('lyricSkipSync','Пересинхронизировать при смене трека')}
             ${check('lyricHold','Свечение на протяжных словах')}
-            ${check('lyricPauseDots','Три точки в длинных паузах между словами и строками')}
+            ${check('lyricPauseDots','Три точки в паузах внутри трека (вступление показывается всегда)')}
             ${check('lyricKeywords','Выделять слова названия и повторяющихся строк')}
             ${check('lyricAccentOutline','Мягкая тень выделенных слов')}
             ${check('lyricDepth','Уход строк вверх и мягкое размытие по краям')}
@@ -8022,7 +8057,13 @@
       surface.hidden = outline.hidden = true;
       pick.setAttribute('aria-pressed','false');
     };
-    const resetPick = () => { endPick(); pickedSections=null; clear.hidden=hint.hidden=true; render(); };
+    const openedForPick=new Set();
+    function restorePickRows() {
+      for (const row of shadow.querySelectorAll('[data-pick-omit]')) row.removeAttribute('data-pick-omit');
+      for (const details of openedForPick) details.open=false;
+      openedForPick.clear();
+    }
+    const resetPick = () => { endPick(); restorePickRows(); pickedSections=null; clear.hidden=hint.hidden=true; render(); };
     pick.onclick = () => {
       if (picking) return resetPick();
       picking = true;
@@ -8044,9 +8085,68 @@
       [SELECTOR.vibe,'home-animation home-builder home-hero'],[PLAYLIST,'playlists-gradient playlists-buttons playlists-details'],
       [SELECTOR.cards,'theme-surfaces theme-fonts home-motion']
     ];
+    const waveTargets=waveKeys.map(key=>[key,key==='Lyrics' ? VIBE_LYRICS_BUTTON : VIBE_VISIBILITY['hideVibe'+key]]);
+    const textSections=['home-lyrics','full-lyrics','lyric-providers','lyric-mornye'];
+    const sharedLyrics=[...$('ymc-full-lyrics').querySelectorAll('[data-prop]')]
+      .map(control=>control.dataset.prop).filter(key=>!['fullLyrics','lyricSide'].includes(key));
+    const trackFields=['hideVibeTrack','vibeTrackOpacity','vibeTrackLayout'];
+    const trackParts=[
+      ['context',[]],['trackArtist',trackFields],['trackName',trackFields],['timecode',trackFields],
+      ['timeline',[...trackFields,'showWaveTrackName','showWaveTrackArtist','showWaveTime']]
+    ];
+    function waveTarget(node) {
+      if (!node.closest(VIBE_HERO+','+VIBE_TRANSPORT)) return;
+      const offset=node.closest('.ymc-lyrics-offset');
+      if (offset) return {node:offset.querySelector('summary'),label:'Смещение текста',ids:['home-lyrics','full-lyrics'],
+        fields:{'home-lyrics':['waveOffsetButtonSame','waveLyricOffsetButton'],'full-lyrics':['lyricOffsetButton']}};
+      if (node.closest('[data-ymc-wave-lyrics]')) return {node:node.closest('[data-ymc-wave-lyrics]'),label:'Текст трека',ids:textSections,fields:{'full-lyrics':sharedLyrics}};
+      const button=node.closest('button,[role="button"]') || node.closest(VIBE_VISIBILITY.hideVibeVolume);
+      if (button && !button.matches(HOME_BLOCKS.context[1])) {
+        const match=waveTargets.find(([,selector])=>button.matches(selector));
+        const key=match?.[0] || (button.closest(VIBE_VISIBILITY.hideVibeVolume) ? 'Volume' : null);
+        if (key) {
+          const ids=['home-buttons','home-visibility','home-builder'];
+          if (key==='Like') ids.push('theme-heart');
+          if (key==='Play') ids.push('theme-surfaces');
+          if (key==='Lyrics') ids.push(...textSections);
+          const fields={
+            'theme-surfaces':['glowIntensity'],
+            'home-buttons':['customVibeIcons',key==='Play' ? 'vibeTransport' : 'vibeIcon',
+              'customVibeButtons',key==='Play' ? 'vibePlayFill' : 'vibeFill','vibeHover','vibeButtonRound','vibeControlsOpacity',
+              ...['Custom','Fill','Opacity','Blur','Round'].map(suffix=>'wave'+key+suffix)],
+            'home-visibility':['hideVibeControls','hideVibe'+key]
+          };
+          if (key==='Lyrics') fields['full-lyrics']=sharedLyrics;
+          return {node:button,label:waveButtonLabels[key],ids,fields};
+        }
+      }
+      for (const [part,shared] of trackParts) {
+        const [label,selector,field]=HOME_BLOCKS[part];
+        const target=node.closest(selector);
+        if (target) return {node:target,label,ids:['home-track','home-builder'],fields:{'home-track':[field,...shared]}};
+      }
+    }
+    function filterPickRows(fields={}) {
+      restorePickRows();
+      // Keep the original connected controls, dependencies and event handlers.
+      for (const [id,keys] of Object.entries(fields)) {
+        const section=$('ymc-'+id);
+        if (!pickedSections.has(section.id)) continue;
+        for (const row of section.querySelectorAll('.line,label:not(.line label),details,.grid,[data-available],p,.block-reset')) {
+          const keep=[...row.querySelectorAll('[data-prop]')].some(control=>keys.includes(control.dataset.prop));
+          if (!keep && !row.querySelector('#ymc-lyric-font-pick')) row.dataset.pickOmit='';
+          else if (row instanceof HTMLDetailsElement && !row.open) {
+            openedForPick.add(row);
+            row.open=true;
+          }
+        }
+      }
+    }
     const pickTarget = event => {
       for (let node of document.elementsFromPoint(event.clientX,event.clientY)) {
         if (node === host || node === document.body || node === document.documentElement) continue;
+        const target=waveTarget(node);
+        if (target) return target;
         for (let parent = node; parent && parent !== document.body; parent = parent.parentElement) {
           const group = groups.find(([selector]) => parent.matches(selector));
           if (group) return {node:parent, ids:group[1].split(' ')};
@@ -8055,27 +8155,31 @@
       return {node:null, ids:['theme-smart','theme-background','theme-pattern']};
     };
     surface.onpointermove = event => {
-      const {node,ids} = pickTarget(event);
+      const {node,ids,label} = pickTarget(event);
       outline.hidden = !node;
       if (node) {
         const {x,y,width,height} = node.getBoundingClientRect();
         Object.assign(outline.style,{left:x+'px',top:y+'px',width:width+'px',height:height+'px'});
       }
-      setText(hint, ids.map(id => $('ymc-'+id)?.querySelector('h3')?.textContent.trim()).filter(Boolean).join(' · '));
+      setText(hint, label || ids.map(id => $('ymc-'+id)?.dataset.sectionTitle).filter(Boolean).join(' · '));
     };
     surface.onpointerleave = () => { outline.hidden = true; };
     surface.onclick = event => {
-      const {ids} = pickTarget(event);
+      const {ids,label,fields} = pickTarget(event);
+      search.value='';
+      changed.setAttribute('aria-pressed','false');
       pickedSections = new Set(ids.map(id=>'ymc-'+id));
+      filterPickRows(fields);
       endPick(); render();
       if (pickedSections.has('ymc-home-sidebar')) syncSidebar(desktopNavbar(), Boolean(document.fullscreenElement));
       for (const section of shadow.querySelectorAll('[data-picked]')) setSettingsSection(section, true, true);
       $('ymc-editor').querySelector('.panel').scrollTop = 0;
-      setText(hint,'Показаны настройки выбранного элемента. × — показать все.');
+      setText(hint,(label || 'Настройки выбранного элемента')+' · × — показать все');
     };
     window.addEventListener('keydown',e=>{ if (e.key==='Escape' && (picking || pickedSections)) {e.preventDefault();e.stopImmediatePropagation();resetPick();} },true);
     const resetButtons = [];
-    for (const section of shadow.querySelectorAll('[data-pane] section[id]')) {
+    const sections=shadow.querySelectorAll('[data-pane] section[id]');
+    for (const section of sections) {
       const pane = section.closest('[data-pane]').dataset.pane;
       const heading = section.querySelector('h3, h2') || section;
       const title = section.id === 'ymc-shop-save' ? 'Сохранение темы' : section.dataset.sectionTitle || heading.textContent.trim();
@@ -8109,7 +8213,7 @@
       const changedOnly = changed.getAttribute('aria-pressed') === 'true';
       const panel = $('ymc-editor');
       panel.toggleAttribute('data-pick-filter', Boolean(pickedSections));
-      for (const section of panel.querySelectorAll('[data-pane] section[id]')) {
+      for (const section of sections) {
         section.toggleAttribute('data-picked', Boolean(pickedSections?.has(section.id)));
       }
       results.hidden = Boolean(pickedSections) || !tokens.length && !changedOnly;
@@ -8119,10 +8223,8 @@
       }
       const fragment = document.createDocumentFragment();
       for (const entry of index) {
-        if (pickedSections && !pickedSections.has(entry.section.id)) continue;
-
-        if (!pickedSections && changedOnly && !isChanged(entry.key)) continue;
-        if (!pickedSections && !tokens.every(token => entry.searchable.includes(token))) continue;
+        if (changedOnly && !isChanged(entry.key)) continue;
+        if (!tokens.every(token => entry.searchable.includes(token))) continue;
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = entry.name;
@@ -8130,7 +8232,7 @@
         context.textContent = entry.context;
         button.append(context);
         button.addEventListener('click', () => {
-          if (!pickedSections) { search.value = ''; changed.setAttribute('aria-pressed', 'false'); }
+          search.value = ''; changed.setAttribute('aria-pressed', 'false');
           render();
           selectTab(entry.pane);
           const control = entry.control;
@@ -8158,9 +8260,10 @@
       results.replaceChildren(fragment);
     };
 
-    search.addEventListener('input', () => { if (pickedSections) resetPick(); else render(); });
+    search.addEventListener('input', () => { if (pickedSections || picking) resetPick(); else render(); });
     shadow.querySelector('.tabs').addEventListener('click', () => { if (pickedSections || picking) resetPick(); }, true);
     changed.addEventListener('click', () => {
+      if (pickedSections || picking) resetPick();
       changed.setAttribute('aria-pressed', String(changed.getAttribute('aria-pressed') !== 'true'));
       render();
     });
@@ -8461,6 +8564,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.14.8', notes:['Отключаемые точки при паузе в середине текста, увеличенный портрет и плавное появление текста.','Точный поиск настроек кнопок и исправление акцентных слов.'], steps:['ymc-full-lyrics','ymc-home-lyrics','ymc-settings-search'] },
     { version:'0.14.7', notes:['Новая вкладка «Текст трека» с порядком источников и отдельным оформлением для Моей волны и полного экрана.','В меню трека можно выбрать источник, импортировать LRC или TTML и поправить смещение. Модуль Mornye-Python подключается из настроек. Улучшена оценка времени слов по строкам.'], steps:['ymc-lyric-providers','ymc-lyric-mornye','ymc-full-lyrics','ymc-home-lyrics'] },
     { version:'0.14.6', notes:['Непрозрачность подложки предыдущего трека работает на всех панелях «Моей волны». Кнопка текста получила отдельные настройки подложки.','Полоса прокрутки текста скрыта и при переопределении оформления клиентом.'], steps:['ymc-home-buttons','ymc-home-lyrics'] },
     { version:'0.14.5', notes:['Полоса прокрутки текста на Моей волне скрыта. Прокрутка колёсиком и тачпадом доступна.'], steps:['ymc-home-lyrics'] },
@@ -9614,7 +9718,7 @@
   const lyricResultCache=new Map();
   const noLyricLines=Object.freeze([]);
   let lyricsRequest, lyricsLookupComplete=false, lyricsTrack='', lyricsChoice='', lyricsActiveSource='',
-    lyricPlan='', lyricResults=new Map(), timedLines=[], lyricView, lyricFrame;
+    lyricPlan='', lyricResults=new Map(), timedLines=noLyricLines, lyricView, lyricFrame;
   function timedLyricKey(track) {
     return track?.trackId ? 'id:'+track.trackId : track?.title && track.artist ?
       JSON.stringify([lyricKey(track.title),lyricKey(track.artist),lyricKey(track.album),Math.round(track.duration)||0]) : '';
@@ -9627,7 +9731,7 @@
       lyricsLookupComplete=false;
       lyricsTrack=key;
       lyricsChoice=lyricsActiveSource=lyricPlan='';
-      timedLines=[];
+      timedLines=noLyricLines;
       lyricResults=lyricResultCache.get(key) || new Map();
       if (key) {
         lyricResultCache.delete(key);
@@ -10013,28 +10117,39 @@
     return data.editionOffset;
   }
 
+  function rowAccents(data,row,title='') {
+    const chorus=data.repeats.get(row.key)>1 || data.cuesByText?.get(row.key)?.length>1;
+    const cache=row.accentCache;
+    if (cache?.title===title && cache.chorus===chorus) return cache;
+    const tokens=lineRhythm(row).tokens;
+    const accents=lyricAccents(tokens,title,chorus,data.frequencies);
+    return row.accentCache={title,chorus,tokens,accents,signature:JSON.stringify([row.text,[...accents]])};
+  }
+
   function paintLyricRows(data,current,track,settings,position) {
     const index=data.rows.indexOf(current);
-    for (const [i,{row,native,text,key}] of data.rows.entries()) {
+    for (const [i,item] of data.rows.entries()) {
+      const {row,native}=item;
       const past=index>=0 ? i<index : Number.isFinite(data.rows[i].end) && position>data.rows[i].end;
       row.toggleAttribute('data-ymc-past',past);
       row.toggleAttribute('data-ymc-current-line',i===index);
       row.toggleAttribute('data-ymc-native-inactive',i!==index);
       const existing=row.querySelector('[data-ymc-phrase]');
-      const accents=settings.lyricKeywords && past ? lyricAccents(text.match(/\S+/gu)||[],track.title,(data.repeats.get(key)||0)>1,data.frequencies) : null;
+      const cached=settings.lyricKeywords && past ? rowAccents(data,item,track.title) : null;
+      const accents=cached?.accents;
       if (!accents?.size) {
         existing?.remove();
         if (existing) native?.removeAttribute('data-ymc-replaced');
         continue;
       }
-      const signature=JSON.stringify([text,[...accents]]);
+      const {signature,tokens}=cached;
       if (!native || existing?.dataset.ymcPhrase===signature) continue;
       existing?.remove();
       const visual=document.createElement('span');
       visual.className=native.className;
       visual.dataset.ymcPhrase=signature;
       visual.setAttribute('aria-hidden','true');
-      for (const token of text.match(/\s+|\S+/gu)||[]) {
+      for (const token of tokens) {
         if (!accents.has(lyricKey(token))) visual.append(token);
         else {
           const word=document.createElement('span');
@@ -10226,9 +10341,11 @@
     }
     const updatePause=(time,wordPauses=[])=>{
       const contains=({from,to})=>time>=from && time<to;
-      const actual=wordPauses.find(contains);
+      const gapIn=gaps=>theme.lyricPauseDots ? gaps.find(contains) :
+        gaps[0]?.intro && contains(gaps[0]) ? gaps[0] : null;
+      const actual=gapIn(wordPauses);
       const singing=lyricView?.layer.dataset.timing==='word' && time>=lyricView.start && time<lyricView.lastWordEnd;
-      showLyricPause(root,actual || (!singing && data.pauses.find(contains)),time,customScroller,get('Align'));
+      showLyricPause(root,actual || (!singing && gapIn(data.pauses)),time,customScroller,get('Align'));
     };
     const previousWordPauses=lyricView?.table===timedLines && previous && position>=previous.start ? lyricView.pauses : [];
     updatePause(position,previousWordPauses);
@@ -10246,6 +10363,7 @@
       };
       lyricFrame=requestAnimationFrame(check);
     }
+    const edition=editionOffset(data,timedLines);
     const trackChanged=lastLyricRows?.trackKey!==data.trackKey;
     if (customScroller && !chosen && trackChanged) {
       fullscreenLyricScroll=null;
@@ -10282,7 +10400,6 @@
     if (lyricView?.native===active && lyricView.media===media && lyricView.table===timedLines && lyricView.signature===signature &&
         lyricView.text===text && lyricView.layer.isConnected && lyricView.key===key) return;
     const reference = interval.start ?? position;
-    const edition=editionOffset(data,timedLines);
     const distance = row => Math.abs((Number.isFinite(row.start) ? row.start : row.words[0]?.start)+(edition ?? 0)-reference);
     const candidates = data.cuesByText.get(chosen.key) || [];
     const byOrder=candidates.length>1 && data.repeats.get(chosen.key)===candidates.length
@@ -10304,8 +10421,7 @@
     }
     const previousStart=lyricView?.native===active ? lyricView.start : undefined;
     clearLyricView();
-    const repeated = candidates.length>1 || data.repeats.get(chosen.key)>1;
-    const accents = lyricAccents(tokens,track.title || '',repeated,data.frequencies);
+    const accents = theme.lyricKeywords && rowAccents(data,chosen,track.title).accents;
     const start = interval.start ?? (Number.isFinite(line?.start) ? line.start : previousStart ?? position);
     const following=data.rows[chosen.index+1]?.start;
     const cueLimit=hasCues && line.end>firstCue ? line.end+cueShift : Infinity;
@@ -10662,15 +10778,17 @@
   function moveWaveArt(hero,open) {
     const transport=[SELECTOR.vibe,SELECTOR.vibeControls,SELECTOR.vibeTrack].join(',');
     const selector=[PORTRAIT,VIBE_ALBUM,SELECTOR.vibeArtist,transport].join(',');
-    const safeBounds=hero?.getBoundingClientRect();
+    if (!open && !waveArt.length && !waveArtExit) return;
+    const safeBounds=open && hero?.getBoundingClientRect();
     const split=open && safeBounds?.width>0 && !homeDraft;
     if (!open && hero && hero===waveArtHero && waveArt.length && !reducedMotion()) {
       if (!waveArtExit) {
         for (const element of waveArt) {
           element.style.setProperty('--ymc-art-x','0px');
+          element.style.setProperty('--ymc-art-y','0px');
           element.style.setProperty('--ymc-art-scale','1');
         }
-        waveArtExit=setTimeout(()=>moveWaveArt(null,false),480);
+        waveArtExit=setTimeout(()=>moveWaveArt(null,false),680);
       }
       return;
     }
@@ -10683,6 +10801,7 @@
       element.removeAttribute('data-ymc-wave-art');
       element.removeAttribute('data-ymc-wave-controls');
       element.style.removeProperty('--ymc-art-x');
+      element.style.removeProperty('--ymc-art-y');
       element.style.removeProperty('--ymc-art-scale');
     }
     waveArt=elements;
@@ -10700,31 +10819,47 @@
       const scale=parseFloat(style.scale)||1;
       const width=ink.width/scale;
       const inkCenter=(ink.left+ink.right)/2;
-      const origin=(inkCenter-box.left)/scale-(parseFloat(style.transformOrigin)||0);
+      const transform=style.transform==='none' ? null : new DOMMatrixReadOnly(style.transform);
+      const origin=(inkCenter-box.left)/scale-(parseFloat(style.transformOrigin)||0)+(transform?.m41 || 0);
       const x=inkCenter-(parseFloat(style.translate)||0)-(scale-1)*origin;
-      const portraitScale=parseFloat(style.getPropertyValue('--ymc-split-portrait-scale'));
-      return {element,width,origin,x,portraitScale,bottom:box.bottom,height:box.height/scale,inkBottom:ink.bottom};
+      // Undo the in-flight transform before measuring the destination.
+      const dy=parseFloat(style.translate.split(' ')[1])||0;
+      const height=box.height/scale;
+      const autoFit=style.getPropertyValue('--ymc-fit-portrait').trim()==='1' && element.matches(PORTRAIT);
+      const oy=(autoFit ? height : parseFloat(style.transformOrigin.split(' ')[1])||0)-(transform?.m42 || 0);
+      const top=box.top-dy+(scale-1)*oy;
+      const normalSize=width ? Math.min(scaleLimit,(right-left)/width) : scaleLimit;
+      const project=y=>top+oy+((y-box.top)/scale-oy)*normalSize;
+      const album=element.matches(transport) && element.querySelector(VIBE_ALBUM);
+      const albumTop=album && album.getClientRects().length && getComputedStyle(album).visibility!=='hidden'
+        ? project(album.getBoundingClientRect().top) : Infinity;
+      return {element,width,origin,x,height,bottom:top+height,normalSize,oy,
+        inkBottom:project(ink.bottom),inkTop:Math.min(project(ink.top),albumTop),visible:style.visibility!=='hidden',
+        autoFit};
     });
     const portrait=geometry.find(entry=>entry.element.matches(PORTRAIT));
-    const title=geometry.find(entry=>entry.element.matches(SELECTOR.vibeArtist));
-    const portraitTop=Math.max(safeBounds.top+gutter,(title?.inkBottom ?? safeBounds.top)+gutter);
+    const title=geometry.find(entry=>entry.visible && entry.element.matches(SELECTOR.vibeArtist));
+    const portraitTop=Math.max(safeBounds.top,title?.inkBottom ?? safeBounds.top)+gutter;
+    let portraitBottom=safeBounds.bottom-gutter;
     for (const entry of geometry) {
-      const {element,width,origin,x,portraitScale,bottom,height}=entry;
-      let targetScale=scaleLimit;
-      if (entry===portrait && portraitScale>0 && height>0) {
-        // The portrait grows upward from its bottom edge. Keep its top below
-        // the artist name, and retain the standard split size in cramped layouts.
-        const verticalLimit=(bottom-portraitTop)/height;
-        targetScale=Math.max(scaleLimit,Math.min(portraitScale,verticalLimit));
+      if (entry.visible && entry.element.matches(VIBE_ALBUM+','+transport) && entry.inkTop>portraitTop+gutter)
+        portraitBottom=Math.min(portraitBottom,entry.inkTop-gutter);
+    }
+    for (const entry of geometry) {
+      const {element,width,origin,x,bottom,height}=entry;
+      let size=entry.normalSize, dy=0;
+      if (entry===portrait && entry.autoFit && height && width && portraitBottom>portraitTop) {
+        size=Math.min((right-left)/width,(portraitBottom-portraitTop)/height);
+        dy=portraitBottom-bottom-(size-1)*(height-entry.oy);
       }
-      const size=width ? Math.min(targetScale,(right-left)/width) : targetScale;
       const half=width*size/2;
       const target=portrait && element.matches(VIBE_ALBUM) ? center+(x-portrait.x)*size : center;
       const aligned=Math.max(left+half,Math.min(right-half,target));
       const shift=aligned-x-(size-1)*origin;
       element.toggleAttribute('data-ymc-wave-controls',element.matches(transport));
-      element.dataset.ymcWaveArt='';
+      if (!element.hasAttribute('data-ymc-wave-art')) element.dataset.ymcWaveArt='';
       element.style.setProperty('--ymc-art-x',shift.toFixed(2)+'px');
+      element.style.setProperty('--ymc-art-y',dy.toFixed(2)+'px');
       element.style.setProperty('--ymc-art-scale',size.toFixed(4));
     }
   }
@@ -10924,7 +11059,7 @@
       if (menu) nativeLyricsMenu={host,menu,trigger:nativeLyricsMenu?.host===host ? nativeLyricsMenu.trigger : null};
     }
     const native=nativeLyricsMenu?.host===host ? nativeLyricsMenu : null;
-    if ((!visible && !native) || !timedLyricKey(track)) {
+    if ((!visible && !native) || !keyForLookup) {
       current?.tools.remove();
       current?.badge.remove();
       lyricTools.delete(host);
@@ -10988,7 +11123,7 @@
       });
     }
     const details=tools.querySelector('details');
-    const stockTrigger=[...host.querySelectorAll(nativeLyricsTrigger)].find(button=>button.getClientRects().length);
+    const stockTrigger=[...host.querySelectorAll(nativeLyricsTrigger)].find(visibleTrackMenu);
     const nativeSlot=native?.menu;
     const hostChanged=tools.parentElement!==(nativeSlot || bar);
     if (nativeSlot && hostChanged) {

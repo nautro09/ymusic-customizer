@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
       localStorage.setItem('ymc:last-version','0.14.7');
-      localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true,
+      localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true, lyricPauseDots:true,
         fullscreenLayout:'wide', patternEnabled:true, hideCornerPromo:true, hideNavAvatar:true}));
     });
     await page.route('https://lrc.red/search.json?**', r => r.fulfill({json:{hits:[{title:'One',artist:'Artist',isrc:'XXABC1234567',duration:207}]}}));
@@ -59,8 +59,14 @@ const { chromium } = require('playwright');
     await page.waitForFunction(()=>parseFloat(document.querySelector('[data-hold]').style.getPropertyValue('--halo'))>0);
     assert.match(await words.first().getAttribute('style'),/--ymc-flow-lift/);
     assert.match(await words.first().locator('span').first().getAttribute('style'),/--ymc-glyph-lift/);
+    assert(await words.first().evaluate(el=>getComputedStyle(el).textShadow==='none' &&
+      [...el.children].every(glyph=>getComputedStyle(glyph).textShadow==='none')),'no shadow over the unfinished word');
     const pause=page.locator('[data-ymc-lyric-pause]');
     await page.evaluate(()=>{document.querySelector('input[class*=ProgressBar_slider]').value=7;});
+    assert.equal(await page.evaluate(()=>YMusicCustomizer.getTheme().lyricPauseDots),false);
+    await page.waitForTimeout(400);
+    assert(await pause.isHidden());
+    await page.evaluate(()=>YMusicCustomizer.update({lyricPauseDots:true}));
     await pause.waitFor();
     assert.equal(await pause.locator(':scope > span').count(),3);
     await page.evaluate(()=>YMusicCustomizer.update({lyricPauseDots:false}));
@@ -129,8 +135,8 @@ const { chromium } = require('playwright');
       row.__reactFiber$test.key='2:12';
       row.querySelector('[data-ymc-replaced]').textContent='One two';
       document.querySelector('input[class*=ProgressBar_slider]').value=4;
+      navigator.mediaSession.metadata = new MediaMetadata({title:'Other',artist:'Artist'});
     });
-    await page.evaluate(() => {navigator.mediaSession.metadata = new MediaMetadata({title:'Other',artist:'Artist'});});
     await page.locator('[data-timing=estimated]').waitFor();
     await words.nth(1).waitFor({timeout:3000});
     assert.equal(await words.count(),2,'a long instrumental gap should not stretch two words across ten seconds');

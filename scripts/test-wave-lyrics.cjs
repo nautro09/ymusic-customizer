@@ -62,7 +62,7 @@ const {chromium} = require('playwright');
       heading.textContent='Моя волна';
       hero.append(heading);
       hero.insertAdjacentHTML('beforeend',`<div data-test-id="VIBE_DYNAMIC_ARTISTS" style="position:absolute;left:8%;top:12%;width:200px">Артист</div>
-        <div data-test-id="VIBE_ARTIST_COVER" style="position:absolute;left:32%;bottom:32%;width:120px;height:100px"></div>`);
+        <div data-test-id="VIBE_ARTIST_COVER" style="position:absolute;left:50%;transform:translateX(-50%);bottom:32%;width:120px;height:100px"></div>`);
       hero.insertAdjacentHTML('beforeend','<div data-test-id="WORDS_CARD_FULLSCREEN_MESSAGE">AI-факт о треке</div>');
       hero.querySelector('[data-test-id=NEXT_TRACK_BUTTON]').onclick=()=>{window.transportClicks=(window.transportClicks||0)+1;};
       document.body.append(hero);
@@ -87,7 +87,7 @@ const {chromium} = require('playwright');
     const transparent=/^rgba\(.+, 0\)$/;
     await page.evaluate(()=>YMusicCustomizer.update({
       smartTheme:false,customVibeButtons:false,vibeControlsOpacity:0,mode:'gradient',
-      background:'#191919',gradientEnd:'#B42219',accent:'#B42219'
+      background:'#191919',gradientEnd:'#B42219',accent:'#FFFFFF',text:'#FFFFFF'
     }));
     const aiFact=page.locator('[data-test-id="WORDS_CARD_FULLSCREEN_MESSAGE"]');
     await aiFact.waitFor();
@@ -156,7 +156,26 @@ const {chromium} = require('playwright');
       name.selectNodeContents(artist);
       const art=portrait.getBoundingClientRect();
       return Math.abs(center(name)-center(portrait))<1 &&
-        Math.abs(art.width-180)<1 && art.top>=name.getBoundingClientRect().bottom;
+        art.width>240 && art.top>=name.getBoundingClientRect().bottom &&
+        art.bottom<=document.querySelector('[data-ymc-wave-controls]').getBoundingClientRect().top;
+    });
+    // A native cover can protrude above its parent bar.
+    await page.evaluate(()=>{
+      const album=document.createElement('div');
+      album.className='VibePage_albumCover__fixture';
+      album.style.cssText='position:absolute;width:60px;height:60px;bottom:100%;left:40%';
+      document.querySelector('.VibePlayerControls_root__fixture').append(album);
+      YMusicCustomizer.update({});
+    });
+    await page.waitForFunction(()=>{
+      const album=document.querySelector('.VibePage_albumCover__fixture').getBoundingClientRect();
+      const art=document.querySelector('[data-test-id=VIBE_ARTIST_COVER]').getBoundingClientRect();
+      const gap=album.top-art.bottom;
+      return gap>19 && gap<21 && art.width>200;
+    },null,{timeout:3000});
+    await page.evaluate(()=>{
+      document.querySelector('.VibePage_albumCover__fixture').remove();
+      YMusicCustomizer.update({});
     });
     const widthRatio=await pane.evaluate(el=>el.clientWidth/el.closest('[data-ymc-wave-lyrics-host]').clientWidth);
     assert(widthRatio>.44);
@@ -165,7 +184,7 @@ const {chromium} = require('playwright');
       return bounds.bottom>=host.bottom-12 && Math.abs((bounds.left+bounds.right-host.left-host.right)/2)<1;
     }));
     assert(Number(await credit.evaluate(el=>getComputedStyle(el).opacity))<.7);
-    assert.notEqual(await pane.evaluate(el=>getComputedStyle(el).getPropertyValue('--ymc-lyric-accent').trim().toUpperCase()),'#B42219');
+    assert.notEqual(await pane.evaluate(el=>getComputedStyle(el).getPropertyValue('--ymc-lyric-accent').trim().toUpperCase()),'#FFFFFF');
     await page.evaluate(()=>navigator.mediaSession.setPositionState({position:1.5,duration:20}));
     await pane.locator('[data-timing=estimated]').waitFor();
     await pause.waitFor({state:'hidden'});
@@ -183,8 +202,22 @@ const {chromium} = require('playwright');
     });
     await page.locator('.ymc-lyric-word[data-keyword][data-sung]').waitFor();
     assert.notEqual(await keyword.evaluate(el=>getComputedStyle(el).color),idleInk);
+    const accentInk=await keyword.evaluate(el=>getComputedStyle(el).color);
+    assert.notEqual(accentInk,'rgb(255, 255, 255)');
+    assert(await keyword.evaluate(el=>el.hasAttribute('data-current') && getComputedStyle(el).textShadow==='none'));
+    await page.evaluate(()=>{
+      window.waveSonata.position=3.9;
+      navigator.mediaSession.setPositionState({position:3.9,duration:20});
+    });
+    await pane.locator('[data-keyword][data-sung]:not([data-current])').waitFor({timeout:3000});
+    assert.equal(await keyword.evaluate(el=>getComputedStyle(el).color),accentInk);
     assert.notEqual(await keyword.evaluate(el=>getComputedStyle(el).textShadow),'none');
-    await page.evaluate(()=>YMusicCustomizer.update({lyricAccentOutline:false}));
+    await page.evaluate(()=>{
+      // Keep the following startup-seek test more than a second from its target.
+      window.waveSonata.position=3;
+      navigator.mediaSession.setPositionState({position:3,duration:20});
+      YMusicCustomizer.update({lyricAccentOutline:false});
+    });
     assert.equal(await keyword.evaluate(el=>getComputedStyle(el).textShadow),'none');
     await page.getByRole('button',{name:'Следующая песня'}).click();
     assert.equal(await page.evaluate(()=>window.transportClicks),1);
@@ -223,12 +256,18 @@ const {chromium} = require('playwright');
       navigator.mediaSession.setPositionState({position:event.seekTime,duration:20});
     }));
     await page.waitForFunction(()=>window.lastSeek===4.01);
-    await pane.locator('[data-ymc-past] [data-keyword]').waitFor();
+    const pastAccent=pane.locator('[data-ymc-past] [data-keyword]');
+    await pastAccent.waitFor();
+    assert.equal(await pastAccent.evaluate(el=>getComputedStyle(el).color),accentInk);
     assert.equal(await credit.innerText(),'Текст Яндекс Музыки · тайминг строк');
     await page.evaluate(()=>{
       window.waveSonata.position=10;
       navigator.mediaSession.setPositionState({position:10,duration:20});
     });
+    assert.equal(await page.evaluate(()=>YMusicCustomizer.getTheme().lyricPauseDots),false);
+    await page.waitForTimeout(380);
+    assert(await pause.isHidden());
+    await page.evaluate(()=>YMusicCustomizer.update({lyricPauseDots:true}));
     await pause.waitFor();
     assert.equal(await pause.locator(':scope > span').count(),3);
     assert(await pause.locator(':scope > span').first().evaluate(dot=>parseFloat(getComputedStyle(dot).width)>=12));
@@ -244,7 +283,9 @@ const {chromium} = require('playwright');
     await page.waitForFunction(()=>{
       const art=document.querySelector('[data-test-id=VIBE_ARTIST_COVER]').getBoundingClientRect();
       const lyrics=document.querySelector('[data-ymc-wave-lyrics-column]').getBoundingClientRect();
-      return Math.abs(art.width-138)<1 && art.left>=lyrics.right;
+      return art.width>100 && art.left>=lyrics.right &&
+        art.top>=document.querySelector('[data-test-id=VIBE_DYNAMIC_ARTISTS]').getBoundingClientRect().bottom-4 &&
+        art.bottom<=document.querySelector('[data-ymc-wave-controls]').getBoundingClientRect().top;
     },null,{timeout:3000});
     await page.setViewportSize({width:1280,height:720});
     await page.getByRole('button',{name:'Следующая песня'}).click();

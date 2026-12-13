@@ -105,7 +105,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       Object.defineProperty(navigator, 'platform', { value: navigatorPlatform });
       window.ymMods = {
         checkUpdate: async () => {
-          const version = localStorage.getItem('test:next-version') ?? '0.14.8';
+          const version = localStorage.getItem('test:next-version') ?? '0.14.9';
           return { available: Boolean(version), version, notes: 'Проверка новой версии' };
         },
         installUpdate: async () => {
@@ -120,7 +120,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await searchAudioSmoke(page, ui, platform);
     const toast = ui.locator('#ymc-update-toast');
     await toast.waitFor();
-    assert.match(await toast.textContent(), /Вышел Customizer 0\.14\.7/);
+    assert.match(await toast.textContent(), /Вышел Customizer 0\.14\.8/);
     assert.equal(await ui.locator('#ymc-editor').isHidden(), true);
     const toastRect = await toast.boundingBox();
     assert.ok(toastRect.x > 800 && toastRect.y < 65, 'the toast starts in the top right');
@@ -128,7 +128,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await toast.waitFor({ state: 'hidden' });
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#ymusic-customizer-root')?.shadowRoot
-      .querySelector('#ymc-update-label').textContent.includes('0.14.8'));
+      .querySelector('#ymc-update-label').textContent.includes('0.14.9'));
     assert.equal(await toast.isHidden(), true, 'the same release stays dismissed');
 
     const nextRelease = async version => {
@@ -229,6 +229,9 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await update({ accent: '#A2461C' });
     for (const viewport of [{width:1260,height:850},{width:420,height:760}]) {
       await page.setViewportSize(viewport);
+      // Wait until the resize listener commits the new dock width before reading hitboxes.
+      await page.waitForFunction(width=>document.documentElement.style.getPropertyValue('--ymc-dock')===width+'px',
+        viewport.width===420 ? 420 : 510);
       for (const button of [undo,redo]) {
         const box = await button.boundingBox();
         assert.ok((platform === 'macos' ? box.y < 52 : box.y >= 52) && box.width >= 36 && box.height >= 36, JSON.stringify(box));
