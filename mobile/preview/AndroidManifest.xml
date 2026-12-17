@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="local.ymusic.customizer.preview" android:versionCode="1" android:versionName="0.1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <application android:label="Customizer Preview" android:allowBackup="false" android:icon="@drawable/icon"
+        android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+        <activity android:name="local.ymusic.customizer.SettingsActivity" android:exported="false"/>
+        <activity android:name=".Home" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".Plugins" android:exported="false"/>
+        <activity android:name=".Preview" android:exported="false"/>
+        <provider android:name=".UpdateFile" android:authorities="local.ymusic.customizer.preview.apk"
+            android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>
