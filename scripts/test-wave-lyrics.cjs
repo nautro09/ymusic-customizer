@@ -355,11 +355,33 @@ const {chromium} = require('playwright');
       trigger.dataset.testId='VIBE_PLAYERBAR_MORE';
       trigger.textContent='Меню трека';
       hero.querySelector('.VibePlayerControls_root__fixture').append(trigger);
+      let returned=false;
+      window.fullscreenCalls=0;
+      const model=document.querySelector('.PlayerBarDesktop_root__demo').__reactFiber$test.memoizedProps.value;
+      model.fullscreenPlayer.showSyncLyrics=()=>{
+        window.fullscreenCalls++;
+        const modal=document.createElement('div');
+        modal.dataset.testId='FULLSCREEN_PLAYER_MODAL';
+        modal.style.cssText='position:fixed;inset:0;z-index:2000';
+        modal.innerHTML='<button>Вернуться к волне</button><div class="FullscreenPlayerDesktopControls_root__fixture"><button disabled data-test-id="PLAYERBAR_DESKTOP_SYNC_LYRICS_BUTTON">Текст</button></div>';
+        modal.querySelector('button').onclick=()=>{returned=true;modal.remove();};
+        document.body.append(modal);
+      };
       trigger.onclick=()=>{
+        const old=document.querySelector('#fixture-context');
+        if (old) {old.remove();trigger.removeAttribute('data-open');return;}
+        trigger.dataset.open='';
         const menu=document.createElement('div');
         menu.id='fixture-context';
         menu.style.cssText='position:fixed;top:80px;right:80px;z-index:100';
-        menu.innerHTML='<div>Закрепить Мою волну</div><div><span data-test-id="VIBE_CONTEXT_MENU_PLAY_QUEUE_ITEM">Открыть очередь</span></div><div>Скачать</div>';
+        menu.innerHTML='<div>Моя волна по треку</div><hr><button data-test-id="VIBE_CONTEXT_MENU_PLAY_QUEUE_ITEM" class="native-row" aria-label="Открыть очередь"><svg><use href="#playQueue_xxs"/></svg><span>Открыть очередь</span></button><div>Скачать</div>';
+        if (!returned) {
+          const stock=document.createElement('button');
+          stock.dataset.testId='VIBE_CONTEXT_MENU_SYNC_LYRICS_ITEM';
+          stock.textContent='Показать текст песни';
+          stock.onclick=()=>{trigger.click();model.fullscreenPlayer.showSyncLyrics();};
+          menu.querySelector('button').before(stock);
+        }
         document.body.append(menu);
       };
       YMusicCustomizer.update({wordSync:false});
@@ -367,6 +389,43 @@ const {chromium} = require('playwright');
     await pane.getByText('Внешний текст',{exact:true}).first().waitFor();
     await page.getByRole('button',{name:'Меню трека'}).click();
     const nativeSettings=page.locator('#fixture-context [data-ymc-native-lyrics-tools]');
+    await nativeSettings.getByText('Тон и скорость',{exact:true}).waitFor();
+    assert.equal(await page.locator('#fixture-context [data-ymc-wave-lyrics-item]').count(),0,'keep the native action when provided');
+    await page.getByRole('button',{name:'Показать текст песни',exact:true}).click();
+    await page.locator('[data-ymc-wave-lyrics-host]').waitFor({state:'detached',timeout:3000});
+    await page.getByRole('button',{name:'Вернуться к волне'}).click();
+    await page.locator('[data-ymc-wave-lyrics-host]').waitFor({timeout:3000});
+    await page.getByRole('button',{name:'Меню трека'}).click();
+    await nativeSettings.getByText('Тон и скорость',{exact:true}).waitFor({timeout:1500});
+    assert.equal(await nativeSettings.count(),1);
+    const menu=page.locator('#fixture-context');
+    const showText=menu.getByRole('button',{name:'Показать текст песни',exact:true});
+    const fullscreen=page.locator('[data-test-id=FULLSCREEN_PLAYER_MODAL]');
+    for (const inline of [true,false]) {
+      if (!inline) {
+        await button.click();
+        await selectTrack(126,'Без текста');
+        await page.getByRole('button',{name:'Меню трека'}).click();
+      }
+      await showText.waitFor({timeout:2000});
+      assert.equal(await nativeSettings.getByText('Показать текст песни',{exact:true}).count(),0);
+      assert.equal(await showText.evaluate(el=>el.nextElementSibling?.dataset.testId),'VIBE_CONTEXT_MENU_PLAY_QUEUE_ITEM');
+      assert.equal(await showText.getAttribute('class'),'native-row');
+      assert.equal(await showText.locator('use').getAttribute('href'),'/icons/sprite.svg#syncLyrics_xxs');
+      await showText.click({timeout:2500});
+      await menu.waitFor({state:'detached',timeout:1500});
+      await fullscreen.locator('[data-ymc-fallback-lyrics]').getByText('Внешний текст',{exact:true}).first().waitFor({timeout:3000});
+      assert.equal(await fullscreen.locator('[data-ymc-full-lyrics-toggle]').getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator('[data-ymc-lyrics-dialog]').count(),0);
+      assert.equal(await page.evaluate(()=>window.fullscreenCalls),inline ? 2 : 3);
+      await page.getByRole('button',{name:'Вернуться к волне'}).click();
+      await page.locator('[data-ymc-wave-lyrics-host]').waitFor({timeout:3000});
+      if (inline) await pane.getByText('Внешний текст',{exact:true}).first().waitFor({timeout:3000});
+    }
+    await selectTrack(125,'Без текста');
+    await button.click();
+    await pane.getByText('Внешний текст',{exact:true}).first().waitFor({timeout:3000});
+    await page.getByRole('button',{name:'Меню трека'}).click();
     await nativeSettings.getByText('Текст трека',{exact:true}).click();
     await nativeSettings.getByRole('button',{name:'LRCLIB',exact:true}).click();
     await pane.getByText('Только строки LRCLIB',{exact:true}).first().waitFor();
@@ -447,6 +506,23 @@ const {chromium} = require('playwright');
     assert.equal(await predicted.locator('[data-current]').textContent(),'I’m');
     await seekTo(13.6);
     assert.equal(await phrase.nth(1).evaluate(word=>word.hasAttribute('data-sung')),false);
+    // A cached provider has two real cues and the selected local line
+    // has one extra word. Keep the provider's second onset at 2 s.
+    await nativeSettings.locator('input[type=file]').setInputFiles({
+      name:'mixed.lrc',mimeType:'text/plain',
+      buffer:Buffer.from('[00:01.00]Внешний текст encore\n[00:06.75]Другая строка')
+    });
+    await seekTo(2.1);
+    const mixed=pane.locator('[data-ymc-current-line] [data-timing=aligned]');
+    await mixed.waitFor({state:'attached',timeout:3500});
+    assert.equal(await mixed.locator('[data-current]').textContent(),'текст');
+    await seekTo(4.1);
+    assert.equal(await mixed.locator('[data-current]').textContent(),'encore');
+    const lookahead=page.locator('#p-lyricLookahead');
+    assert.equal(await lookahead.isChecked(),false);
+    await lookahead.evaluate(control=>control.click());
+    assert.equal(await page.evaluate(()=>YMusicCustomizer.getTheme().lyricLookahead),true);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('ymc:lyric-rhythm:v1')),null);
     await page.reload();
     assert.equal(await page.locator('[data-tab=lyrics]').textContent(),'Текст трека');
     if (process.env.YMC_TEST_FONT) {

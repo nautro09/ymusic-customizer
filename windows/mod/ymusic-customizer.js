@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.15.0 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.1 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.15.0';
+  const version = '0.15.1';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -93,7 +93,7 @@
   const lyricSourceOrder = Object.keys(lyricSourceNames);
   const DEFAULT = Object.freeze({
     fullscreenTheme: true, fullscreenGlass: false, fullscreenLayout: 'native', fullscreenDesign: 'cards',
-    wordSync: false, lyricPredict: true, lyricAttribution: false, lyricNotice: false, lyricPauseDots: false, lyricPauseDefaults: 2, lyricPauseSync: true, lyricSkipSync: true,
+    wordSync: false, lyricPredict: true, lyricLookahead: false, lyricAttribution: false, lyricNotice: false, lyricPauseDots: false, lyricPauseDefaults: 2, lyricPauseSync: true, lyricSkipSync: true,
     lyricSources:lyricSourceOrder.join(','),
     lyricOffsetButton:true, waveLyricOffsetButton:true, waveOffsetButtonSame:true,
     waveLyricsButton: true, waveLyricsSame: true, waveLyricSide: 'right', lyricSide:'right', fullscreenCover:'auto',
@@ -445,7 +445,7 @@
     // Imported 0.7.0 themes retain an effect after the old animation and contour are replaced.
     if (['mist', 'ribbons', 'orbits'].includes(value.waveStyle)) safe.waveStyle = 'custom';
     if (value.portraitEffect === 'ribbon') safe.portraitEffect = 'bloom';
-    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'lyricAccentOutline', 'lyricPredict', 'lyricAttribution', 'lyricNotice', 'lyricPauseDots', 'lyricPauseSync', 'lyricSkipSync', 'waveLyricsButton', 'waveLyricsSame', 'lyricOffsetButton', 'waveLyricOffsetButton', 'waveOffsetButtonSame', 'lyricCustomColors','waveLyricCustomColors', ...Object.keys(DEFAULT).filter(key => /^full[A-Z]/.test(key)), 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
+    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'lyricAccentOutline', 'lyricPredict', 'lyricLookahead', 'lyricAttribution', 'lyricNotice', 'lyricPauseDots', 'lyricPauseSync', 'lyricSkipSync', 'waveLyricsButton', 'waveLyricsSame', 'lyricOffsetButton', 'waveLyricOffsetButton', 'waveOffsetButtonSame', 'lyricCustomColors','waveLyricCustomColors', ...Object.keys(DEFAULT).filter(key => /^full[A-Z]/.test(key)), 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
       if (typeof value[key] === 'boolean') safe[key] = value[key];
     }
     for (const key of ['hideVibePrevious','hideVibeNext']) {
@@ -2595,17 +2595,22 @@
     [data-ymc-scene] .ymc-lyrics-offset summary{inline-size:34px;block-size:34px}
     [data-ymc-scene] .ymc-lyrics-offset svg{inline-size:19px;block-size:19px}
     .ymc-lyrics-offset{position:relative}
+    .ymc-lyrics-tools:not([data-ymc-native-lyrics-tools]) .ymc-lyrics-offset[data-open-right] > div{left:0;right:auto}
     .ymc-lyrics-offset summary::-webkit-details-marker{display:none}
-    .ymc-lyrics-offset > div{position:absolute;z-index:1;inset:auto 0 calc(100% + 8px) auto;width:min(264px,72vw);padding:11px 13px;
-      display:grid;grid-template-columns:30px minmax(0,1fr) 30px;align-items:center;gap:8px;
+    .ymc-lyrics-offset > div{position:absolute;z-index:1;inset:auto 0 calc(100% + 8px) auto;width:min(290px,78vw);padding:11px 13px;
+      box-sizing:border-box;max-block-size:min(55dvh,var(--ymc-offset-room,55dvh));overflow:auto;scroll-padding-block:13px;
+      scrollbar-width:thin;scrollbar-color:color-mix(in srgb,currentColor 24%,transparent) transparent;
+      display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:10px;
       background:color-mix(in srgb,#17151b 90%,transparent);color:#fff;border:1px solid #fff3;border-radius:14px;backdrop-filter:blur(16px)}
 
-    .ymc-lyrics-offset strong{grid-column:1/-1}
     .ymc-lyrics-offset button{padding:5px;border:0;border-radius:8px;background:#ffffff1a;color:inherit;cursor:pointer}
-    .ymc-lyrics-offset button[data-step="0"]{grid-column:3;justify-self:end;padding-inline:9px}
-    .ymc-lyrics-offset input[type=range]{width:100%;margin:0}
-    .ymc-lyrics-offset label[data-offset-control]{display:flex;align-items:center;gap:4px;grid-column:1 / span 2;font-variant-numeric:tabular-nums}
-    .ymc-lyrics-offset input[type=number]{inline-size:70px;min-inline-size:0;padding:4px;color:inherit;background:#ffffff1a;border:0;border-radius:6px}
+    .ymc-lyrics-offset [data-offset-control]{display:grid;gap:11px;padding:0 0 12px;border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent)}
+    .ymc-offset-value{display:flex;align-items:center;gap:4px;padding:0 9px;border-radius:8px;
+      background:color-mix(in srgb,currentColor 10%,transparent);cursor:text;font-weight:600}
+    .ymc-offset-value:focus-within{box-shadow:0 0 0 2px color-mix(in srgb,currentColor 65%,transparent)}
+    .ymc-offset-value input[type=number]{appearance:textfield;inline-size:6ch;min-inline-size:0;block-size:30px;padding:0;
+      color:inherit;caret-color:currentColor;font:inherit;text-align:right;background:none;border:0;outline:none;user-select:text}
+    .ymc-offset-value input::-webkit-inner-spin-button,.ymc-offset-value input::-webkit-outer-spin-button{appearance:none;margin:0}
     [data-ymc-lyrics-credit][hidden]{display:none!important}
     [data-ymc-lyrics-credit]{position:absolute;inset:auto 4% max(8px,2dvh) auto;z-index:5;pointer-events:none;
       max-width:min(38ch,40%);text-align:end;font:500 12px/1.4 system-ui;color:var(--ymc-credit-ink,#aaa)}
@@ -2649,14 +2654,47 @@
     .ymc-lyric-source-list [role=status]:empty{display:none}
     .ymc-lyrics-source-actions a{text-decoration:none}
     .ymc-lyrics-source-actions p{margin:0;line-height:1.35;font-size:.92em}
-    [data-ymc-native-lyrics-tools]{display:block;margin:0;font:inherit}
-    [data-ymc-native-lyrics-tools] .ymc-lyrics-offset summary{display:flex;align-items:center;gap:10px;justify-content:start;
-      inline-size:100%;min-block-size:40px;block-size:auto;padding:6px 20px;border-radius:9px;font:inherit;font-weight:600;
-      box-sizing:border-box;background:transparent}
-    [data-ymc-native-lyrics-tools] .ymc-lyrics-offset summary svg{inline-size:20px;block-size:20px;flex:none}
-    [data-ymc-native-lyrics-tools] .ymc-lyrics-offset summary:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 12%,transparent)}
-    [data-ymc-native-lyrics-tools] .ymc-lyrics-offset > div{position:static;inline-size:auto;max-block-size:45vh;overflow:auto;
-      margin:2px 0;padding:9px;border:0;border-radius:10px;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);backdrop-filter:none}
+    [data-ymc-native-lyrics-tools]{display:block;margin:0;font:inherit;min-inline-size:0;-webkit-app-region:no-drag}
+    [data-ymc-native-lyrics-tools] > details > summary{display:flex;align-items:center;gap:var(--ymc-menu-gap,10px);justify-content:start;
+      inline-size:100%;min-block-size:var(--ymc-menu-height,40px);block-size:auto;padding:5px 6px 5px var(--ymc-menu-inset,6px);
+      border-radius:9px;font:var(--ymc-menu-font,inherit);color:inherit;cursor:pointer;list-style:none;
+      box-sizing:border-box;border:0;background:transparent;transition:background .15s}
+    [data-ymc-native-lyrics-tools] > details > summary svg{inline-size:var(--ymc-menu-icon,20px);block-size:var(--ymc-menu-icon,20px);flex:none}
+    [data-ymc-native-lyrics-tools] > details > summary:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 12%,transparent)}
+    [data-ymc-native-lyrics-tools] > details > summary::after{content:"";margin-inline:auto 6px;inline-size:7px;block-size:7px;
+      border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg;opacity:.72;transition:rotate .16s;pointer-events:none}
+    [data-ymc-native-lyrics-tools] > details[open] > summary::after{rotate:225deg}
+    .ymc-playback-panel{display:grid;gap:13px;margin:2px 0 6px;padding:13px;border-radius:12px;
+      background:color-mix(in srgb,currentColor 7%,transparent)}
+    .ymc-adjustments{font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
+    .ymc-adjustments label,.ymc-adjustments .ymc-adjust{display:flex;align-items:center;justify-content:space-between;gap:9px}
+    .ymc-adjustments label{font-weight:550}
+    .ymc-playback-panel label{margin-bottom:7px}
+    .ymc-playback-panel output{font-weight:650}
+    .ymc-adjustments button{display:grid;place-items:center;flex:none;padding:0;border:0;border-radius:8px;
+      color:inherit;background:color-mix(in srgb,currentColor 9%,transparent);cursor:pointer;font:inherit;height:30px}
+    .ymc-adjustments .ymc-adjust button{width:30px;font-size:19px}
+    .ymc-adjustments button:hover{background:color-mix(in srgb,currentColor 17%,transparent)}
+    .ymc-adjustments button:is(:disabled,[aria-disabled=true]){opacity:.42;cursor:default}
+    .ymc-adjustments input[type=range]{appearance:none;min-width:0;width:100%;height:24px;margin:0;color:inherit;cursor:pointer;
+      background:linear-gradient(to right,currentColor var(--level),color-mix(in srgb,currentColor 20%,transparent) var(--level)) center/100% 4px no-repeat}
+    .ymc-adjustments input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:currentColor;box-shadow:0 1px 5px #0004}
+    .ymc-adjustments :is(input[type=range],button):focus-visible{outline:2px solid color-mix(in srgb,currentColor 65%,transparent);outline-offset:2px;border-radius:8px}
+    .ymc-playback-panel [role=status]:empty{display:none}
+    .ymc-playback-panel [role=status]{font-size:12px}
+    .ymc-playback-panel button[role=switch]{display:flex;align-items:center;justify-content:space-between;gap:12px;
+      height:auto;text-align:start;background:none;font-weight:550}
+    .ymc-playback-panel [role=switch] small{display:block;font-weight:400;font-size:12px;opacity:.78;margin-top:2px}
+    .ymc-playback-panel [role=switch] i{display:flex;align-items:center;flex:none;width:36px;height:21px;border-radius:20px;
+      background:color-mix(in srgb,currentColor 17%,transparent)}
+    .ymc-playback-panel [role=switch] i::before{content:"";width:15px;height:15px;border-radius:50%;background:currentColor;translate:3px}
+    .ymc-playback-panel [role=switch][aria-checked=true] i{background:color-mix(in srgb,currentColor 44%,transparent)}
+    .ymc-playback-panel [role=switch][aria-checked=true] i::before{translate:18px}
+    @media(prefers-reduced-motion:no-preference){.ymc-playback-panel [role=switch] i::before{transition:translate .16s ease}}
+    @media(prefers-reduced-motion:reduce){[data-ymc-native-lyrics-tools] > details > summary::after{transition:none}}
+    [data-ymc-native-lyrics-tools] .ymc-lyrics-offset > div{position:static;inline-size:auto;max-block-size:56dvh;
+      margin:2px 0 6px;padding:13px;border:0;border-radius:12px;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);
+      backdrop-filter:none}
     .ymc-lyrics-offset [hidden]{display:none!important}
     [data-ymc-stock-lyrics-unavailable]{display:none!important}
     :is([data-ymc-full-lyrics-toggle],[data-ymc-bar-lyrics-toggle]){display:inline-grid;place-items:center;min-inline-size:34px;min-block-size:34px;
@@ -3149,6 +3187,467 @@
   const recentAudio = new Set();
   const playerAudioNodes = new WeakMap();
   const localSounds = new WeakSet();
+  const defaultPlayback = {pitch:0, speed:100, keepPitch:true};
+  const playbackSettings = {...defaultPlayback};
+  const pitchPaths = new WeakMap();
+  const adjustedRates = new WeakMap();
+  let playbackContext, pitchError='';
+
+  // Resample once, then align overlapping fragments (WSOLA) to recover the
+  // requested duration. Keep the two stereo channels phase-locked.
+  class PlaybackDSP {
+    constructor(rate) {
+      this.hop=Math.round(rate*.023);
+      this.overlap=Math.round(rate*.015);
+      this.radius=Math.round(rate*.012);
+      this.stride=Math.max(1,Math.round(rate/8000));
+      this.fade=Float32Array.from({length:this.overlap},(_,i)=>.5-.5*Math.cos(Math.PI*i/this.overlap));
+      // Keep the previous tail available even at the minimum ratio (0.25).
+      const size=2**Math.ceil(Math.log2(rate*.25));
+      this.mask=size-1;
+      this.left=new Float32Array(size);
+      this.right=new Float32Array(size);
+      this.historyL=new Float32Array(32);
+      this.historyR=new Float32Array(32);
+      this.written=this.cursor=this.offset=0;
+      this.start=-1;
+    }
+
+    // Polyphase low-pass interpolation. Compute coefficients on the control
+    // thread only when a slider changes, never inside the audio callback.
+    static tuning(ratio) {
+      const kernel=new Float32Array(128*32);
+      const cutoff=Math.min(1,1/ratio);
+      for (let phase=0;phase<128;phase++) {
+        const base=phase*32;
+        let sum=0;
+        for (let i=0;i<32;i++) {
+          const x=i-15-phase/128;
+          const a=Math.PI*x*cutoff;
+          const window=.42+.5*Math.cos(Math.PI*x/16)+.08*Math.cos(Math.PI*x/8);
+          sum+=kernel[base+i]=window*(a ? Math.sin(a)/a : 1);
+        }
+        for (let i=0;i<32;i++) kernel[base+i]/=sum;
+      }
+      return {ratio,kernel};
+    }
+
+    // Both channels must use the same offset to preserve the stereo image.
+    align(center,tail) {
+      const {mask,left,right,radius,overlap,stride}=this;
+      let best=center;
+      // Coarse search, then refine the winning region to one sample.
+      for (let step=stride; ; step=1) {
+        const range=step===1 ? stride : radius;
+        const lo=Math.max(center-radius,best-range);
+        const hi=Math.min(center+radius,best+range);
+        const skip=step===1 ? 2 : stride;
+        let score=-Infinity;
+        for (let pos=lo;pos<=hi;pos+=step) {
+          let dot=0, energy=1e-10;
+          for (let i=0;i<overlap;i+=skip) {
+            const a=(tail+i)&mask, b=(pos+i)&mask;
+            const l=left[b], r=right[b];
+            dot+=left[a]*l+right[a]*r;
+            energy+=l*l+r*r;
+          }
+          // Normalized correlation with a small bias against timing drift.
+          const distance=(pos-center)/radius;
+          const match=dot/Math.sqrt(energy)*(1-.05*distance*distance);
+          if (match>score) { score=match; best=pos; }
+        }
+        if (step===1) return score>0 ? best : center;
+      }
+    }
+
+    render(l,r,outL,outR) {
+      const {ratio,kernel}=this.tuning;
+      const {historyL,historyR,left,right,mask,hop,overlap,radius,fade}=this;
+      for (let i=0;i<outL.length;i++) {
+        const a=l ? l[i] : 0, b=r ? r[i] : a;
+        historyL[this.cursor]=a;
+        historyR[this.cursor]=b;
+        this.cursor=(this.cursor+1)&31;
+        while (this.offset<1) {
+          let x=0, y=0;
+          const base=Math.floor(this.offset*128)*32;
+          for (let k=0;k<32;k++) {
+            const tap=kernel[base+k], index=(this.cursor+k)&31;
+            x+=historyL[index]*tap;
+            y+=historyR[index]*tap;
+          }
+          left[this.written&mask]=x;
+          right[this.written&mask]=y;
+          this.written++;
+          this.offset+=ratio;
+        }
+        this.offset--;
+        if (this.start<0 || this.index===hop) {
+          const center=this.written-hop-overlap-radius;
+          if (center<radius) {
+            // The dry branch is already connected during warm-up. Never
+            // advertise untransposed samples as processed audio.
+            outL[i]=outR[i]=0;
+            continue;
+          }
+          this.tail=this.start<0 ? -1 : this.start+hop;
+          this.start=this.tail<0 ? center : this.align(center,this.tail);
+          this.index=0;
+        }
+        const n=this.index++, pos=(this.start+n)&mask;
+        let x=left[pos], y=right[pos];
+        if (n<overlap) {
+          const prev=(this.tail+n)&mask;
+          const u=this.tail<0 ? 0 : left[prev], v=this.tail<0 ? 0 : right[prev];
+          x=u+fade[n]*(x-u);
+          y=v+fade[n]*(y-v);
+        }
+        outL[i]=x;
+        outR[i]=y;
+      }
+    }
+  }
+
+  function registerPlaybackDSP() {
+    class PlaybackProcessor extends AudioWorkletProcessor {
+      constructor(options) {
+        super();
+        this.dsp=new PlaybackDSP(sampleRate);
+        this.dsp.tuning=this.tuning=options.processorOptions;
+        this.port.onmessage=event=>{
+          if (event.data==='stop') {
+            this.dsp=null;
+            this.port.close();
+          } else if (event.data==='reset') {
+            this.dsp=new PlaybackDSP(sampleRate);
+            this.dsp.tuning=this.tuning;
+          } else {
+            this.dsp.tuning=this.tuning=event.data;
+          }
+        };
+      }
+      process(inputs,outputs) {
+        if (!this.dsp) return false;
+        this.dsp.render(inputs[0][0],inputs[0][1],outputs[0][0],outputs[0][1]);
+        // The player can briefly stop supplying input during a seek or a
+        // graph change. Keep receiving blocks until explicitly disconnected.
+        return true;
+      }
+    }
+    registerProcessor('ymc-playback',PlaybackProcessor);
+  }
+
+  // The renderer is installed as a single JS file. Load the processor once
+  // per context. Use a data URL for opaque origins (including file://).
+  const playbackModules=new WeakMap();
+  function playbackModule(context) {
+    if (!context.audioWorklet || !window.AudioWorkletNode) return null;
+    if (playbackModules.has(context)) return playbackModules.get(context);
+    const code=PlaybackDSP.toString()+'\n('+registerPlaybackDSP.toString()+')();';
+    const module={ready:false};
+    module.pending=context.audioWorklet.addModule('data:text/javascript;charset=utf-8,'+encodeURIComponent(code))
+      .catch(async ()=>{
+        const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+        try { await context.audioWorklet.addModule(url); }
+        finally { URL.revokeObjectURL(url); }
+      })
+      .then(()=>{ module.ready=true; },()=>{ playbackModules.set(context,null); });
+    playbackModules.set(context,module);
+    return module;
+  }
+
+  function createPitchShift(path,ratio,media) {
+    const {source,output,dry}=path, context=source.context;
+    const input=context.createAnalyser(), processed=context.createAnalyser();
+    const samples=new Float32Array(input.fftSize);
+    const node=new AudioWorkletNode(context,'ymc-playback',{
+      outputChannelCount:[2],processorOptions:PlaybackDSP.tuning(ratio)
+    });
+    const mix=context.createGain();
+    mix.gain.value=0;
+    AudioNode.prototype.connect.call(source,input);
+    AudioNode.prototype.connect.call(source,node);
+    node.connect(processed).connect(mix).connect(output);
+
+    // A worklet can load successfully but never produce audio. Verify its
+    // actual output before switching, and compare with the unmodified input
+    // so a quiet intro, pause or silence between songs isn't a failure.
+    let active=false,stopped=false,misses=0,timer;
+    function hasSignal(analyser) {
+      analyser.getFloatTimeDomainData(samples);
+      for (let i=0;i<samples.length;i++) if (Math.abs(samples[i])>1e-6) return true;
+      return false;
+    }
+    function fallback() {
+      if (stopped) return;
+      playbackModules.set(context,null);
+      dry.gain.setTargetAtTime(1,context.currentTime,.005);
+      applyPlayback(media);
+    }
+    function checkOutput() {
+      if (stopped) return;
+      if (context.state!=='running' || media.paused || media.seeking) {
+        misses=0;
+      } else if (hasSignal(processed)) {
+        misses=0;
+        if (!active) {
+          active=true;
+          mix.gain.setTargetAtTime(1,context.currentTime,.009);
+          dry.gain.setTargetAtTime(0,context.currentTime,.009);
+          applyPlayback(media);
+          if (stopped) return;
+        }
+      } else if (hasSignal(input)) {
+        if (++misses>=5) return fallback();
+      } else {
+        misses=0;
+      }
+      timer=setTimeout(checkOutput,misses ? 85 : active ? 200 : 40);
+    }
+    node.onprocessorerror=fallback;
+    timer=setTimeout(checkOutput,40);
+    return {
+      get active() { return active; },
+      tune(value) { node.port.postMessage(PlaybackDSP.tuning(value)); },
+      reset() {
+        misses=0;
+        node.port.postMessage('reset');
+      },
+      stop() {
+        stopped=true;
+        clearTimeout(timer);
+        node.onprocessorerror=null;
+        mix.gain.setTargetAtTime(0,context.currentTime,.009);
+        setTimeout(()=>{
+          node.port.postMessage('stop');
+          AudioNode.prototype.disconnect.call(source,input);
+          AudioNode.prototype.disconnect.call(source,node);
+          node.disconnect();
+          processed.disconnect();
+          mix.disconnect();
+          node.port.close();
+        },65);
+      }
+    };
+  }
+
+  // Only for clients which cannot load an AudioWorklet. Leave speed to
+  // the browser in that case, and retain the original manual pitch control.
+  // Two overlapping delay ramps read the same stereo signal at a different
+  // rate. Each ramp wraps while its gain is zero. No work runs on the UI thread.
+  function createLegacyPitchShift(path,pitch) {
+    const {source,output}=path;
+    const direction=Math.sign(pitch);
+    const context=source.context;
+    const windowSeconds=.08;
+    const frames=4096;
+    const envelope=context.createBuffer(4,frames,context.sampleRate);
+    const modulation=context.createBufferSource();
+    const channels=context.createChannelSplitter(4);
+    const mix=context.createGain();
+    const delays=[];
+    mix.gain.value=0;
+    mix.connect(output);
+    for (let voice=0;voice<2;voice++) {
+      const ramp=envelope.getChannelData(voice*2);
+      const fade=envelope.getChannelData(voice*2+1);
+      for (let i=0;i<frames;i++) {
+        const phase=(i/frames+voice/2)%1;
+        ramp[i]=windowSeconds*(direction>0 ? 1-phase : phase);
+        fade[i]=.5-.5*Math.cos(2*Math.PI*phase);
+      }
+      const delay=context.createDelay(.1);
+      const gain=context.createGain();
+      gain.gain.value=0;
+      channels.connect(delay.delayTime,voice*2);
+      channels.connect(gain.gain,voice*2+1);
+      AudioNode.prototype.connect.call(source,delay);
+      delay.connect(gain).connect(mix);
+      delays.push(delay);
+    }
+    modulation.buffer=envelope;
+    modulation.loop=true;
+    modulation.connect(channels);
+    modulation.onended=()=>{
+      for (const delay of delays) AudioNode.prototype.disconnect.call(source,delay);
+      modulation.disconnect();
+      channels.disconnect();
+      mix.disconnect();
+    };
+    const rate=semitones=>Math.abs(1-2**(semitones/12))*envelope.duration/windowSeconds;
+    modulation.playbackRate.value=rate(pitch);
+    modulation.start();
+    return {
+      direction,
+      tune(semitones) {
+        modulation.playbackRate.setTargetAtTime(rate(semitones),context.currentTime,.008);
+        mix.gain.setTargetAtTime(1,context.currentTime,.009);
+      },
+      stop() {
+        mix.gain.setTargetAtTime(0,context.currentTime,.009);
+        modulation.stop(context.currentTime+.06);
+      }
+    };
+  }
+
+  function registerAudioSource(media,source) {
+    // Keep the host's volume, EQ, destination and analyser downstream of pitch.
+    const output=source.context.createGain();
+    const dry=source.context.createGain();
+    source.connect(dry).connect(output);
+    source.connect=output.connect.bind(output);
+    source.disconnect=output.disconnect.bind(output);
+    playerAudioNodes.set(media,output);
+    const path={source,output,dry,ratio:1};
+    pitchPaths.set(media,path);
+    // Position sync can emit several seeking events on the same stream.
+    // Preserve the overlap across these events and flush on source replacement.
+    media.addEventListener('emptied',()=>path.shift?.reset?.());
+  }
+
+  function hasNativeSpeedControl() {
+    // At startup the first play() may precede the regular player-state refresh.
+    const entity=discordPlayerState?.entityMeta ??
+      playerRootModel(document.querySelector(SELECTOR.player))?.sonataState?.entityMeta;
+    return Boolean(entity?.supportsSpeedControl || entity?.isNonMusic || entity?.isTrackPodcast ||
+      entity?.mainAlbum?.isNonMusic || entity?.mainAlbum?.isPodcast);
+  }
+
+  // The host can reapply its own rate while mounting a section. A ratechange
+  // listener runs only after that write has reached the audio thread. Hold the
+  // selected rate on this element alone, leaving the native getter intact.
+  function holdPlaybackRate(media) {
+    const previous={preserve:media.preservesPitch,rate:media.playbackRate};
+    adjustedRates.set(media,previous);
+    if (Object.hasOwn(media,'playbackRate') || !Object.isExtensible(media) || hasNativeSpeedControl()) return;
+    const native=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'playbackRate');
+    if (!native?.get || !native.set) return;
+    function setRate(value) {
+      if (value===playbackSettings.speed/100 || !isStyled() || hasNativeSpeedControl()) {
+        native.set.call(this,value);
+      }
+    }
+    Object.defineProperty(media,'playbackRate',{configurable:true,get:native.get,set:setRate});
+    previous.release=()=>{
+      if (Object.getOwnPropertyDescriptor(media,'playbackRate')?.set===setRate) delete media.playbackRate;
+    };
+  }
+
+  function applyPlayback(media,allowRouting=true) {
+    if (!media || localSounds.has(media)) return;
+    const active=isStyled();
+    const speed=active ? playbackSettings.speed/100 : 1;
+    if (speed!==1 || (active && playbackSettings.pitch && !hasNativeSpeedControl())) {
+      if (!adjustedRates.has(media)) holdPlaybackRate(media);
+      if (media.playbackRate!==speed) media.playbackRate=speed;
+    } else if (adjustedRates.has(media) || (active && !media.paused &&
+        (media.playbackRate!==1 || media.defaultPlaybackRate!==1 || !media.preservesPitch))) {
+      const previous=adjustedRates.get(media);
+      previous?.release?.();
+      adjustedRates.delete(media);
+      // The client may restore a synchronized speed after startup. Setting only
+      // playbackRate leaves defaultPlaybackRate to reapply it on the next load.
+      if (active && !hasNativeSpeedControl()) {
+        if (media.defaultPlaybackRate!==1) media.defaultPlaybackRate=1;
+        if (!media.preservesPitch) media.preservesPitch=true;
+        if (media.playbackRate!==1) media.playbackRate=1;
+      } else if (previous) {
+        media.preservesPitch=previous.preserve;
+        if (media.playbackRate!==previous.rate) media.playbackRate=previous.rate;
+      }
+    }
+    // Native resampling supplies the requested speed. Correct its pitch and
+    // transpose in one pass so we never stretch the same audio twice.
+    let path=pitchPaths.get(media);
+    const playing=active && !media.ended && (!media.paused || path?.pauseTimer!=null);
+    const ratio=playing ? 2**(playbackSettings.pitch/12)/(playbackSettings.keepPitch ? speed : 1) : 1;
+    let nativePitch=playbackSettings.keepPitch && ratio!==1;
+    try {
+      if ((ratio===1 && !path?.shift) || (!path && !allowRouting)) return;
+      if (!path) {
+        // A cross-origin media element without CORS becomes silent if routed
+        // through Web Audio. Leave its native playback path intact.
+        const url=new URL(media.currentSrc || media.src,location.href);
+        if (!media.srcObject && !media.crossOrigin && url.origin!==location.origin && url.protocol!=='data:') {
+          throw Error('Cross-origin media');
+        }
+        playbackContext??=new AudioContext();
+        const source=playbackContext.createMediaElementSource(media);
+        source.connect(playbackContext.destination);
+        path=pitchPaths.get(media);
+      }
+      const context=path.source.context;
+      if (context.state==='suspended' && ratio!==1) context.resume().catch(()=>{});
+      const module=ratio!==1 && playbackModule(context);
+      if (module && !module.ready) {
+        if (!path.loading) {
+          path.loading=true;
+          module.pending.then(()=>{
+            path.loading=false;
+            applyPlayback(media);
+          });
+        }
+        return;
+      }
+      const manual=playing ? playbackSettings.pitch : 0;
+      const legacy=!module && ratio!==1 && manual!==0;
+      const needed=Boolean(module || legacy);
+      const direction=legacy ? Math.sign(manual) : undefined;
+      if (path.shift && (!needed || path.shift.direction!==direction)) {
+        path.shift.stop();
+        path.shift=null;
+      }
+      if (!path.shift && needed) {
+        path.shift=legacy ? createLegacyPitchShift(path,manual) : createPitchShift(path,ratio,media);
+        if (legacy) path.dry.gain.setTargetAtTime(0,context.currentTime,.009);
+      } else if (module && path.ratio!==ratio) {
+        path.shift.tune(ratio);
+      }
+      if (legacy) path.shift.tune(manual);
+      if (!needed) path.dry.gain.setTargetAtTime(1,context.currentTime,.009);
+      path.ratio=ratio;
+      if (module && path.shift.active) nativePitch=false;
+      pitchError='';
+    } catch {
+      path?.shift?.stop();
+      if (path) {
+        path.shift=null;
+        path.dry.gain.setTargetAtTime(1,path.source.context.currentTime,.009);
+      }
+      pitchError='Для этой записи доступна только скорость.';
+    } finally {
+      if (speed!==1 && media.preservesPitch!==nativePitch) media.preservesPitch=nativePitch;
+    }
+  }
+
+  function syncPlaybackSettings() {
+    pitchError='';
+    const current=currentMedia();
+    for (const media of recentAudio) if (media!==current) applyPlayback(media);
+    applyPlayback(current);
+  }
+
+  function playbackChanged(event) {
+    const media=event.currentTarget;
+    const path=pitchPaths.get(media);
+    if (path && event.type!=='ratechange') {
+      clearTimeout(path.pauseTimer);
+      path.pauseTimer=null;
+      // Reusing the same player after a brief pause should not restart the
+      // processor or expose the original pitch during the next crossfade.
+      if (event.type==='pause' && media.paused && !media.ended && path.shift) {
+        path.pauseTimer=setTimeout(()=>{
+          path.pauseTimer=null;
+          if (media.paused) applyPlayback(media,false);
+        },500);
+        return;
+      }
+    }
+    applyPlayback(media,event.type==='playing');
+    const status=nativeLyricsMenu?.menu?.querySelector('.ymc-playback[open] [role=status]');
+    if (status) setText(status,pitchError);
+  }
+
   const audioEvents = ['playing', 'loadeddata', 'emptied', 'pause', 'ended', 'volumechange'];
   let audioRefreshFrame;
 
@@ -3167,10 +3666,14 @@
       return;
     }
     recentAudio.add(media);
+    for (const event of ['playing','pause','ended','ratechange']) media.addEventListener(event,playbackChanged);
     for (const event of audioEvents) media.addEventListener(event, wakeAudio);
     if (recentAudio.size > 12) {
       const oldest = recentAudio.values().next().value;
       recentAudio.delete(oldest);
+      adjustedRates.get(oldest)?.release?.();
+      adjustedRates.delete(oldest);
+      for (const event of ['playing','pause','ended','ratechange']) oldest.removeEventListener(event,playbackChanged);
       for (const event of audioEvents) oldest.removeEventListener(event, wakeAudio);
     }
   }
@@ -3182,6 +3685,8 @@
       const result = Reflect.apply(nativePlay, this, args);
       if (this instanceof HTMLAudioElement && !localSounds.has(this)) {
         rememberAudio(this);
+        // Let the player attach its own Web Audio graph before the playing event.
+        applyPlayback(this,false);
         wakeAudio();
       }
       return result;
@@ -3190,15 +3695,23 @@
     const createSource = audioPrototype?.createMediaElementSource;
     if (createSource) audioPrototype.createMediaElementSource = function (media) {
       const source = Reflect.apply(createSource, this, [media]);
-      if (media instanceof HTMLAudioElement) {
-        playerAudioNodes.set(media, source);
+      if (media instanceof HTMLAudioElement && !localSounds.has(media)) {
+        registerAudioSource(media,source);
         rememberAudio(media);
         wakeAudio();
       }
       return source;
     };
+    // Autoplay and audio already active when the mod loads can bypass play().
+    function observePlayingMedia(media) {
+      if (!(media instanceof HTMLAudioElement) || localSounds.has(media) || recentAudio.has(media)) return;
+      rememberAudio(media);
+      applyPlayback(media);
+    }
+    for (const media of document.querySelectorAll('audio')) if (!media.paused) observePlayingMedia(media);
     for (const event of audioEvents) {
       document.addEventListener(event, ({ target }) => {
+        if (event==='playing') observePlayingMedia(target);
         if (target instanceof HTMLAudioElement && !localSounds.has(target)) wakeAudio();
       }, true);
     }
@@ -3838,8 +4351,13 @@
   let motionPreference;
   const reducedMotion = () => (motionPreference ??= window.matchMedia('(prefers-reduced-motion: reduce)')).matches;
 
+  let playbackEnabled;
   function apply(colorOnly = false, duration = 0) {
     const active = isStyled();
+    if (!colorOnly && playbackEnabled!==active) {
+      playbackEnabled=active;
+      if (playbackSettings.pitch || playbackSettings.speed!==100) syncPlaybackSettings();
+    }
     if (!active) stopPaletteTransition();
     const styledTheme = visualTheme();
     if (!colorOnly) samplePortraitWallpaper();
@@ -6220,7 +6738,16 @@
     const t = visualTheme();
     const dt = Math.min(70, now - (lastSpectrumFrame || now - 16));
     lastSpectrumFrame = now;
-    if (bins && t.normalizeEffects) normalizeVisualBins(input, bins, dt);
+    if (bins && t.normalizeEffects) {
+      // The lyric detector needs the unmodified spectrum even when the
+      // visualizer is compensating for changes in volume.
+      if (analysingLyrics()) {
+        input.visualBins??=new Float32Array(bins.length);
+        input.visualBins.set(bins);
+        bins=input.visualBins;
+      }
+      normalizeVisualBins(input, bins, dt);
+    }
     const drawSpectrum = background || overlay;
     if (drawSpectrum) updateSpectrumLevels(t, bins, input?.analyser?.context.sampleRate || 48000, dt);
     const fading = drawSpectrum && spectrumLevels.subarray(0, t.spectrumBands).some(level => level > .004);
@@ -6414,6 +6941,7 @@
     #ymc-editor[data-pick-filter] [data-pane] > :not(section,.settings-group),
     #ymc-editor[data-pick-filter] .settings-group:not(:has([data-picked])){display:none!important}
     .tabs{flex-wrap:wrap}
+    #ymc-plugins>.plugin-card{margin-bottom:12px}
     .plugin-card{padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--control)}
     .plugin-card .line>h3{font-size:16px;text-transform:none;color:inherit;letter-spacing:normal}
     .plugin-card .line>h3,.plugin-card .line>span{margin:0 auto 0 0;overflow-wrap:anywhere}
@@ -7177,6 +7705,8 @@
             ${lyricOptions('lyricSide','Сторона текста',{right:'Справа',left:'Слева'})}
             ${check('wordSync','Подсвечивать слова в такт вокалу')}
             ${check('lyricPredict','Предсказывать длительность слов по строкам и темпу песни')}
+            ${check('lyricLookahead','Заранее анализировать локальное аудио (эксперимент)')}
+            <p class="muted">Для треков до 5 минут и 12 МБ, если плеер уже открыл весь аудиофайл в памяти. При потоковом воспроизведении работает анализ в реальном времени.</p>
             ${check('lyricAttribution','Показывать источник текста и тип синхронизации')}
             ${check('lyricNotice','Показывать панель поиска и импорта, если текста нет')}
             ${check('lyricPauseSync','Пересинхронизировать при паузе и продолжении')}
@@ -8394,21 +8924,21 @@
   }
 
   let discordModelNode, discordPlayerState, clientModel;
+  function playerRootModel(node) {
+    const key=node && Object.keys(node).find(key=>key.startsWith('__reactFiber$'));
+    for (let fiber=key && node[key],depth=0;fiber && depth<250;fiber=fiber.return,depth++) {
+      const model=fiber.memoizedProps?.value;
+      if (model?.isRootModel && model.sonataState) return model;
+    }
+  }
   function discordModelTrack(player, title) {
     const node = player || document.querySelector(SELECTOR.vibe);
     try {
       if (discordModelNode !== node || !discordPlayerState) {
         discordModelNode = node;
         discordPlayerState = clientModel = undefined;
-        const key = node && Object.keys(node).find(key => key.startsWith('__reactFiber$'));
-        for (let fiber = key && node[key], depth = 0; fiber && depth < 250; fiber = fiber.return, depth++) {
-          const model = fiber.memoizedProps?.value;
-          if (model?.isRootModel && model.sonataState) {
-            clientModel = model;
-            discordPlayerState = model.sonataState;
-            break;
-          }
-        }
+        clientModel=playerRootModel(node);
+        discordPlayerState=clientModel?.sonataState;
       }
       const state = discordPlayerState;
       const entity = state?.entityMeta;
@@ -8595,6 +9125,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.15.1', notes:['В меню трека появились настройки тона и скорости. При перезапуске возвращаются обычные значения.','Подсветка слов учитывает ритм, вокал и доступные метки из других источников. Смещение текста можно менять в пределах 10 секунд.','Во вкладке «Плагины» между карточками появился отступ.'], steps:['ymc-full-lyrics','ymc-home-lyrics'] },
     { version:'0.15.0', notes:['Плагины F_ckCensor и Mornye, поиск и рекомендации восстановленных записей.','Настройки пустой панели текста и источников, масштаб портрета и контраст подсказок.'], steps:['ymc-full-lyrics','ymc-home-lyrics'] },
     { version:'0.14.8', notes:['Отключаемые точки при паузе в середине текста, увеличенный портрет и плавное появление текста.','Точный поиск настроек кнопок и исправление акцентных слов.'], steps:['ymc-full-lyrics','ymc-home-lyrics','ymc-settings-search'] },
     { version:'0.14.7', notes:['Новая вкладка «Текст трека» с порядком источников и отдельным оформлением для Моей волны и полного экрана.','В меню трека можно выбрать источник, импортировать LRC или TTML и поправить смещение. Модуль Mornye-Python подключается из настроек. Улучшена оценка времени слов по строкам.'], steps:['ymc-lyric-providers','ymc-lyric-mornye','ymc-full-lyrics','ymc-home-lyrics'] },
@@ -9569,14 +10100,18 @@
     'a an the to of for in on at as by and or but is was with that de la el le les en et un une').split(' '));
   const lyricWordSegmenter=new Intl.Segmenter(undefined,{granularity:'word'});
   function lyricTokens(text) {
-    if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(text)) {
+    if (!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(text)) {
       return text.match(/\s+|\S+/gu) || [];
     }
     return Array.from(lyricWordSegmenter.segment(text),part=>part.segment);
   }
   function spokenWeight(word) {
     if (!word) return 0;
-    const vowels=word.match(/[аеёиоуыэюяіїє]|[aeiouyà-åè-ïò-öù-ü]+/gu);
+    // Prefer script-specific units when a space-delimited token can contain
+    // many syllables. Keep timing keys untouched for provider matching.
+    const blocks=word.match(/[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu);
+    if (blocks) return .58+.42*blocks.length;
+    const vowels=word.replace(/й/g,'j').normalize('NFD').replace(/\p{M}/gu,'').match(/[аеёиоуыэюяіїєәөүұіαεηιουω]|[aeiouyæœ]+/gu);
     let syllables=vowels?.length || 0;
     if (syllables>1 && /^[a-z]+[^aeiouyl]e$/.test(word)) syllables--;
     const length=[...word].length;
@@ -9668,28 +10203,87 @@
     return Math.min(1.95,(verse ? lengths[Math.floor(lengths.length/2)] : span)*.3);
   }
 
+  // Share timing only while this recording is active. No listening history,
+  // audio, lyrics or rhythm fingerprints are persisted by the predictor.
+  const rhythmMemory=new Map();
+  let rhythmTrack;
+  function resetLyricAnalysis() {
+    rhythmMemory.clear();
+    if (spectrumInput) spectrumInput.lyricGrid=undefined;
+    rhythmTrack=undefined;
+    stopLyricPreview();
+  }
+  function restoreLyricRhythm(rows,trackKey) {
+    if (!trackKey) return;
+    if (rhythmTrack!==trackKey) {
+      rhythmMemory.clear();
+      rhythmTrack=trackKey;
+    }
+    for (const [index,row] of rows.entries()) {
+      const span=rows[index+1]?.start-row.start;
+      if (!(span>.25 && span<90) || !row.text) continue;
+      row.rhythmTrack=trackKey;
+      row.rhythmId=row.text.trim().toLowerCase();
+      row.span=span;
+    }
+  }
+  function readLyricRhythm(row,count) {
+    if (row.rhythmTrack!==rhythmTrack) return;
+    const record=rhythmMemory.get(row.rhythmId);
+    if (!record || row.learned===record || row.measured || !Number.isFinite(record.span) ||
+        Math.abs(row.span-record.span)>Math.min(.4,row.span*.08)) return;
+    row.learned=record;
+    const scale=row.span/record.span;
+    if (Number.isFinite(record.end) && record.end>.3 && record.end<record.span) row.vocalEnd=record.end*scale;
+    if (Array.isArray(record.anchors)) {
+      for (const pair of record.anchors) {
+        if (!Array.isArray(pair)) continue;
+        const [index,at]=pair;
+        if (Number.isInteger(index) && index>0 && index<count && Number.isFinite(at) && at>0 && at<record.span) {
+          row.anchors??=new Map();
+          row.anchors.set(index,at*scale);
+        }
+      }
+    }
+    row.revision=(row.revision || 0)+1;
+  }
+  function rememberLyricRhythm(row) {
+    if (row.rhythmId===undefined || row.rhythmTrack!==rhythmTrack) return;
+    row.measured=true;
+    rhythmMemory.delete(row.rhythmId);
+    rhythmMemory.set(row.rhythmId,{span:row.span,end:row.vocalEnd,anchors:row.anchors && [...row.anchors].slice(0,32)});
+    if (rhythmMemory.size>384) rhythmMemory.delete(rhythmMemory.keys().next().value);
+  }
+
   function predictLyricWords(rows,index,start,captionEnd) {
     const row=rows[index];
     const rhythm=lineRhythm(row);
     const {words,units}=rhythm;
     if (!words.length) return [];
+    readLyricRhythm(row,words.length);
     const next=rows[index+1]?.start;
     const limit=Math.min(captionEnd>start ? captionEnd : Infinity,next>start ? next : Infinity);
-    const opening=lyricOpening(rows,index,limit-start,rhythm);
+    const gap=limit-start;
+    const opening=lyricOpening(rows,index,gap,rhythm);
     if (row.prediction?.start===start && row.prediction.limit===limit && row.prediction.opening===opening &&
         row.prediction.revision===row.revision) return row.prediction.times;
     const pace=nearbyLyricPace(rows,index);
     const typical=Math.max(.65,units*pace);
-    const gap=limit-start;
-    // Explicit line ends can include a sustained note. Next-line starts often
-    // include an instrumental break, so use a tighter limit for those.
+    // A slow verse can follow several very fast lines. Do not equate the
+    // median pace of those lines with the end of the current vocal.
     const explicitEnd=Number.isFinite(captionEnd) && captionEnd>start;
-    const vocalLimit=explicitEnd ? Math.max(7,typical*3.4) : typical*2.25;
-    const instrumental=gap>vocalLimit && gap-typical>=lyricPauseMin;
-    // Start-only LRC includes the breath before the following phrase.
     const breath=explicitEnd ? 0 : Math.min(.38,gap*.085);
-    const duration=instrumental ? typical : gap-breath;
+    let duration=Number.isFinite(gap) ? gap-breath : typical;
+    const includesGap=!explicitEnd || gap>Math.max(7,typical*3.4) || Math.abs(captionEnd-next)<.05;
+    if (includesGap && Number.isFinite(gap) && gap>3 && gap>typical*1.6 && gap-typical>1.5) {
+      const sparse=Math.min(1,Math.max(0,(gap/units-1)*3));
+      const floor=Math.min(gap*(.53+.14*sparse),typical*2.7);
+      duration=Math.min(duration,Math.max(floor,Math.sqrt(typical*gap)),Math.max(1.8,typical*3));
+      if (words.length<=2 && gap-typical>=lyricPauseMin) duration=Math.min(duration,Math.max(1.5,typical*1.6));
+    }
+    if (row.vocalEnd>0 && row.vocalEnd<=gap) duration=row.vocalEnd;
     const stretch=Math.max(0,Math.min(1,(duration/typical-.82)/.95));
+    const shortCaption=explicitEnd && words.length<=3;
     let total=0, breakIndex=-1, strength=0;
     const beats=words.map(({token,key,weight},i)=>{
       const last=i===words.length-1;
@@ -9700,9 +10294,9 @@
       if (score>strength) { strength=score; breakIndex=i; }
       let sung=weight*(weak ? .67 : 1);
       if (drawnOut) sung+=1.2+stretch;
-      if (last) sung+=.25+stretch*.4;
+      if (last) sung+=shortCaption ? .25+stretch*.4 : .45+stretch*.85;
       else if (punctuation) sung+=.8+stretch*.7;
-      if (i===0 && !weak && words.length>2) sung+=stretch*1.1;
+      if (i===0 && !weak && words.length>2 && (shortCaption || opening || drawnOut)) sung+=stretch*1.1;
       const rest=last ? 0 : punctuation;
       total+=sung+rest;
       return {sung,rest};
@@ -9711,7 +10305,9 @@
     // a sustained vowel and a rest where the following word stays unlit.
     const room=Math.max(0,duration-units*.2);
     const extra=Math.max(0,duration-typical);
-    const reserve=(opening && strength<1 ? 0 : strength)*Math.min(room*.55,duration*.32,pace*2.6+extra*.65);
+    // A word's spelling alone is weak evidence for a long mid-line rest.
+    const confidence=strength===1 ? 1 : opening ? 0 : strength*Math.min(1,Math.max(.35,(duration/units-.25)*10));
+    const reserve=confidence*Math.min(room*.55,duration*.32,pace*2.6+extra*.65);
     const seconds=(duration-reserve)/total;
     let cursor=start;
     const times=beats.map(({sung,rest},i)=>{
@@ -9721,7 +10317,7 @@
       cursor=to+rest*seconds+held*.44;
       return {from,to};
     });
-    if (opening && times.length>1) {
+    if (opening && times.length>1 && (opening<=duration*.42 || row.anchors?.has(1))) {
       const target=Math.min(opening,duration*.43,duration-(units-words[0].weight)*.205);
       const original=times[1].from-start;
       if (target>original+.12) {
@@ -9771,6 +10367,194 @@
     for (let i=Math.ceil(low*scale);i<end;i++) if (bins[i]>peak) peak=bins[i];
     return peak;
   }
+  // Only a local, readable Blob has PCM available ahead of playback.
+  // TimeRanges, streaming MediaSource URLs and remote URLs are not audio files.
+  let lyricPreview;
+  function stopLyricPreview() {
+    lyricPreview?.controller.abort();
+    lyricPreview?.worker?.terminate();
+    lyricPreview=undefined;
+  }
+
+  // Runs in a worker on 8 kHz mono samples. Find sustained periodic attacks
+  // after a rise in midrange energy. Ignore isolated hits and long steady beds.
+  function scanLyricAudio(samples) {
+    const attacks=[];
+    let level=0,previous=0,voice=0,candidate,frames=0;
+    for (let base=0;base+320<=samples.length;base+=160) {
+      let energy=0;
+      for (let i=base+1;i<base+320;i++) {
+        const d=samples[i]-samples[i-1];
+        energy+=d*d;
+      }
+      const time=base/8000;
+      if (time>.08 && energy>.002 && energy>level*3 && energy>previous*1.6) {
+        candidate=time;
+        frames=0;
+      }
+      level+=.14*(energy-level);
+      previous=energy;
+      if (candidate===undefined || time-candidate>.12) continue;
+      let periodic=false;
+      if (energy>.002) {
+        for (let lag=19;lag<=88;lag++) {
+          let cross=0,a=0,b=0;
+          for (let i=base+lag+1;i<base+320;i+=2) {
+            const x=samples[i]-samples[i-1],y=samples[i-lag]-samples[i-lag-1];
+            a+=x*x;
+            b+=y*y;
+            cross+=x*y;
+          }
+          if (cross>0 && cross*cross>.42*a*b) { periodic=true; break; }
+        }
+      }
+      frames=periodic ? frames+1 : 0;
+      if (frames>=3 && candidate-voice>.14) {
+        attacks.push(candidate);
+        voice=candidate;
+        candidate=undefined;
+      }
+    }
+    return attacks;
+  }
+
+  async function prepareLyricPreview(media) {
+    const url=media?.currentSrc;
+    if (lyricPreview && lyricPreview.url!==url) stopLyricPreview();
+    if (lyricPreview || !url?.startsWith('blob:') || !(media.duration>0 && media.duration<=300) ||
+        typeof OfflineAudioContext==='undefined' || typeof Worker==='undefined') return;
+    const job=lyricPreview={url,controller:new AbortController()};
+    try {
+      const file=await fetch(url,{signal:job.controller.signal,credentials:'omit'});
+      const size=Number(file.headers.get('content-length'));
+      if (!file.ok || !(size>0 && size<=12*1024*1024) || !file.headers.get('content-type')?.startsWith('audio/')) return;
+      const bytes=await file.arrayBuffer();
+      if (job!==lyricPreview) return;
+      const buffer=await new OfflineAudioContext(1,1,8000).decodeAudioData(bytes);
+      if (job!==lyricPreview || buffer.sampleRate!==8000 || buffer.numberOfChannels>2 ||
+          Math.abs(buffer.duration-media.duration)>.35) return;
+      const code=scanLyricAudio.toString()+';onmessage=e=>postMessage(scanLyricAudio(e.data))';
+      const src=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+      try { job.worker=new Worker(src); } finally { URL.revokeObjectURL(src); }
+      const mono=buffer.getChannelData(0).slice();
+      if (buffer.numberOfChannels===2) {
+        const right=buffer.getChannelData(1);
+        for (let i=0;i<mono.length;i++) mono[i]=(mono[i]+right[i])*.5;
+      }
+      job.worker.onmessage=event=>{
+        if (job===lyricPreview) job.attacks=event.data;
+        job.worker.terminate();
+      };
+      job.worker.onerror=()=>job.worker.terminate();
+      job.worker.postMessage(mono,[mono.buffer]);
+    } catch { job.worker?.terminate(); } // MediaSource, unsupported codec or CSP.
+  }
+
+  function previewLyricWords(times,row,attacks,offset) {
+    if (!attacks?.length || times.length<2) return times;
+    const start=times[0].from, anchors=new Map(row.anchors);
+    let cursor=0;
+    for (let i=1;i<times.length;i++) {
+      const target=times[i].from-offset;
+      if (anchors.has(i) || times[i].from-start>10) continue;
+      while (cursor<attacks.length && attacks[cursor]<target-.145) cursor++;
+      const at=attacks[cursor]+offset;
+      // Dense passages have many valid syllable attacks per word. Avoid
+      // applying them to every token or stretching a whole phrase to fit.
+      if (Math.abs(at-times[i].from)<=.145 && times[i].from-times[i-1].from>.38 &&
+          at-times[i-1].from>.16 && times[i].to-at>.1) {
+        anchors.set(i,at-start);
+        cursor++;
+      }
+    }
+    if (anchors.size===(row.anchors?.size || 0)) return times;
+    const adjusted=times.map(word=>({...word}));
+    for (const [i,at] of anchors) {
+      if (row.anchors?.has(i)) continue;
+      const previous=adjusted[i-1], current=adjusted[i];
+      const gap=current.from-previous.to;
+      const target=start+at;
+      if (target-gap<=previous.from+.08) continue;
+      previous.to=target-gap;
+      current.from=target;
+    }
+    return adjusted;
+  }
+
+  // A beat is a weak prior only. Require four consistent bass attacks and
+  // discard the grid on a seek, a long gap or an inconsistent interval.
+  function lyricPulse(grid,time,bass) {
+    if (!(time>=grid.time && time-grid.time<.4)) {
+      grid.floor=bass;
+      grid.count=0;
+      grid.last=grid.period=undefined;
+    }
+    grid.time=time;
+    const hit=bass-grid.floor>=7 && bass>-68;
+    grid.floor+=.16*(bass-grid.floor);
+    if (!hit || grid.hit || time-grid.last<.27) { grid.hit=hit; return; }
+    grid.hit=true;
+    const delta=time-grid.last;
+    if (delta>=.3 && delta<=1) {
+      if (Math.abs(delta-grid.period)<.055) {
+        grid.period=grid.period*.7+delta*.3;
+        grid.count++;
+      } else {
+        grid.period=delta;
+        grid.count=1;
+      }
+    } else grid.count=0;
+    grid.last=time;
+  }
+
+  // Check regularly spaced narrow peaks instead of treating raw loudness
+  // as singing. This is a voicing hint, not an instrument separator.
+  function lyricHarmonics(input) {
+    const {bins}=input, scale=2*bins.length/input.analyser.context.sampleRate;
+    for (let f=Math.ceil(90*scale);f<=420*scale;f++) {
+      if (!(bins[f]>-68 && bins[f]>bins[f-1] && bins[f]>=bins[f+1])) continue;
+      let hits=0;
+      for (let k=2;k<=5;k++) {
+        const i=k*f;
+        const peak=Math.max(bins[i-1],bins[i],bins[i+1]);
+        if (peak>-73 && peak>Math.max(bins[i-3],bins[i+3])+5 && ++hits>=2) return true;
+      }
+    }
+    return false;
+  }
+
+  function lyricAttack(state,input,time,bass,rising,falling) {
+    const grid=input.lyricGrid??={};
+    lyricPulse(grid,time,bass);
+    const hiss=lyricBandPeak(input,3800,8500);
+    const steadyBass=Math.abs(bass-state.low)<5;
+    const noise=steadyBass && hiss>-65 && hiss-state.hiss>9;
+    state.hiss=hiss;
+    if (noise) state.consonant=time;
+    const voiced=lyricHarmonics(input);
+    // A change across several bands must be followed by voiced sound.
+    if (state.candidate && time-state.candidate.at>.12) state.candidate=null;
+    if (state.candidate && voiced && steadyBass && time-state.candidate.at>=.028) {
+      state.articulation=state.candidate;
+      state.candidate=null;
+    } else if (steadyBass && !state.candidate && rising>=2 && (falling || time-state.consonant<.12)) {
+      state.candidate={at:time,hiss:time-state.consonant<.12};
+    }
+  }
+
+  function lyricAccentOnset(state,grid,boundary,time,word) {
+    const attack=state.articulation;
+    if (!attack || time-attack.at>.115 || attack.at>boundary || !word) return;
+    // Consonant spelling is optional evidence only. Unrecognised scripts
+    // use exactly the same acoustic path, without transliteration.
+    const likelyHiss=attack.hiss && /^[сзшщжфхцчszšžśşfxçßσςφشسصف]/u.test(word.key);
+    const period=grid?.period;
+    const beat=grid?.count>=3 && time-grid.last<period*1.6 &&
+      Math.abs(attack.at-grid.last-Math.round((attack.at-grid.last)/period)*period)<.05;
+    const radius=likelyHiss || beat ? .16 : .095;
+    if (boundary-attack.at<=radius) return attack.at;
+  }
+
   function lyricMidDip(state,input,time) {
     if (time-state.sampleAt<.03) return state.dip;
     state.sampleAt=time;
@@ -9801,6 +10585,7 @@
       }
       if (state.quietAt!==undefined && peak-floor[i]>=6 && drop<5) up++;
     }
+    lyricAttack(state,input,time,low,rising,falling);
     // A stable, non-flat envelope can bridge the last fraction of a vowel
     // until the dip is measurable. Never extend a steady background indefinitely.
     state.sustained=stable>=5 && loudest-weakest>=10 && time-state.since>=.15;
@@ -9832,6 +10617,59 @@
     return state.dip;
   }
 
+  // A falling vocal envelope across multiple bands, with accompaniment
+  // still present, is stronger evidence than a single quiet frame. Operate
+  // on the last word only, never on a provider's word-level cues.
+  function observeLyricTail(state,times,time,input,row,following,at) {
+    const last=times.at(-1), start=times[0].from, duration=last.to-start;
+    if (state.finishedAt!=null) return Math.max(at,last.to);
+    if (!input || time<start || !(duration>.6 && following-last.to>.3)) return at;
+    const tail=state.tail??={levels:new Float32Array(6),sample:-Infinity,since:time};
+    if (time-tail.sample>=.03) {
+      tail.sample=time;
+      const bass=lyricBandPeak(input,55,230);
+      let faded=0,low=0,high=0,voiced=0,min=0,max=-100;
+      const bassDrop=(tail.bass??bass)-bass;
+      // Match the envelope decay below so global volume fades cancel out.
+      tail.bass=bass+bassDrop*(bassDrop>0 ? .986 : .72);
+      for (let i=0;i<6;i++) {
+        const peak=state.sampleAt===time ? state.peaks[i] : lyricBandPeak(input,lyricBands[i],lyricBands[i+1]);
+        const level=tail.levels[i] || peak;
+        const drop=level-peak;
+        min=Math.min(min,peak);
+        max=Math.max(max,peak);
+        if (level>-77 && drop>=9 && drop-bassDrop>4) {
+          faded++;
+          if (i<3) low++;
+          else high++;
+        }
+        if (peak>-70 && drop<6) voiced++;
+        tail.levels[i]=level+(peak-level)*(drop>0 ? .014 : .28);
+      }
+      if (voiced>=4 && bass>-84 && max-min>=10) tail.voice=time;
+      if (faded>=4 && low && high && bass>-80 && time-tail.since>.35) {
+        tail.quiet??=time;
+      } else tail.quiet=undefined;
+      if (tail.quiet>=Math.max(last.from-.15,start+duration*.68) && time-tail.quiet>=.3 &&
+          tail.voice>=tail.quiet-.55 && at>=last.from+.08) {
+        state.finishedAt=tail.quiet;
+        row.vocalEnd=state.finishedAt-start;
+        row.revision=(row.revision || 0)+1;
+        rememberLyricRhythm(row);
+        return last.to;
+      }
+    }
+    const limit=Math.min(following-.08,last.to+Math.min(1.3,duration*.28));
+    const hold=last.to-Math.min(.14,(last.to-last.from)*.25);
+    if (at>=hold && time<limit && time-tail.since>.35 && time-tail.voice<.36) {
+      // Let the highlight approach the end slowly during a sustained note.
+      tail.holdAt??=time;
+      return hold+(last.to-hold)*(time-tail.holdAt)/(limit-tail.holdAt);
+    }
+    if (at>=last.to) state.finishedAt=time;
+    return at;
+  }
+
   function predictedLyricTime(state,times,time,input,row) {
     const end=times.at(-1).to;
     if (time>=end) return time;
@@ -9854,6 +10692,15 @@
         boundary-time>.18 && boundary-times[0].to>.24 && !state.waiting) {
       state.onset=state.change;
       state.waiting=true;
+    }
+    if (!state.waiting && input && row?.rhythm && end-boundary>.4 && boundary-at>.015 &&
+        boundary-at<.16 && !dip && state.quietAt===undefined && !state.changeAt && !state.sustained) {
+      const onset=lyricAccentOnset(state,input.lyricGrid,boundary,time,row.rhythm.words[index]);
+      if (onset!==undefined && onset>times[index-1].from+.12 && time-state.since>.2) {
+        state.onset=onset;
+        state.articulation=null;
+        state.waiting=true;
+      }
     }
     const bridge=input && at>=boundary-.08 && at<boundary+.32 &&
       (state.sustained && index===1 || state.quietAt!==undefined && state.attack===undefined);
@@ -9882,6 +10729,7 @@
         row.anchors??=new Map();
         row.anchors.set(index,offset);
         row.revision=(row.revision || 0)+1;
+        rememberLyricRhythm(row);
       }
     }
     return boundary+(time-state.resume)*state.rate;
@@ -9906,7 +10754,9 @@
   }
   function ensureTimedLyrics(track,needed,native='missing',nativeText) {
     const key=timedLyricKey(track);
+    if ((!theme.lyricPredict || !theme.lyricLookahead) && lyricPreview) stopLyricPreview();
     if (key!==lyricsTrack) {
+      resetLyricAnalysis();
       lyricsRequest?.abort();
       lyricsRequest=null;
       lyricsLookupComplete=false;
@@ -9921,7 +10771,7 @@
       }
     }
     if (!key || !needed) return;
-    // A replacement may reuse the native words, never the timestamps of a different edit.
+    // The native panel describes the stock edit. Use its text only as a fallback.
     if (track.recording && native==='ready' && !lyricResults.has('yandex')) {
       const lines=typeof nativeText==='function' ? parsePlainLyrics(nativeText()) : [];
       if (lines.length) lyricResults.set('yandex',{lines,wordTiming:false});
@@ -9956,7 +10806,7 @@
       }
       if (lyricResults.has(source)) {
         const {lines,wordTiming}=lyricResults.get(source);
-        if (wordTiming || (lyricsChoice || track.recording) && lines.length) return accept(source,lines);
+        if (wordTiming || lyricsChoice && lines.length) return accept(source,lines);
         if (lines.length) remember(source,lines,lines.some(line=>Number.isFinite(line.start)) ? 1 : 0);
         continue;
       }
@@ -9968,15 +10818,12 @@
         timedLines=fallback.lines;
       }
       const controller=lyricsRequest=new AbortController();
-      lyricProviders[source](track,AbortSignal.any([controller.signal,AbortSignal.timeout(source==='mornye' ? 17000 : 6000)]))
-        .then(lines=>{
-          if (!Array.isArray(lines)) return {lines:[]};
-          // Metadata matches cannot prove that two recordings have the same edit.
-          if (track.recording && source!=='file' && source!=='replacement') {
-            return {lines:parsePlainLyrics(lines.map(line=>line.text).join('\n'))};
-          }
-          return {lines};
-        },error=>({lines:[],error:source==='mornye' ? error?.message : ''}))
+      const duration=track.recording && currentMedia()?.duration;
+      const lookup=Number.isFinite(duration) && duration>0 ? {...track,duration} : track;
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(source==='mornye' ? 17000 : 6000)]);
+      lyricProviders[source](lookup,signal)
+        .then(lines=>({lines:Array.isArray(lines) ? lines : []}),
+          error=>({lines:[],error:source==='mornye' ? error?.message : ''}))
         .then(result=>{
           if (controller.signal.aborted) return;
           lyricsRequest=null;
@@ -9996,7 +10843,7 @@
     }
   }
   function lyricFallbackRank() {
-    if (lyricsActiveSource==='yandex') return 1;
+    if (lyricsActiveSource==='yandex' && !timedLines.length) return 1;
     return hasLyricWordTiming(timedLines) ? 2 : timedLines.some(line=>Number.isFinite(line.start)) ? 1 : 0;
   }
   function chooseLyricSource(source) {
@@ -10271,6 +11118,7 @@
       for (const word of words) frequencies.set(word,(frequencies.get(word)||0)+1);
       return {row,native,text,key,index,occurrence:(repeats.get(key) || 1)-1,...nativeLyricInterval(row)};
     });
+    restoreLyricRhythm(rows,trackKey);
     const pauses=[];
     let previousEnd=0;
     let previous;
@@ -10315,6 +11163,77 @@
     data.editionOffset=differences.length>=3 && differences.filter(value=>Math.abs(value-median)<.45).length>=differences.length*.7
       ? median : null;
     return data.editionOffset;
+  }
+
+  // Match a small time window, even if a provider joined/split the line.
+  // Never transfer a syllable across a word boundary or use remote guesses.
+  function alignLyricWords(words,table,start,limit,shift=0) {
+    const n=words.length;
+    if (n<2 || n>80 || !Number.isFinite(start) || !(limit>start)) return;
+    const available=[];
+    for (const line of table) {
+      if (!line.words?.length || line.words.length>180 || line.start+shift>limit) continue;
+      if (line.words.at(-1).start+shift<start-.35 || !line.words.some(w=>w.start>line.words[0].start)) continue;
+      const cues=line.words;
+      let j=0;
+      for (const word of lineRhythm(line).words) {
+        const first=j;
+        let key='';
+        while (j<cues.length && key.length<word.key.length) key+=cues[j++].key;
+        if (key!==word.key) break;
+        const from=cues[first].start+shift, to=cues[j-1].end+shift;
+        if (from<start-.35 || from>=limit || !Number.isFinite(from)) continue;
+        if (available.length>=120) return;
+        available.push({key,from:Math.max(start,from),to:Math.min(limit,to)});
+      }
+    }
+    const m=available.length;
+    if (m<2) return;
+    const scores=Array.from({length:n+1},()=>new Uint8Array(m+1));
+    for (let i=n-1;i>=0;i--) {
+      for (let j=m-1;j>=0;j--) {
+        scores[i][j]=words[i].key===available[j].key ? 1+scores[i+1][j+1] :
+          Math.max(scores[i+1][j],scores[i][j+1]);
+      }
+    }
+    const count=scores[0][0];
+    if (count<2 || count<.65*Math.max(n,m)) return;
+    const times=[];
+    let i=0,j=0;
+    while (i<n && j<m) {
+      if (words[i].key===available[j].key) {
+        const {from,to}=available[j++];
+        times[i++]={from,to};
+      } else if (scores[i+1][j]>scores[i][j+1]) i++;
+      else j++;
+    }
+    // Interpolate only the holes. Reject ambiguous overlaps rather than
+    // moving a known onset to make room for a missing token.
+    let left=start;
+    for (let first=0;first<n;) {
+      const known=times[first];
+      if (known) {
+        if (known.from<left-.001) return;
+        const next=times[first+1]?.from ?? limit;
+        if (!(known.to>known.from)) known.to=Math.min(next,known.from+.35*words[first].weight);
+        known.to=Math.min(known.to,next);
+        if (!(known.to>known.from)) return;
+        left=known.to;
+        first++;
+        continue;
+      }
+      let end=first,units=0;
+      while (end<n && !times[end]) units+=words[end++].weight;
+      const right=times[end]?.from ?? Math.min(limit,left+units*.4);
+      if (right-left<.055*(end-first)) return;
+      const unit=(right-left)/units;
+      while (first<end) {
+        const to=left+words[first].weight*unit;
+        times[first++]={from:left,to};
+        left=to;
+      }
+    }
+    return times;
   }
 
   function rowAccents(data,row,title='') {
@@ -10442,7 +11361,7 @@
     const external=root?.hasAttribute('data-ymc-fallback-lyrics') || root?.hasAttribute('data-ymc-wave-fallback');
     const customScroller=Boolean(wave || external);
     const identity = JSON.stringify([track.trackId,track.title,track.artist,track.recording?.key]);
-    const data = getLyricRows(root,identity);
+    const data = getLyricRows(root,identity+'|'+lyricOffset(track,wave));
     const nativeRow = data.rows.find(entry=>entry.row.matches('[class*="SyncLyricsScroller_line_active__"]'));
     if (!wave && !external) setFullscreenLyricSwiper((nativeRow || data.rows[0])?.row.closest('.swiper')?.swiper);
     else setFullscreenLyricSwiper(null);
@@ -10545,8 +11464,15 @@
       const gapIn=gaps=>theme.lyricPauseDots ? gaps.find(contains) :
         gaps[0]?.intro && contains(gaps[0]) ? gaps[0] : null;
       const actual=gapIn(wordPauses);
-      const singing=lyricView?.layer.dataset.timing==='word' && time>=lyricView.start && time<lyricView.lastWordEnd;
-      showLyricPause(root,actual || (!singing && gapIn(data.pauses)),time,customScroller,get('Align'));
+      const fallback=gapIn(data.pauses);
+      // The static row gap was calculated before any sound was heard.
+      // Once a word timeline owns this boundary, only that timeline can
+      // open the gap. A held note can move it past the four-second cutoff.
+      const current=lyricView && lyricView.pauses===wordPauses;
+      const singing=current && time>=lyricView.start && (lyricView.holding || time<lyricView.lastWordEnd);
+      const stale=current && fallback?.before && fallback.before===lyricView.row;
+      showLyricPause(root,actual && !(current && lyricView.holding && actual.before===lyricView.row)
+        ? actual : !stale && !singing && fallback,time,customScroller,get('Align'));
     };
     const previousWordPauses=lyricView?.table===timedLines && previous && position>=previous.start ? lyricView.pauses : [];
     updatePause(position,previousWordPauses);
@@ -10597,7 +11523,7 @@
       return;
     }
     const text=chosen.text;
-    const signature=JSON.stringify([effect,motion,get('Paint'),get('MotionAmount'),theme.lyricPredict,theme.lyricHold,theme.lyricKeywords,theme.wordSync]);
+    const signature=JSON.stringify([effect,motion,get('Paint'),get('MotionAmount'),theme.lyricPredict,theme.lyricLookahead,theme.lyricHold,theme.lyricKeywords,theme.wordSync]);
     if (lyricView?.native===active && lyricView.media===media && lyricView.table===timedLines && lyricView.signature===signature &&
         lyricView.text===text && lyricView.layer.isConnected && lyricView.key===key) return;
     const reference = interval.start ?? position;
@@ -10627,13 +11553,33 @@
     const following=data.rows[chosen.index+1]?.start;
     const cueLimit=hasCues && line.end>firstCue ? line.end+cueShift : Infinity;
     const captionEnd=Math.min(interval.end>start ? interval.end : Infinity,cueLimit);
-    const predicted=estimated ? predictLyricWords(data.rows,chosen.index,start,captionEnd) : null;
+    let aligned;
+    if (estimated && Number.isFinite(interval.start)) {
+      const limit=Math.min(captionEnd,following>start ? following : start+12);
+      aligned=alignLyricWords(words,timedLines,start,limit,edition ?? 0);
+      // A previously loaded source can fill gaps without extra network requests.
+      if (!aligned && key===lyricsTrack) {
+        for (const other of lyricResults.values()) {
+          if (!other.wordTiming || other.lines===timedLines) continue;
+          aligned=alignLyricWords(words,other.lines,start,limit);
+          if (aligned) break;
+        }
+      }
+    }
+    let predicted;
+    if (estimated && !aligned) {
+      predicted=predictLyricWords(data.rows,chosen.index,start,captionEnd);
+      if (theme.lyricLookahead) {
+        prepareLyricPreview(media);
+        predicted=previewLyricWords(predicted,chosen,lyricPreview?.attacks,lyricOffset(track,wave)/1000);
+      }
+    }
     const layer = document.createElement('span');
     layer.className = active.className;
     layer.dataset.ymcLyric = effect;
     layer.dataset.ymcPaint = get('Paint');
     if (motion !== 'none') layer.dataset.ymcMotion = motion;
-    layer.dataset.timing = exact ? 'word' : 'estimated';
+    layer.dataset.timing = exact ? 'word' : aligned ? 'aligned' : 'estimated';
     layer.setAttribute('aria-hidden','true');
     const entries = [];
     let cue=0, offset=0, cueOffset=0;
@@ -10660,7 +11606,7 @@
         while (cue+1 < cues.length && offset > cueOffset+cues[cue].key.length) cueOffset += cues[cue++].key.length;
         to = cueAt(cue,offset-cueOffset);
       } else {
-        ({from,to}=predicted[entries.length]);
+        ({from,to}=(aligned || predicted)[entries.length]);
       }
       word.toggleAttribute('data-keyword',theme.lyricKeywords && accents.has(key));
       word.toggleAttribute('data-hold',theme.lyricHold && key.length > 0 && to-from >= .72 && get('Paint') !== 'none' &&
@@ -10681,7 +11627,7 @@
     active.after(layer);
     active.setAttribute('data-ymc-replaced','');
     const pauses=[];
-    if (exact) {
+    if (exact || aligned) {
       if (entries[0]?.from-interval.start>=lyricPauseMin) {
         pauses.push({from:interval.start,to:entries[0].from,after:chosen,intro:chosen===data.rows.find(row=>row.key)});
       }
@@ -10696,8 +11642,8 @@
     if (last && following-last.to>=lyricPauseMin) {
       pauses.push({from:last.to,to:following,before:chosen,after:data.rows[chosen.index+1]});
     }
-    lyricView = {native:active,media,layer,table:timedLines,signature,text,key,start,pauses,lastWordEnd:entries.at(-1)?.to,
-      analyseMedia:predicted?.length>1 ? media : null};
+    lyricView = {native:active,row:chosen,media,layer,table:timedLines,signature,text,key,start,pauses,lastWordEnd:last?.to,
+      analyseMedia:predicted?.length ? media : null};
     const amount=get('MotionAmount')/100;
     let breakState, previousTime;
     const tick = now => {
@@ -10710,10 +11656,10 @@
         time>=chosen.start && Number.isFinite(lastWordEnd);
       const handoff=next!==chosen && !keepSungLine(chosen,next,time,lastWordEnd);
       let at=handoff && canFinish ? Math.min(time,lastWordEnd) : time;
-      updatePause(at,pauses);
-      if (predicted?.length>1 && !handoff) {
+      if (predicted?.length && !handoff) {
         if (pendingLyricSeek || media?.seeking || time<previousTime-.02 || time-previousTime>.35) {
           breakState=undefined;
+          lyricView.holding=false;
           if (chosen.prediction?.revision!==chosen.revision) {
             clearLyricView();
             syncLyrics(root);
@@ -10725,11 +11671,24 @@
           now-spectrumInput.signalAt<160 ? spectrumInput : null;
         if (input && playing() && !pendingLyricSeek && !breakState) breakState={};
         if (breakState) {
-          at=playing() ? predictedLyricTime(breakState,predicted,time,input,chosen) : breakState.at ?? time;
+          if (playing()) {
+            at=predictedLyricTime(breakState,predicted,time,input,chosen);
+            at=observeLyricTail(breakState,predicted,time,input,chosen,following,at);
+            at=Math.max(breakState.at ?? -Infinity,at);
+            lyricView.holding=time>=last.to && at<last.to;
+            const end=breakState.finishedAt;
+            if (Number.isFinite(end) && end!==lyricView.lastWordEnd) {
+              lyricView.lastWordEnd=end;
+              // Estimated lines only have a possible trailing gap.
+              pauses.length=0;
+              if (following-end>=lyricPauseMin) pauses.push({from:end,to:following,before:chosen,after:data.rows[chosen.index+1]});
+            }
+          } else at=breakState.at ?? time;
           breakState.at=at;
         }
         previousTime=time;
       }
+      updatePause(time,pauses);
       for (const entry of entries) {
         const {word,glyphs,from,to,hold} = entry;
         const progress = Math.round(Math.max(0,Math.min(1,(at-from)/(to-from))) * 1000)/10;
@@ -11121,11 +12080,12 @@
     ],{duration:420,easing:'cubic-bezier(.25,.68,.25,1)',composite:'add'});
   }
 
+  const lyricOffsetLimitMs=10000;
   const lyricOffsetStorage='ymc:lyric-offset-by-track:v1';
   const lyricOffsets = new Map();
   try {
     for (const [key,value] of Object.entries(JSON.parse(localStorage.getItem(lyricOffsetStorage) || '{}'))) {
-      if (typeof value==='number' && Math.abs(value)<=3000) lyricOffsets.set(key,value);
+      if (typeof value==='number' && Math.abs(value)<=lyricOffsetLimitMs) lyricOffsets.set(key,value);
     }
   } catch { /* Corrupt or unavailable storage starts with an empty list. */ }
 
@@ -11141,7 +12101,7 @@
 
   function setLyricOffset(key,value) {
     if (!key || !Number.isFinite(value)) return;
-    const offset=Math.min(3000,Math.max(-3000,Math.round(value)));
+    const offset=Math.min(lyricOffsetLimitMs,Math.max(-lyricOffsetLimitMs,Math.round(value)));
     if (offset) lyricOffsets.set(key,offset);
     else lyricOffsets.delete(key);
     try { localStorage.setItem(lyricOffsetStorage,JSON.stringify(Object.fromEntries(lyricOffsets))); }
@@ -11160,8 +12120,16 @@
   const trackMenuAction='button,a,[role=menuitem],[data-test-id^="VIBE_CONTEXT_MENU_"]';
   const queueLabel=/^(открыть очередь|open queue)$/i;
   const trackMenuLabel=/^(открыть очередь|скачать|мини-плеер|перейти к треку|перейти к альбому|играть следующим|добавить в конец очереди|о треке|open queue|download|mini player|play next|add to queue|about the track)$/i;
-  const visibleTrackMenu=node=>node?.getClientRects().length && !node.closest('[aria-hidden=true],[data-state=closed]') &&
+  const visibleTrackMenu=node=>node?.isConnected && !node.closest('[hidden],[aria-hidden=true],[data-state=closed]') && node.getClientRects().length &&
     getComputedStyle(node).visibility!=='hidden';
+  function discardClosedTrackMenu() {
+    const current=nativeLyricsMenu;
+    if (!current) return;
+    // A native action can unmount the popup or switch players without clicking ⋯.
+    // The trigger itself often survives the round trip through the lyrics view.
+    if (!current.host.isConnected || (current.fallback ? !visibleTrackMenu(current.trigger) :
+        !visibleTrackMenu(current.menu))) nativeLyricsMenu=null;
+  }
   function trackMenuContaining(item) {
     const panel=item.closest(trackMenuPanel);
     if (panel && panel!==item && visibleTrackMenu(panel)) return panel;
@@ -11176,7 +12144,8 @@
     return [...document.querySelectorAll(waveQueueItem)].find(visibleTrackMenu);
   }
   function findNativeLyricsMenu(trigger,wave,known,regular,previousMenus) {
-    const controlled=document.getElementById(trigger.getAttribute('aria-controls'));
+    const id=trigger.getAttribute('aria-controls');
+    const controlled=id ? document.getElementById(id) : null;
     if (visibleTrackMenu(controlled)) return controlled;
     if (wave) {
       const exact=nativeWaveQueue();
@@ -11185,8 +12154,8 @@
     const visible=[...document.querySelectorAll(trackMenuPanel)].filter(node=>visibleTrackMenu(node) && (!regular || !previousMenus.has(node)));
     const recognizable=visible.find(node=>/открыть очередь|перейти к треку|играть следующим|добавить в конец очереди|текст песни|показать текст|скрыть текст|show lyrics|hide lyrics|open queue|play next|add to queue/i.test(node.textContent));
     if (recognizable || known && visible.length===1) return recognizable || visible[0];
-    if (wave) {
-      const queue=[...document.querySelectorAll('button,[role=menuitem],a')].find(item=>
+    if (!regular) {
+      const queue=[...document.querySelectorAll('button,[role=menuitem],a,span')].find(item=>
         queueLabel.test(item.textContent.trim()) && visibleTrackMenu(item));
       if (queue) return trackMenuContaining(queue);
     }
@@ -11206,18 +12175,22 @@
       (pressed?.closest(SELECTOR.barInfo+','+SELECTOR.barTitle+',[class*="Meta_root__"],[class*="Meta_titleContainer__"]') ? pressed : null);
     const bar=barTrigger?.closest(SELECTOR.player);
     const trigger=known || (transport && event.target.closest?.('button,[role=button]')) || (bar && barTrigger);
-    const host=trigger && (activeHero?.contains(trigger) ? activeHero : lyricsStage?.contains(trigger) ? lyricsStage : bar);
-    if (!host || trigger.closest('.ymc-lyrics-tools') || trigger.matches(VIBE_LYRICS_BUTTON+','+lyricButtonSelector)) return;
-    const regular=host===bar;
+    if (!trigger || trigger.closest('.ymc-lyrics-tools') || trigger.matches(VIBE_LYRICS_BUTTON+','+lyricButtonSelector)) return;
+    const hero=activeHero?.contains(trigger) ? activeHero : trigger.closest(VIBE_HERO);
+    const stage=lyricsStage?.contains(trigger) ? lyricsStage : trigger.closest(SELECTOR.fullscreen);
+    const host=hero || stage || bar;
+    if (!host) return;
+    const regular=!hero && !stage;
     if (!regular && !known && !trigger.matches('[aria-haspopup]')) return;
     const previousMenus=regular ? new Set([...document.querySelectorAll(trackMenuPanel)].filter(visibleTrackMenu)) : null;
     cancelNativeLyricsProbe?.();
-    if (nativeLyricsMenu?.trigger===trigger) {
+    discardClosedTrackMenu();
+    const sameTrigger=nativeLyricsMenu?.trigger===trigger;
+    if (sameTrigger && nativeLyricsMenu.fallback) {
       nativeLyricsMenu=null;
       queueMicrotask(()=>refresh(false));
-      return;
     }
-    const wave=host===activeHero;
+    const wave=Boolean(hero);
     let active=true;
     const observer=new MutationObserver(()=>find());
     const timer=setTimeout(()=>find(true),600);
@@ -11233,7 +12206,10 @@
       const menu=findNativeLyricsMenu(trigger,wave,known || regular,regular,previousMenus);
       if (!menu && !timedOut) return;
       cancelNativeLyricsProbe();
-      if (!menu && (!known || regular)) return;
+      if (!menu && (!known || regular || sameTrigger)) {
+        discardClosedTrackMenu();
+        return;
+      }
       nativeLyricsMenu={host,trigger,menu,fallback:!menu};
       const track=fullscreenTrack(wave || regular ? null : host,discordTrack(regular ? host : nativePlayer()));
       if (regular) ensureTimedLyrics(track,false);
@@ -11251,6 +12227,158 @@
       if (button && !button.hasAttribute('data-ymc-full-lyrics-toggle')) button.click();
     }
   }
+  const nativeTextAction=/^(?:(?:показать|скрыть) текст(?: песни| трека)?|(?:show|hide) lyrics)$/i;
+  // The client omits the lyrics item for tracks without native timing data.
+  // Keep the queue row's native styling and invoke the same fullscreen action.
+  function syncWaveLyricsItem(menu,track) {
+    const existing=menu.querySelector('[data-ymc-wave-lyrics-item]');
+    const queue=menu.querySelector(waveQueueItem) || [...menu.querySelectorAll('button,[role=menuitem]')].find(item=>
+      queueLabel.test(item.textContent.trim()));
+    const stock=menu.querySelector('[data-test-id="VIBE_CONTEXT_MENU_SYNC_LYRICS_ITEM"]') ||
+      [...menu.querySelectorAll('button,[role=menuitem]')].find(item=>item!==existing &&
+        (nativeTextAction.test(item.textContent.trim()) || nativeTextAction.test(item.getAttribute('aria-label'))));
+    if (!queue || stock || !theme.fullLyrics || !timedLyricKey(track)) {
+      existing?.remove();
+      return;
+    }
+    if (existing?.nextElementSibling===queue) return;
+    existing?.remove();
+    // On return from fullscreen the desktop bar may still be hidden.
+    const player=(playerRootModel(queue) || clientModel || playerRootModel(document.querySelector(SELECTOR.player)))?.fullscreenPlayer;
+    const opener=document.querySelector('button[data-test-id="FULLSCREEN_PLAYER_BUTTON"]');
+    if (!player?.showSyncLyrics && !nativeLyricsButtonUsable(opener)) return;
+    const item=queue.cloneNode(true);
+    item.removeAttribute('id');
+    item.removeAttribute('data-test-id');
+    item.dataset.ymcWaveLyricsItem='';
+    const label=/open queue/i.test(queue.textContent) ? 'Show lyrics' : 'Показать текст песни';
+    item.setAttribute('aria-label',label);
+    const text=document.createTreeWalker(item,NodeFilter.SHOW_TEXT);
+    while (text.nextNode()) {
+      if (queueLabel.test(text.currentNode.textContent.trim())) text.currentNode.textContent=label;
+    }
+    const icon=item.querySelector('svg');
+    const use=icon?.querySelector('use');
+    if (use) {
+      const sprite='/icons/sprite.svg#syncLyrics_xxs';
+      use.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href',sprite);
+      if (use.hasAttribute('href')) use.setAttribute('href',sprite);
+    } else if (icon) icon.outerHTML=songTextIcon;
+    item.onclick=event=>{
+      event.stopPropagation();
+      const trigger=nativeLyricsMenu?.trigger;
+      if (trigger?.matches('[data-open],[aria-expanded=true]')) trigger.click();
+      else menu.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+      pendingFullscreenText=performance.now()+2000;
+      if (player?.showSyncLyrics) player.showSyncLyrics();
+      else opener?.click();
+    };
+    queue.before(item);
+  }
+
+  function alignTrackMenu(tools,menu) {
+    const row=[...menu.querySelectorAll(trackMenuAction+',[role=button],:scope > div,:scope > li')].find(item=>
+      !tools.contains(item) && item.querySelector('svg') && item.textContent.trim() &&
+      visibleTrackMenu(item) && item.offsetHeight>=28 && item.offsetHeight<=64);
+    if (!row) return;
+    const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
+    let label;
+    while (walker.nextNode()) {
+      if (walker.currentNode.textContent.trim() && !walker.currentNode.parentElement.closest('svg')) {
+        label=walker.currentNode;
+        break;
+      }
+    }
+    if (!label) return;
+    const range=document.createRange();
+    range.selectNodeContents(label);
+    const icon=row.querySelector('svg').getBoundingClientRect();
+    const bounds=tools.getBoundingClientRect();
+    const scale=bounds.width/tools.offsetWidth || 1;
+    const inset=(icon.left-bounds.left)/scale;
+    const gap=(range.getBoundingClientRect().left-icon.right)/scale;
+    if (inset<0 || inset>48 || gap<0 || gap>36 || !icon.width) return;
+    tools.style.setProperty('--ymc-menu-inset',inset+'px');
+    tools.style.setProperty('--ymc-menu-gap',gap+'px');
+    tools.style.setProperty('--ymc-menu-icon',icon.width/scale+'px');
+    tools.style.setProperty('--ymc-menu-height',row.offsetHeight+'px');
+    tools.style.setProperty('--ymc-menu-font',getComputedStyle(label.parentElement).font);
+  }
+
+  function renderAdjustment(input,value,label) {
+    if (input.valueAsNumber!==value) input.value=value;
+    if (input.getAttribute('aria-valuetext')===label) return;
+    input.setAttribute('aria-valuetext',label);
+    input.style.setProperty('--level',100*(value-input.min)/(input.max-input.min)+'%');
+    input.previousElementSibling.disabled=value===Number(input.min);
+    input.nextElementSibling.disabled=value===Number(input.max);
+  }
+
+  const playbackIcon=lyricIcon('<path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/>');
+  function createPlaybackMenu() {
+    const details=document.createElement('details');
+    details.className='ymc-playback';
+    const control=(key,label,min,max,step)=>`
+      <div data-control="${key}">
+        <label for="ymc-track-${key}">${label}<output></output></label>
+        <div class="ymc-adjust">
+          <button type="button" data-adjust="-1" aria-label="Уменьшить ${label.toLowerCase()}">−</button>
+          <input id="ymc-track-${key}" aria-label="${label}" type="range" min="${min}" max="${max}" step="${step}">
+          <button type="button" data-adjust="1" aria-label="Увеличить ${label.toLowerCase()}">+</button>
+        </div>
+      </div>`;
+    details.innerHTML=`<summary>${playbackIcon}<span>Тон и скорость</span></summary>
+      <div class="ymc-playback-panel ymc-adjustments">
+        ${control('pitch','Тон',-12,12,1)}
+        ${control('speed','Скорость',50,200,5)}
+        <button type="button" role="switch" aria-label="Сохранять тон">
+          <span>Сохранять тон<small></small></span><i aria-hidden="true"></i>
+        </button>
+        <button type="button" data-reset-playback>Сбросить</button>
+        <div role="status"></div>
+      </div>`;
+    const reset=details.querySelector('[data-reset-playback]');
+    const keepPitch=details.querySelector('[role=switch]');
+    const controls=[...details.querySelectorAll('[data-control]')];
+    function render() {
+      for (const control of controls) {
+        const key=control.dataset.control;
+        const input=control.querySelector('input');
+        const value=playbackSettings[key];
+        const label=key==='pitch' ? (value>0 ? '+' : '')+value+' полут.' :
+          (value/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+'×';
+        renderAdjustment(input,value,label);
+        setText(control.querySelector('output'),label);
+      }
+      keepPitch.setAttribute('aria-checked',String(playbackSettings.keepPitch));
+      setText(keepPitch.querySelector('small'),playbackSettings.keepPitch ?
+        'Скорость не влияет на тон' : 'Медленнее — ниже, быстрее — выше');
+      reset.disabled=playbackSettings.pitch===0 && playbackSettings.speed===100 && playbackSettings.keepPitch;
+      setText(details.querySelector('[role=status]'),pitchError);
+    }
+    function change(patch) {
+      Object.assign(playbackSettings,patch);
+      syncPlaybackSettings();
+      render();
+    }
+    for (const control of controls) {
+      const input=control.querySelector('input');
+      const update=()=>change({[control.dataset.control]:input.valueAsNumber});
+      input.oninput=update;
+      for (const button of control.querySelectorAll('button')) {
+        button.onclick=()=>{
+          input.stepUp(Number(button.dataset.adjust));
+          update();
+        };
+      }
+    }
+    keepPitch.onclick=()=>change({keepPitch:!playbackSettings.keepPitch});
+    reset.onclick=()=>change(defaultPlayback);
+    details.addEventListener('toggle',()=>{if (details.open) render();});
+    render();
+    return details;
+  }
+
   function syncLyricTools(host,wave,track,regular=false) {
     if (!host) return;
     const current=lyricTools.get(host);
@@ -11270,14 +12398,14 @@
           lyricResults.get('mornye')?.error || 'Модуль Mornye не нашёл текст для этого трека.');
       }
     }
-    if (nativeLyricsMenu?.host===host && !nativeLyricsMenu.fallback && !visibleTrackMenu(nativeLyricsMenu.menu)) nativeLyricsMenu=null;
+    if (wave || nativeLyricsMenu?.host===host) discardClosedTrackMenu();
     if (wave && !nativeLyricsMenu?.menu) {
       const queue=nativeWaveQueue();
       const menu=queue && trackMenuContaining(queue);
       if (menu) nativeLyricsMenu={host,menu,trigger:nativeLyricsMenu?.host===host ? nativeLyricsMenu.trigger : null};
     }
     const native=nativeLyricsMenu?.host===host ? nativeLyricsMenu : null;
-    if ((!visible && !native) || !keyForLookup) {
+    if ((!visible && !native) || !keyForLookup && !native?.menu) {
       current?.tools.remove();
       current?.badge.remove();
       lyricTools.delete(host);
@@ -11291,13 +12419,16 @@
       tools.className='ymc-lyrics-tools';
       tools.toggleAttribute('data-ymc-wave-tools',wave);
       const sourceButton=(id,label)=>'<button type="button" data-lyric-pick="'+id+'" aria-pressed="false">'+label+'<span aria-hidden="true">✓</span></button>';
+      const offsetBounds=`min="-${lyricOffsetLimitMs}" max="${lyricOffsetLimitMs}" step="1"`;
       tools.innerHTML='<details class="ymc-lyrics-offset"><summary title="Текст трека" aria-label="Настройки текста">'+lyricOffsetIcon+'<span hidden>Текст трека</span></summary><div>'+
+        '<div class="ymc-adjustments" data-offset-control>'+
+          '<label>Смещение<span class="ymc-offset-value"><input type="number" '+offsetBounds+' autocomplete="off" aria-label="Точное смещение текста в миллисекундах"> мс</span></label>'+
+          '<div class="ymc-adjust"><button type="button" data-step="-50" aria-label="На 50 миллисекунд позже">−</button>'+
+          '<input type="range" '+offsetBounds+' aria-label="Смещение текста в миллисекундах"><button type="button" data-step="50" aria-label="На 50 миллисекунд раньше">+</button></div>'+
+          '<button type="button" data-step="0">Сбросить</button></div>'+
         '<div class="ymc-lyric-source-list" role="group" aria-label="Источник текста"><span>Источник текста</span>'+
          sourceButton('','По приоритету')+sourceButton('file','Из файла')+lyricSourceOrder.map(id=>sourceButton(id,lyricSourceNames[id])).join('')+
-        '<span data-lyric-source-status role="status"></span></div>'+
-        '<strong data-offset-control>Смещение для этого трека</strong><button data-offset-control type="button" data-step="-50" aria-label="На 50 миллисекунд позже">−</button>'+
-        '<input data-offset-control type="range" min="-3000" max="3000" step="1" aria-label="Смещение текста в миллисекундах"><button data-offset-control type="button" data-step="50" aria-label="На 50 миллисекунд раньше">+</button>'+
-        '<label data-offset-control><input type="number" min="-3000" max="3000" step="1" aria-label="Точное смещение текста в миллисекундах"> мс</label><button data-offset-control type="button" data-step="0">Сбросить</button></div></details>';
+        '<span data-lyric-source-status role="status"></span></div></div></details>';
       const importControls=lyricImportControls(()=>lyricTools.get(host)?.track);
       importControls.hidden=true;
       tools.querySelector('.ymc-lyric-source-list').after(importControls);
@@ -11305,25 +12436,56 @@
       badge.dataset.ymcLyricsCredit='';
       badge.hidden=true;
       host.append(badge);
-      lyricTools.set(host,{tools,badge});
       const slider=tools.querySelector('input[type=range]');
       const exact=tools.querySelector('input[type=number]');
-      const disclosure=tools.querySelector('details');
-      disclosure.addEventListener('toggle',()=>{
-        if (disclosure.open && !reducedMotion()) disclosure.lastElementChild.animate(
+      const offsetControl=tools.querySelector('[data-offset-control]');
+      const reset=offsetControl.querySelector('[data-step="0"]');
+      lyricTools.set(host,{tools,badge,slider,exact,offsetControl,reset});
+      tools.addEventListener('toggle',event=>{
+        const panel=event.target;
+        if (panel.parentElement!==tools || !panel.open) return;
+        for (const other of tools.querySelectorAll(':scope > details[open]')) {
+          if (other!==panel) other.open=false;
+        }
+        if (!tools.hasAttribute('data-ymc-native-lyrics-tools')) {
+          const anchor=panel.getBoundingClientRect();
+          const scale=anchor.height/panel.offsetHeight || 1;
+          panel.toggleAttribute('data-open-right',anchor.left+anchor.width/2<innerWidth/2);
+          panel.style.setProperty('--ymc-offset-room',Math.max(120,(anchor.top-16)/scale-8)+'px');
+        }
+        if (!reducedMotion()) panel.lastElementChild.animate(
           [{opacity:0,translate:'0 -3px'},{opacity:1,translate:'none'}],{duration:150,easing:'ease-out'});
-      });
+      },true);
       const set=value=>setLyricOffset(lyricTools.get(host)?.key,value);
       slider.addEventListener('input',()=>set(slider.valueAsNumber));
-      exact.addEventListener('change',()=>{
-        set(exact.valueAsNumber);
+      let editingKey;
+      exact.addEventListener('focus',()=>{
+        editingKey=lyricTools.get(host)?.key;
+        exact.select();
+      });
+      exact.addEventListener('blur',()=>{
+        if (editingKey && editingKey===lyricTools.get(host)?.key && exact.valueAsNumber!==slider.valueAsNumber) {
+          set(exact.valueAsNumber);
+        }
         exact.value=slider.value;
+        editingKey=null;
       });
-      exact.addEventListener('keydown',event=>{
-        if (event.key==='Enter') exact.blur();
-      });
+      // The surrounding menu handles pointer focus and keyboard shortcuts itself.
+      for (const type of ['pointerdown','mousedown','pointerup','mouseup','keyup','keypress']) {
+        tools.addEventListener(type,event=>event.stopPropagation());
+      }
       tools.addEventListener('click',event=>{
-        if (tools.hasAttribute('data-ymc-native-lyrics-tools')) event.stopPropagation();
+        if (tools.hasAttribute('data-ymc-native-lyrics-tools')) {
+          event.stopPropagation();
+          const summary=event.target.closest('summary');
+          if (summary) {
+            event.preventDefault();
+            const panel=summary.parentElement;
+            panel.open=!panel.open;
+            return;
+          }
+          if (event.target===exact && document.activeElement!==exact) exact.focus({preventScroll:true});
+        }
         const source=event.target.closest('[data-lyric-pick]');
         if (source) {
           if (!regular) openTrackLyrics(host,wave);
@@ -11331,13 +12493,23 @@
           return;
         }
         const step=event.target.dataset.step;
-        if (step!=null) set(Number(step) ? Number(slider.value)+Number(step) : 0);
+        if (step!=null && event.target.getAttribute('aria-disabled')!=='true') set(Number(step) ? Number(slider.value)+Number(step) : 0);
       });
       tools.addEventListener('keydown',event=>{
-        if (event.key!=='Escape' || !tools.querySelector('details').open) return;
+        if (event.target.matches('input,button,summary')) event.stopPropagation();
+        if (event.isComposing) return;
+        if (event.target===exact && event.key==='Enter') {
+          event.preventDefault();
+          exact.blur();
+          return;
+        }
+        const opened=tools.querySelector('details[open]');
+        if (event.key!=='Escape' || !opened) return;
+        event.preventDefault();
         event.stopPropagation();
-        tools.querySelector('details').open=false;
-        tools.querySelector('summary').focus();
+        if (event.target===exact) exact.value=slider.value;
+        opened.open=false;
+        opened.querySelector('summary').focus();
       });
     }
     const details=tools.querySelector('details');
@@ -11345,19 +12517,29 @@
     const nativeSlot=native?.menu;
     const hostChanged=tools.parentElement!==(nativeSlot || bar);
     if (nativeSlot && hostChanged) {
-      let queue=nativeSlot.querySelector(waveQueueItem) || [...nativeSlot.querySelectorAll(trackMenuAction)].find(item=>
-        queueLabel.test(item.textContent.trim()));
-      while (queue && queue.parentElement && queue.parentElement!==nativeSlot) queue=queue.parentElement;
-      nativeSlot.insertBefore(tools,queue?.parentElement===nativeSlot ? queue : nativeSlot.firstElementChild);
+      nativeSlot.prepend(tools);
       details.open=false;
     } else if (!nativeSlot && (hostChanged || anchor && anchor.nextElementSibling!==tools)) {
       if (anchor) anchor.after(tools);
       else bar.append(tools);
     }
     tools.toggleAttribute('data-ymc-native-lyrics-tools',Boolean(nativeSlot));
+    tools.toggleAttribute('data-ymc-stage-tools-fallback',!nativeSlot && bar===host);
     tools.querySelector('summary span').hidden=!nativeSlot;
+    details.hidden=!keyForLookup;
+    if (hostChanged) {
+      tools.querySelector('.ymc-playback')?.remove();
+      details.querySelector('svg').outerHTML=nativeSlot ? songTextIcon : lyricOffsetIcon;
+      if (nativeSlot) {
+        tools.append(createPlaybackMenu());
+        tools.hidden=false;
+        alignTrackMenu(tools,nativeSlot);
+      }
+    }
+    if (wave && nativeSlot) syncWaveLyricsItem(nativeSlot,track);
     const key=lyricOffsetKey(track);
     const state=lyricTools.get(host);
+    const {slider,exact,offsetControl,reset}=state;
     const changedTrack=state.key!==key;
     state.key=key;
     state.track=track;
@@ -11365,7 +12547,7 @@
     if (changedTrack || hostChanged && !nativeSlot) details.open=false;
     if (native?.fallback && !native.opened) { details.open=true; native.opened=true; }
     tools.hidden=Boolean(stockTrigger && !native);
-    tools.querySelectorAll('[data-offset-control]').forEach(node=>{node.hidden=!showOffset;});
+    offsetControl.hidden=!showOffset;
     for (const item of tools.querySelectorAll('[data-lyric-pick]')) {
       if (item.dataset.lyricPick==='replacement') item.hidden=!track.recording?.lyrics;
       if (item.dataset.lyricPick==='file') item.hidden=!lyricResults.get('file')?.lines.length;
@@ -11377,14 +12559,14 @@
       lyricResults.get(lyricsChoice)?.error || 'Текст у этого источника не найден.' :
       lyricsActiveSource ? 'Сейчас · '+lyricSourceName(lyricsActiveSource) : lyricsLookupComplete ? 'Текст песни не найден.' : '');
     tools.querySelector('div.ymc-lyrics-source-actions').hidden=false;
-    tools.toggleAttribute('data-ymc-stage-tools-fallback',bar===host);
     badge.toggleAttribute('data-leading',(wave ? theme.waveLyricSide : theme.lyricSide)==='left');
     badge.hidden=!visible || !theme.lyricAttribution || !lyricCredit;
     setText(badge,lyricCredit);
     const value=lyricOffset(track,wave);
-    tools.querySelector('input[type=range]').value=value;
-    const exact=tools.querySelector('input[type=number]');
-    if (changedTrack || document.activeElement!==exact) exact.value=value;
+    renderAdjustment(slider,value,value+' мс');
+    if ((changedTrack || document.activeElement!==exact) && exact.value!==String(value)) exact.value=value;
+    // Keep focus on reset so Escape still reaches the open panel after a reset.
+    if (reset.getAttribute('aria-disabled')!==String(value===0)) reset.setAttribute('aria-disabled',String(value===0));
   }
 
   let customLyricFont;
@@ -12308,7 +13490,12 @@
       if (document.hidden) stopPaletteTransition(true);
       refresh();
     });
-    window.addEventListener('pagehide', () => {
+    window.addEventListener('pagehide', event => {
+      resetLyricAnalysis();
+      if (!event.persisted && (playbackSettings.pitch || playbackSettings.speed!==100)) {
+        Object.assign(playbackSettings,defaultPlayback);
+        syncPlaybackSettings();
+      }
       clearTimeout(soundTimer);
       soundRequest?.abort();
       stopLocalSound();

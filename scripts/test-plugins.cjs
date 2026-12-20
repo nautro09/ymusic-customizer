@@ -37,7 +37,8 @@ async function check(browser, platform, tmp) {
   assert.throws(()=>verify({...pkg, source:pkg.source+' '}),/Контрольная сумма/);
   fs.writeFileSync(catalog+packageName,raw);
   fs.writeFileSync(catalog+'/list_v2.json', JSON.stringify(fixture));
-  const code = read(base+(windows ? '/scripts/update.cjs' : '/update.cjs')).replace(dir+'/catalog',catalog);
+  const code = read(base+(windows ? '/scripts/update.cjs' : '/update.cjs'))
+    .replace(JSON.stringify(path.join(dir,'catalog')),JSON.stringify(catalog));
   const handlers = {}, mod = {exports:{}};
   vm.runInNewContext(code,{require,module:mod,Buffer,URL,AbortController,AbortSignal,console,
     process:{platform,env:{APPDATA:tmp},arch:'arm64'},setTimeout,clearTimeout});
@@ -321,6 +322,7 @@ async function check(browser, platform, tmp) {
       media.pause();
       window.switchTrack=async(id,url)=>{
         model.entityMeta.id=id;
+        model.duration=id===11 ? 9 : 5;
         lyrics.currentTrackId=String(id);
         media.src=url;
         await media.play();
@@ -337,11 +339,36 @@ async function check(browser, platform, tmp) {
     assert.match(await page.locator('[data-check]').textContent(),/Оригинал из базы/);
     await page.screenshot({path:dir+'/'+platform+'.png'});
     await page.evaluate(()=>YMusicCustomizer.update({lyricSources:'yandex,replacement'}));
-    await page.waitForSelector('[data-ymc-wave-lyrics][data-ymc-plain-lyrics] p',{state:'attached'});
-    await page.evaluate(()=>YMusicCustomizer.update({lyricSources:'replacement,yandex'}));
     await page.waitForSelector('[data-ymc-wave-lyrics] [data-ymc-start="0.2"]',{state:'attached'});
-    await page.evaluate(src=>window.switchTrack(11,src),restored);
-    await page.waitForSelector('[data-ymc-wave-lyrics][data-ymc-plain-lyrics] p',{state:'attached'});
+    // Same title, different recording. Plain native lyrics must not stop
+    // the search, and a line-only result must yield to real word cues.
+    const headers={'access-control-allow-origin':'*'};
+    await page.route('https://lrclib.net/api/get?**',route=>route.fulfill({
+      headers,json:{syncedLyrics:'[00:00.35]Построчный текст'}
+    }));
+    let releaseWords;
+    const wordsReady=new Promise(resolve=>{releaseWords=resolve;});
+    const plusEndpoint='https://lyricsplus.prjktla.my.id/v1/ttml/get?**';
+    await page.route(plusEndpoint,async route=>{
+      await wordsReady;
+      await route.fulfill({
+        headers,contentType:'application/ttml+xml',
+        body:'<tt><body><p begin="0.1" end="4"><span begin="0.1" end="1">Первое</span> <span begin="1" end="4">второе</span></p></body></tt>'
+      });
+    });
+    await page.evaluate(()=>YMusicCustomizer.update({lyricSources:'replacement,yandex,lrclib,plus'}));
+    try {
+      const request=page.waitForRequest(plusEndpoint);
+      await page.evaluate(src=>window.switchTrack(11,src),restored);
+      assert.equal(new URL((await request).url()).searchParams.get('duration'),'5');
+      await page.waitForSelector('[data-ymc-wave-lyrics] [data-ymc-start="0.35"]',{state:'attached'});
+    } finally {releaseWords();}
+    await page.waitForSelector('[data-ymc-wave-lyrics] [data-ymc-start="0.1"]',{state:'attached'});
+    await page.evaluate(()=>{window.testAudio.currentTime=1.5;});
+    await page.locator('[data-ymc-wave-lyrics] [data-timing="word"] [data-current]')
+      .filter({hasText:'второе'}).waitFor({state:'attached'});
+    await page.unroute('https://lrclib.net/api/get?**');
+    await page.unroute(plusEndpoint);
     await page.evaluate(()=>window.switchTrack(10,'https://test.invalid/song'));
     await page.waitForSelector('[data-ymc-wave-lyrics] [data-ymc-start="1.75"]',{state:'attached'});
     await assertTitle(false,waveTitle);

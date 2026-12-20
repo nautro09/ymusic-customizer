@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      localStorage.setItem('ymc:last-version','0.15.0');
+      localStorage.setItem('ymc:last-version','0.15.1');
       localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true, wordSync:true, fullscreenGlass:true, lyricPauseDots:true,
         fullscreenLayout:'wide', patternEnabled:true, hideCornerPromo:true, hideNavAvatar:true}));
     });

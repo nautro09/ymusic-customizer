@@ -12,7 +12,7 @@ const source = fs.readFileSync(path.join(__dirname, '../shared/update.cjs'), 'ut
   .replace("'__YMC_UPDATE_PUBLIC_KEY__'", JSON.stringify(publicKey.export({ type: 'spki', format: 'pem' })));
 const archive = Buffer.from('test archive');
 const hash = createHash('sha256').update(archive).digest('hex');
-const manifest = Buffer.from(JSON.stringify({ version: '0.15.1', sha256: { win32: hash }, notes: 'Проверка' }));
+const manifest = Buffer.from(JSON.stringify({ version: '0.15.2', sha256: { win32: hash }, notes: 'Проверка' }));
 const signature = sign('sha256', manifest, privateKey);
 const files = { 'update.json': manifest, 'update.sig': signature, 'YMusic-Customizer-Windows.zip': archive };
 const handlers = new Map();
@@ -46,7 +46,7 @@ async function main() {
   const install = handlers.get('ymc:update:install');
   assert.ok((await check('outside')).error);
   assert.ok((await install('trusted')).error);
-  files['update.json'] = Buffer.from(manifest.toString().replace('0.15.1', '0.14.7'));
+  files['update.json'] = Buffer.from(manifest.toString().replace('0.15.2', '0.14.7'));
   assert.ok((await check('trusted')).error, 'edited manifest must be rejected');
   files['update.json'] = manifest;
   assert.equal((await check('trusted')).available, true);
@@ -58,7 +58,7 @@ async function main() {
   assert.equal((await install('trusted')).restarting, true);
   assert.equal(commands.length, 2);
   assert.ok(commands[0].options.env.YMC_UPDATE_ZIP.endsWith('YMusic-Customizer-Windows.zip'));
-  assert.ok(commands[1].args.at(-1).endsWith('scripts/install.ps1'));
+  assert.ok(commands[1].args.at(-1).endsWith(path.join('scripts', 'install.ps1')));
   assert.equal(relaunches, 1);
   assert.ok((await install('trusted')).error);
   console.log('PASS: signed update, rejected modified manifest and package, IPC permissions, installation dispatch');

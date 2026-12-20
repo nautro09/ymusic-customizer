@@ -1,0 +1,70 @@
+name: Build desktop release candidate
+on:
+  push:
+    branches: ['codex/release-v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check both renderers and updater
+        run: |
+          set -euo pipefail
+          version=$(sed -nE "s/^const VERSION = '([0-9.]+)';$/\1/p" shared/update.cjs)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cmp macos/mod/ymusic-customizer.js windows/mod/ymusic-customizer.js
+          cmp macos/macos/discord-activity.cjs windows/scripts/discord-activity.cjs
+          grep -Fq "const version = '$version';" windows/mod/ymusic-customizer.js
+          grep -Fq "release = \"$version-mac.1\"" macos/Sources/Installer.swift
+          grep -Fq "v$version установлен" windows/scripts/install.ps1
+          [[ "$(plutil -extract CFBundleShortVersionString raw macos/macos/Info.plist)" = "$version" ]]
+          node --test scripts/test-lyric-prediction.cjs scripts/test-playback-dsp.cjs scripts/test-updates.cjs windows/tests/theme-smoke.test.js macos/tests/theme-smoke.test.js
+      - name: Package locally signed universal macOS installer
+        run: |
+          set -euo pipefail
+          mkdir artifacts
+          bash macos/macos/build.sh
+          app="macos/build/YMusic Customizer.app"
+          xcrun lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/YMusicCustomizer"
+          ditto -c -k --keepParent "$app" artifacts/YMusic-Customizer-macOS.zip
+          ditto -x -k artifacts/YMusic-Customizer-macOS.zip verified
+          codesign --verify --strict "verified/YMusic Customizer.app"
+      - name: Package Windows installer
+        run: |
+          set -euo pipefail
+          python3 scripts/embed-update-key.py windows/scripts/update.cjs
+          cmp "verified/YMusic Customizer.app/Contents/Resources/update.cjs" windows/scripts/update.cjs
+          node --check windows/scripts/update.cjs
+          cd windows
+          python3 -m zipfile -c ../artifacts/YMusic-Customizer-Windows.zip README.md LICENSE docs licenses mod scripts УСТАНОВИТЬ.bat ОТКРЫТЬ.bat УДАЛИТЬ.bat
+          cd ../artifacts
+          for file in *.zip; do python3 -m zipfile -t "$file"; done
+          shasum -a 256 *.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-packages
+          path: artifacts/*.zip
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    needs: build
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-packages
+          path: artifacts
+      - name: Check Windows installation and recovery
+        shell: powershell
+        run: |
+          Expand-Archive -LiteralPath artifacts/YMusic-Customizer-Windows.zip -DestinationPath staged
+          ./scripts/test-windows-package.ps1 -Staged staged
