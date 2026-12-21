@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application' version '9.4.0'
+}
+android {
+    namespace = 'local.ymusic.customizer.preview'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'local.ymusic.customizer.preview'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 10
+        versionName = '0.3.7'
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            java.exclude 'Live.java', 'SessionAccess.java', 'NowPlaying.java'
+            res.srcDirs = ['res']
+            assets.srcDirs = ['build/webAssets']
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+}
+dependencies {
+    implementation files('../build/Customizer.aar')
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
