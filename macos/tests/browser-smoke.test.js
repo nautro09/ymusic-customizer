@@ -63,6 +63,14 @@ async function run() {
     await ui.locator('#ymc-update-status').getByText('Тестовая установка остановлена.').waitFor();
     assert.equal(await page.evaluate(() => window.ymcInstallRequested), true);
     await ui.locator('#ymc-update-summary').click();
+    await ui.locator('#ymc-release-open').click();
+    await ui.locator('#ymc-whats-new').waitFor();
+    assert.match(await ui.locator('#ymc-release-notes').textContent(), /настройки тона и скорости/);
+    assert.equal(await ui.locator('#ymc-release-guide').isHidden(), true);
+    await ui.locator('#ymc-release-close').click();
+    await ui.locator('#ymc-release-open').click();
+    assert.equal(await ui.locator('#ymc-whats-new').isVisible(), true);
+    await ui.locator('#ymc-release-later').click();
     assert.equal(await ui.locator('#ymc-theme-smart .section-toggle').getAttribute('aria-expanded'), 'false');
     assert.equal(await ui.locator('#ymc-theme-spectrum .section-toggle').getAttribute('aria-expanded'), 'false');
     await ui.locator('#p-barSpectrum').check();

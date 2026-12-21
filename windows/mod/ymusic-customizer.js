@@ -6895,7 +6895,7 @@
     #ymc-resize{position:absolute;inset:0 auto 0 -6px;width:12px;z-index:5;cursor:ew-resize;touch-action:none;user-select:none}
     #ymc-resize::after{content:"";position:absolute;top:50%;left:4px;width:4px;height:44px;translate:0 -50%;border-radius:6px;background:var(--muted);opacity:.45}
     #ymc-resize:is(:hover,:focus-visible)::after,#ymc-editor[data-resizing] #ymc-resize::after{height:58px;background:var(--accent);opacity:1}
-    .editor-footer{position:relative;z-index:4;flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;
+    .editor-footer{position:relative;z-index:4;flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
       padding:8px clamp(10px,2vw,20px);background:var(--bg);border-top:1px solid var(--border);border-left:1px solid var(--border)}
     .editor-footer .muted{margin:0;font-variant-numeric:tabular-nums}
     .update-trigger{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;font-size:12px}
@@ -7910,6 +7910,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6m-2-6V5m0 6h6"/></svg>
           <span id="ymc-update-label">Обновления</span>
         </button>
+        <button id="ymc-release-open" type="button" class="btn update-trigger" aria-haspopup="dialog">Что нового</button>
         <p class="muted">v${version} · ${mac ? 'macOS' : 'Windows'}</p>
         <div id="ymc-update-card" class="update-card" role="region" aria-labelledby="ymc-update-summary" hidden>
           <strong>Обновления Customizer</strong>
@@ -9125,7 +9126,7 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
-    { version:'0.15.1', notes:['В меню трека появились настройки тона и скорости. При перезапуске возвращаются обычные значения.','Подсветка слов учитывает ритм, вокал и доступные метки из других источников. Смещение текста можно менять в пределах 10 секунд.','Во вкладке «Плагины» между карточками появился отступ.'], steps:['ymc-full-lyrics','ymc-home-lyrics'] },
+    { version:'0.15.1', notes:['В меню трека появились настройки тона и скорости. При перезапуске возвращаются обычные значения.','Подсветка слов учитывает ритм, вокал и доступные метки из других источников. Смещение текста можно менять в пределах от −10 до +10 секунд.','В настройках текста доступен экспериментальный предварительный анализ локального аудио, выключенный по умолчанию.','Исправлено отображение пунктов меню трека и добавлены отступы между карточками плагинов.','Кнопка «Что нового» внизу редактора позволяет снова открыть список изменений текущей версии.'], steps:['ymc-full-lyrics','ymc-home-lyrics'] },
     { version:'0.15.0', notes:['Плагины F_ckCensor и Mornye, поиск и рекомендации восстановленных записей.','Настройки пустой панели текста и источников, масштаб портрета и контраст подсказок.'], steps:['ymc-full-lyrics','ymc-home-lyrics'] },
     { version:'0.14.8', notes:['Отключаемые точки при паузе в середине текста, увеличенный портрет и плавное появление текста.','Точный поиск настроек кнопок и исправление акцентных слов.'], steps:['ymc-full-lyrics','ymc-home-lyrics','ymc-settings-search'] },
     { version:'0.14.7', notes:['Новая вкладка «Текст трека» с порядком источников и отдельным оформлением для Моей волны и полного экрана.','В меню трека можно выбрать источник, импортировать LRC или TTML и поправить смещение. Модуль Mornye-Python подключается из настроек. Улучшена оценка времени слов по строкам.'], steps:['ymc-lyric-providers','ymc-lyric-mornye','ymc-full-lyrics','ymc-home-lyrics'] },
@@ -9254,21 +9255,26 @@
     return [...unique].map(id => GUIDE.find(step => step[1] === id)).filter(Boolean);
   }
 
-  function showReleaseNotes() {
-    const releases = newerReleases();
-    if (!releases.length) return;
-    try { if (localStorage.getItem('ymc:whats-new:seen') === version) return; } catch {}
+  function showReleaseNotes(manual = false) {
+    const releases = manual ? RELEASES.filter(release => release.version === version) : newerReleases();
     const dialog = $('ymc-whats-new');
-    $('ymc-release-guide').hidden = upgradeSteps().length === 0;
+    if (!releases.length || dialog.open) return;
+    if (!manual) {
+      try { if (localStorage.getItem('ymc:whats-new:seen') === version) return; } catch {}
+    }
+    $('ymc-release-guide').hidden = manual || upgradeSteps().length === 0;
+    setText($('ymc-release-later'), manual ? 'Закрыть' : 'Позже');
     setText($('ymc-release-version'), 'Customizer v' + version);
-    setText($('ymc-release-range'), 'Обновлено с v' + upgradeFrom + ' до v' + version + '.');
+    setText($('ymc-release-range'), manual ? 'Изменения текущей версии.' : 'Обновлено с v' + upgradeFrom + ' до v' + version + '.');
     $('ymc-release-notes').replaceChildren(...releases.flatMap(({ version: release, notes }) => notes.map(note => {
       const item = document.createElement('li');
       item.textContent = (release === version ? '' : 'v' + release + ' · ') + note;
       return item;
     })));
     dialog.showModal();
-    try { localStorage.setItem('ymc:whats-new:seen', version); } catch {}
+    if (!manual) {
+      try { localStorage.setItem('ymc:whats-new:seen', version); } catch {}
+    }
   }
 
   function guideWasSeen() {
@@ -13172,6 +13178,7 @@
     $('ymc-guide-start').setAttribute('aria-haspopup', 'dialog');
     $('ymc-guide-open').addEventListener('click', ({ currentTarget }) => startGuide('tab', tab, currentTarget));
     $('ymc-guide-start').addEventListener('click', ({ currentTarget }) => startGuide(upgradeSteps().length ? 'update' : 'all', tab, currentTarget));
+    $('ymc-release-open').addEventListener('click', () => showReleaseNotes(true));
     const closeRelease = () => $('ymc-whats-new').close();
     $('ymc-release-close').addEventListener('click', closeRelease);
     $('ymc-release-later').addEventListener('click', closeRelease);
