@@ -173,6 +173,14 @@ function layoutRules(p,rule,hide,fade,ink){
   rule(playlist+' [class*="PageHeaderBase_"] button:not([class*="coverButton"])','background-color:'+rgbaColor(p.panel,p.playlistButtons/100)+';color:'+panelInk+';');
   if(!p.search)hide(playlist+' :is([class*="SearchPlaylistInput_root"],[class*="SearchInput"],[class*="SearchField"],[class*="Search_root"])');
   if(!p.filters)hide(playlist+' :is([class*="Filters"],[class*="FilterCarousel"],[class*="Tags_root"])');
+  // The search grid and the active search tab use separate site tokens.
+  const search='[class*="SearchPage_root"]';
+  rule(search+' :is([class*="ArtistCard_titleLink"],[class*="EntityCard_titleLink"],[class*="EntityMeta_text"],[class*="AlbumCard_titleLink"],[class*="PlaylistCard_titleLink"],[class*="ArtistCard_root"] [class*="_title_"])','color:'+ink+';');
+  rule(search+' [class*="Tab_root"]','background-color:'+p.panel+';color:'+panelInk+';');
+  rule(search+' [class*="Tab_root"] :is(span,div)','color:inherit;');
+  rule(search+' :is([class*="SearchPage_tab_selected"],[class*="Tab_root"][aria-selected=true])','background-color:'+p.accent+';color:'+onAccent+';outline:0;');
+  rule('[class*="PageHeaderArtist_controls"] button[class*="PageHeaderArtist_playControl"]:not([aria-pressed=true]),[class*="PageHeaderArtist_playControl"] svg','background-color:'+p.accent+';color:'+onAccent+';');
+  rule('div:is([class*="ArtistCard_image"],[class*="PlayButtonWithCover_coverImage"])[data-ymc-cover]','position:relative;');
   rule('[data-ymc-cover]','overflow:hidden;');
   rule('[data-ymc-cover]::after','content:"";position:absolute;inset:0;background:var(--ymc-art) center/cover;border-radius:inherit;pointer-events:none;z-index:3;');
   if(innerHeight<600){

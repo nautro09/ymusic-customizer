@@ -4,7 +4,10 @@
 let neighborArt=()=>'',recordId='',recordCover='',refreshCover=()=>{};
 const setOriginals=(()=>{
   let catalog=new Map(),retry=0,attempt=0,observerTimer=0;
+  const artistArt=new Map();
+  const artistSelector='[class*="ArtistCard_root"],[class*="EntityCard_root"]';
   const rowSelector='[class*="CommonTrack_root__"],[data-test-id="TRACK_CONTAINER"]';
+  const cardSelector=rowSelector+','+artistSelector;
   const nameSelector='[data-test-id="TRACK_TITLE"],[class*="Meta_title__"]';
   const pending=new Map(),files=new Map(),failed=new Map();
   const providers=new WeakSet(),queued=new Set();
@@ -15,7 +18,7 @@ const setOriginals=(()=>{
   function scheduleBadges(){queueBadges()}
   /*CATALOG*/
   function updateCatalog(entries,raw){
-    byTitle.clear();
+    byTitle.clear();artistArt.clear();
     settings.enabled=entries.length>0;
     if(!settings.enabled){database=null;learned.clear();index=null;return}
     const json=JSON.parse(raw||'{"sources":[]}',(key,value)=>
@@ -40,6 +43,10 @@ const setOriginals=(()=>{
     database=parsed;index=null;
     for(const [id,item] of Object.entries(meta.tracks)){
       if(!isCustomId(id)||!item.title)continue;
+      for(const artist of item.artists||[]){
+        const artistId=idOf(artist);
+        if(artistId&&!artistArt.has(artistId)&&(item.coverUri||meta.albums[meta.trackAlbums[id]]?.coverUri))artistArt.set(artistId,id);
+      }
       const title=normalized(item.title);
       byTitle.set(title,byTitle.has(title)?null:{id,artist:normalized(item.artists?.[0]?.name)});
     }
@@ -110,6 +117,13 @@ const setOriginals=(()=>{
     observerTimer=0;
     for(const row of dirty){
       if(!row.isConnected)continue;
+      if(row.matches(artistSelector)&&!row.matches(rowSelector)){
+        const link=row.querySelector('a:is([class*="ArtistCard_"],[class*="EntityCard_titleLink"])[href*="/artist/"]');
+        const artist=link?.getAttribute('href')?.match(/\/artist\/(\d+)/)?.[1];
+        const fallback=row.querySelector('div[class*="ArtistCard_image"],div[class*="PlayButtonWithCover_coverImage"]');
+        if(fallback)decorate(fallback,artist?artUrl(artistArt.get(artist)):'');
+        continue;
+      }
       const name=row.querySelector(nameSelector);
       if(!name)continue;
       const id=originalId(row);
@@ -125,17 +139,17 @@ const setOriginals=(()=>{
   }
   function refresh(){
     if(!catalog.size||page.hidden)return;
-    page.querySelectorAll(rowSelector).forEach(n=>dirty.add(n));
+    page.querySelectorAll(cardSelector).forEach(n=>dirty.add(n));
     queueBadges();
   }
   const changes=new MutationObserver(records=>{
     for(const r of records){
-      const row=r.target.closest?.(rowSelector);
+      const row=r.target.closest?.(cardSelector);
       if(row){dirty.add(row);continue}
       for(const n of r.addedNodes){
         if(n.nodeType!==1)continue;
-        if(n.matches(rowSelector))dirty.add(n);
-        else n.querySelectorAll(rowSelector).forEach(el=>dirty.add(el));
+        if(n.matches(cardSelector))dirty.add(n);
+        else n.querySelectorAll(cardSelector).forEach(el=>dirty.add(el));
       }
     }
     queueBadges();
