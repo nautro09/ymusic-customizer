@@ -27,8 +27,10 @@ public final class Music extends Activity {
     private long catalogModified;
     private int catalogRequest;
     private WebView web;
+    private PlayerController player;
     private boolean searching, mounted, foreground;
     private int lyricRequest;
+    private String requestedTrack;
     private final android.util.LruCache<String,Mornye.Result> lyricsCache=new android.util.LruCache<>(6);
     private final Runnable followLyrics=()->{
         if(!foreground||!mounted||!isMusic()||searching)return;
@@ -60,7 +62,7 @@ public final class Music extends Activity {
         return host.matches("music\\.yandex\\.(ru|by|kz|uz|com)")||login&&
             host.matches("(((sso\\.)?passport|id|oauth|pass)\\.yandex\\.(ru|by|kz|uz|com)|sso\\.ya\\.ru)");
     }
-    private void message(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
+    private void message(String text){MusicUi.notice(this,text);}
     private static void desktop(WebSettings settings){
         settings.setSupportMultipleWindows(false);
         settings.setUseWideViewPort(true);
@@ -94,13 +96,24 @@ public final class Music extends Activity {
         });
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Screen.DARK));
         web=new WebView(this);
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::navigateBack);
+        }
         web.setBackgroundColor(Screen.DARK);
         Button retry=new Button(this);
         retry.setText("Нет соединения · Повторить");
         retry.setVisibility(View.GONE);
         retry.setOnClickListener(v->web.loadUrl(START));
         layout.addView(retry,new LinearLayout.LayoutParams(-1,-2));
-        layout.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+        MusicUi.surface(retry,0xff29292d,22);
+        retry.setAllCaps(false);
+        FrameLayout content=new FrameLayout(this);
+        player=new PlayerController(this,web,GUARD,()->foreground&&mounted&&isMusic(),
+            this::openSettings,this::toggleLyrics);
+        content.addView(web,-1,-1);
+        content.addView(player.view(),-1,-1);
+        layout.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(layout);
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
@@ -108,10 +121,23 @@ public final class Music extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setMediaPlaybackRequiresUserGesture(false);
         desktop(s);
+        java.util.Set<String> origins=new java.util.HashSet<>(java.util.Arrays.asList(
+            "https://music.yandex.ru","https://music.yandex.by","https://music.yandex.kz",
+            "https://music.yandex.uz","https://music.yandex.com"));
+        if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+            WebViewCompat.addWebMessageListener(web,"ymcWheelFeedback",origins,(view,message,origin,main,reply)->{
+                if(!main||!foreground||!isMusic()||!view.hasWindowFocus()
+                    ||message.getType()!=androidx.webkit.WebMessageCompat.TYPE_STRING
+                    ||!"tick".equals(message.getData()))return;
+                long now=android.os.SystemClock.uptimeMillis();
+                if(now-lastTick<45)return;
+                lastTick=now;
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            });
+        }
         if(WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){
             WebViewCompat.addDocumentStartJavaScript(web,script.substring(0,script.indexOf("/*BODY*/"))+"})();",
-                new java.util.HashSet<>(java.util.Arrays.asList("https://music.yandex.ru","https://music.yandex.by",
-                    "https://music.yandex.kz","https://music.yandex.uz","https://music.yandex.com")));
+                origins);
         }
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
@@ -158,16 +184,20 @@ public final class Music extends Activity {
                 return r.isForMainFrame()&&!allowed(uri,true);
             }
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){
+                player.reset();
                 retry.setVisibility(View.GONE);
                 web.setVisibility(View.VISIBLE);
                 generation++;catalogRequest++;lyricRequest++;searching=false;mounted=false;applied=null;
             }
             @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error){
                 if(!request.isForMainFrame()||!request.getUrl().toString().equals(v.getUrl()))return;
-                retry.setVisibility(View.VISIBLE);web.setVisibility(View.INVISIBLE);
+                player.reset();retry.setVisibility(View.VISIBLE);web.setVisibility(View.INVISIBLE);
+            }
+            @Override public void onPageCommitVisible(WebView v,String url){
+                if(!mounted&&v.getVisibility()==View.VISIBLE&&isMusic()&&allowed(Uri.parse(url),false))apply();
             }
             @Override public void onPageFinished(WebView v,String url){
-                if(v.getVisibility()==View.VISIBLE&&isMusic()&&allowed(Uri.parse(url),false))apply();
+                if(!mounted&&v.getVisibility()==View.VISIBLE&&isMusic()&&allowed(Uri.parse(url),false))apply();
             }
         });
 
@@ -200,25 +230,43 @@ public final class Music extends Activity {
             ok->{
                 if(pageGeneration!=generation||!"true".equals(ok))return;
                 mounted=true;applied=prefs;applyOriginals();
+                if(foreground)player.start();
                 if(!getSharedPreferences("preview",MODE_PRIVATE).getBoolean("mornye",false))
                     web.evaluateJavascript(GUARD+"closeWords()",null);
             });
     }
     @Override protected void onResume(){
         super.onResume();foreground=true;
-        if(isMusic()){apply();watchLyrics();}
+        if(isMusic()){apply();watchLyrics();if(mounted)player.start();}
     }
     @Override protected void onPause(){
         foreground=false;
+        player.pause();
         web.removeCallbacks(followLyrics);
         super.onPause();
     }
-    @Override protected void onDestroy(){generation++;worker.shutdownNow();web.destroy();super.onDestroy();}
-    @Override public void onBackPressed(){
-        if(isMusic())web.evaluateJavascript(GUARD+"closeWords()",result->{if(!"true".equals(result))back();});
-        else back();
+    @Override protected void onDestroy(){generation++;worker.shutdownNow();player.close();web.destroy();super.onDestroy();}
+    // API 26–32 use the legacy callback. Newer devices use the dispatcher above.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed(){navigateBack();}
+    private long lastTick,lastBack;
+    private boolean handlingBack;
+    private void navigateBack(){
+        long now=android.os.SystemClock.uptimeMillis();
+        if(handlingBack||now-lastBack<300)return;
+        lastBack=now;
+        if(player.back())return;
+        if(!isMusic()){back();return;}
+        int ticket=generation;
+        handlingBack=true;
+        web.evaluateJavascript(GUARD+"navigateBack()",result->{
+            handlingBack=false;
+            if(ticket!=generation||!foreground||isDestroyed())return;
+            if("\"lyrics\"".equals(result)){lyricRequest++;searching=false;web.removeCallbacks(followLyrics);}
+            if("false".equals(result)||!mounted)back();
+        });
     }
-    private void back(){if(web.canGoBack())web.goBack();else finish();}
+    private void back(){if(web.canGoBack())web.goBack();else moveTaskToBack(true);}
     private boolean useOriginals(){
         SharedPreferences p=getSharedPreferences("preview",MODE_PRIVATE);
         return p.getBoolean("fc",false)&&p.getBoolean("prefer",true);
@@ -290,6 +338,7 @@ public final class Music extends Activity {
     }
     private void lookup(){
         final int request=++lyricRequest;
+        requestedTrack=player.view().isFull()?player.view().trackKey():null;
         searching=true;
         web.evaluateJavascript(GUARD+"metadata()",json->{
             if(request!=lyricRequest)return;
@@ -299,7 +348,8 @@ public final class Music extends Activity {
                 int duration=data.optInt("duration");
                 if(title.isEmpty()||artist.isEmpty()||title.length()>250||artist.length()>250||id.length()>1500)
                     throw new JSONException("metadata");
-                web.evaluateJavascript(GUARD+"loadingWords("+JSONObject.quote(id)+")",null);
+                if(player.view().isFull())message("Ищу текст…");
+                else web.evaluateJavascript(GUARD+"loadingWords("+JSONObject.quote(id)+")",null);
                 String key=id+"|"+duration;
                 Mornye.Result cached=lyricsCache.get(key);
                 if(cached!=null){deliver(request,id,cached);return;}
@@ -338,6 +388,15 @@ public final class Music extends Activity {
         try{
             if(words!=null)result.put("lyrics",words.text).put("format",words.format).put("source",words.source);
         }catch(JSONException ignored){}
-        web.evaluateJavascript(GUARD+"finishWords("+JSONObject.quote(id)+","+result+")",ok->watchLyrics());
+        if(requestedTrack!=null){
+            String key=requestedTrack;
+            if(!player.view().isFull()||!key.equals(player.view().trackKey()))return;
+            if(words==null){message("Текст пока недоступен");return;}
+            web.evaluateJavascript(GUARD+"nativeLines("+result+")",data->{
+                if(request!=lyricRequest||isDestroyed()||!key.equals(player.view().trackKey()))return;
+                try{player.view().showLyrics(new JSONArray(data));}
+                catch(JSONException e){message("Не удалось открыть текст");}
+            });
+        }else web.evaluateJavascript(GUARD+"finishWords("+JSONObject.quote(id)+","+result+")",ok->watchLyrics());
     }
 }

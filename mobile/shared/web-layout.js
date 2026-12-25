@@ -69,6 +69,7 @@ const dockWatch=new MutationObserver(records=>{
 });
 dockWatch.observe(page.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-label','aria-pressed','disabled']});
 function layoutRules(p,rule,hide,fade,ink){
+  if(p.uiFont!=='system-ui')rule('main :is(h1,h2,h3,span,a,button,input),[class*="PlayerBarMobile_root"] :is(a,span)', 'font-family:'+p.uiFont+';');
   const meta=wave+' [class*="VibePage_meta__"]';
   const head=meta+' > [class*="VibePage_entityMeta__"]';
   const body=meta+' > [class*="VibePage_playerBlock"]';
@@ -115,7 +116,7 @@ function layoutRules(p,rule,hide,fade,ink){
   }
   rule(body+':has('+toolbar+')','flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:0;height:auto;padding:0;margin:0;width:100%;max-width:480px;');
   rule(root,'box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;height:auto;min-height:0;margin:0;padding:0;isolation:isolate;');
-  rule(art,'order:0;position:relative;inset:auto;transform:none;translate:none;flex:none;margin:0;width:var(--ymc-size);height:var(--ymc-size);border-radius:clamp(14px,4vw,25px);overflow:hidden;box-shadow:0 12px 30px #0002;touch-action:pan-y;');
+  rule(art,'order:0;position:relative;inset:auto;transform:none;translate:none;flex:none;margin:0;width:var(--ymc-size);height:var(--ymc-size);border-radius:'+p.radius+'px;overflow:hidden;box-shadow:0 12px 30px #0002;touch-action:pan-y;');
   rule(art+' :is([class*="AlbumCover_cover"],img)','width:100%;height:100%;border-radius:inherit;object-fit:cover;');
   rule(art+' [class*="AlbumCover_playButtonContainer"]','position:absolute;inset:0;width:100%;height:100%;background:'+rgbaColor(p.panel,.55)+';border-radius:inherit;');
   rule(art+' [class*="VibePlayerBar_playButton"] svg','width:36px;height:36px;');
@@ -143,7 +144,7 @@ function layoutRules(p,rule,hide,fade,ink){
   if(!p.show_artist)rule(head+':not(:has([class*="VibeArtistCover_root"]))','flex:0 1 16px;');
   if(!p.show_title)rule(rail+','+rail+' [class*="TimecodeContent_root"]','height:32px;');
   if(!p.barBackdrop)rule('[class*="CommonLayout_compositePlayerBar"],[class*="CommonLayout_compositePlayerBar"]::before,[class*="CommonLayout_compositePlayerBar"]::after','background:transparent;box-shadow:none;backdrop-filter:none;');
-  rule('[class*="PlayerBarMobile_root"]','touch-action:pan-y;user-select:none;backdrop-filter:'+(p.lightMode||!p.blur?'none':'blur('+p.blur+'px)')+';');
+  rule('[class*="PlayerBarMobile_root"]','user-select:none;backdrop-filter:'+(p.lightMode||!p.blur?'none':'blur('+p.blur+'px)')+';');
   rule('[class*="PlayerBarMobile_description"] :is(span,a,div)','color:'+panelInk+';');
   rule('[class*="FullscreenPlayerMobile_footerContainer"] button','min-width:44px;min-height:44px;');
   rule('[class*="FullscreenPlayerMobile_footerContainer"] button:not([aria-pressed=true])','color:'+panelInk+';');
@@ -158,7 +159,6 @@ function layoutRules(p,rule,hide,fade,ink){
   rule(modal+' :is([class*="Meta_"],[class*="Timecode_root"],[class*="PlayingNow_"],[class*="FullscreenPlayerMobile_header"],button:not([aria-pressed=true]),[class*="ChangeTimecode_"])','color:'+ink+';');
   rule(modal+' :is([class*="Meta_"],[class*="PlayingNow_"]) :is(a,span)','color:inherit;');
   rule(modal+' :is([class*="playButton" i],'+playSelector+')','background-color:'+p.accent+';color:'+onAccent+';');
-  rule(modal+' [class*="FullscreenPlayerMobileContent_coverWrapper"]','touch-action:pan-y;');
   rule(modal+' [class*="ChangeTimecode_root"]','touch-action:pan-y;');
   rule(':is([class*="BlockHeader_"],[class*="PageHeaderTitle_"],[class*="PageHeaderArtist_"],[class*="EntityMeta_"],[class*="PageHeaderBase_info"],[class*="Header_title"],[class*="HeaderTitle"],[class*="SearchPage_header"] input,h1,h2,h3)','color:'+ink+';');
   rule(':is([class*="BlockHeader_"],[class*="PageHeaderTitle_"],[class*="EntityMeta_"],[class*="PageHeaderBase_info"],h1,h2,h3) :is(span,a,svg)','color:inherit;');

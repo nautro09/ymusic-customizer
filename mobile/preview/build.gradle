@@ -17,7 +17,13 @@ android {
             java.srcDirs = ['src']
             java.exclude 'Live.java', 'SessionAccess.java', 'NowPlaying.java'
             res.srcDirs = ['res']
-            assets.srcDirs = ['build/webAssets']
+        }
+        debug {
+            java.srcDir '../android/src'
+            assets.srcDir 'build/debugWebAssets'
+        }
+        release {
+            assets.srcDir 'build/webAssets'
         }
     }
     compileOptions {
@@ -26,6 +32,28 @@ android {
     }
 }
 dependencies {
-    implementation files('../build/Customizer.aar')
+    releaseImplementation files('../build/Customizer.aar')
     implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+// Android Studio may have a different PATH from the developer's terminal.
+def local = new Properties()
+if (file('local.properties').exists()) {
+    file('local.properties').withInputStream { local.load(it) }
+}
+def bundleDebugWeb = tasks.register('bundleDebugWeb', Exec) {
+    workingDir '..'
+    commandLine local.getProperty('ymc.node', 'node'), 'build.mjs', '--android-only'
+    inputs.files('../build.mjs', '../shared', '../../macos/mod/ymusic-customizer.js',
+                 '../../plugins/fckcensor', fileTree('..') { include 'engine.js' })
+    outputs.files('../build/Music.js', '../build/Customizer.html')
+}
+def prepareDebugAssets = tasks.register('prepareDebugAssets', Sync) {
+    from(bundleDebugWeb) { into 'ymc' }
+    from('../../LICENSE') { into 'ymc' }
+    from('licenses') { into 'licenses' }
+    into layout.buildDirectory.dir('debugWebAssets')
+}
+tasks.matching { it.name == 'preDebugBuild' }.configureEach {
+    dependsOn prepareDebugAssets
 }

@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 import java.util.function.*;
 
 abstract class Screen extends Activity {
-    static final int GOLD=0xffffd749,WHITE=0xfff7f6fb,GREY=0xffb5b5c3,DARK=0xff101012;
+    static final int GOLD=0xffffed00,WHITE=0xfff7f6fb,GREY=0xffb5b5c3,DARK=0xff09090a;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     LinearLayout page;
     SharedPreferences prefs;
@@ -44,11 +44,12 @@ abstract class Screen extends Activity {
     void heading(String name){label(name,22,WHITE);}
     TextView note(String s){return label(s,14,GREY);}
     void rounded(View v,int fill){
-        GradientDrawable g=new GradientDrawable();g.setColor(fill);g.setCornerRadius(dp(16));
-        v.setBackground(g);v.setPadding(dp(16),dp(12),dp(16),dp(12));
+        MusicUi.surface(v,fill,18);v.setPadding(dp(16),dp(12),dp(16),dp(12));
     }
     Button button(String name,Runnable action){
         Button b=new Button(this);b.setAllCaps(false);b.setTextSize(16);b.setTextColor(WHITE);
+        b.setStateListAnimator(null);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
         rounded(b,0xff252529);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         b.setMinHeight(dp(52));b.setText(name);b.setOnClickListener(v->action.run());add(b,10);return b;
     }
@@ -58,7 +59,22 @@ abstract class Screen extends Activity {
         rounded(t,0xff1f1f22);add(t,10);return t;
     }
     Switch toggle(String key,String name,boolean fallback,Consumer<Boolean> change){
-        Switch sw=new Switch(this);sw.setText(name);sw.setTextSize(16);sw.setMinHeight(dp(48));
+        Switch sw=new Switch(this);sw.setText(name);sw.setTextSize(16);sw.setMinHeight(dp(62));
+        sw.setTextColor(WHITE);
+        rounded(sw,0xff1d1d20);
+        sw.setSwitchMinWidth(dp(50));
+        sw.setSwitchPadding(dp(10));
+        sw.setSplitTrack(false);
+        sw.setShowText(false);
+        GradientDrawable thumb=MusicUi.shape(this,WHITE,20);
+        thumb.setSize(dp(26),dp(26));
+        GradientDrawable rail=MusicUi.shape(this,GREY,20);
+        rail.setSize(dp(50),dp(30));
+        sw.setTrackDrawable(rail);
+        sw.setThumbDrawable(new InsetDrawable(thumb,dp(2)));
+        int[][] states={{android.R.attr.state_checked},{}};
+        sw.setTrackTintList(new android.content.res.ColorStateList(states,new int[]{GOLD,0xff49494e}));
+        sw.setThumbTintList(new android.content.res.ColorStateList(states,new int[]{DARK,WHITE}));
         sw.setChecked(prefs.getBoolean(key,fallback));
         sw.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean(key,on).apply();change.accept(on);});
         add(sw,5);return sw;

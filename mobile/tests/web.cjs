@@ -314,6 +314,101 @@ const script=require('fs').readFileSync('build/Music.js','utf8');
   await page.evaluate(()=>{navigator.mediaSession.metadata=new MediaMetadata({title:'Two',artist:'Test',artwork:[{src:'https://avatars.yandex.net/error'}]})});
   await page.waitForTimeout(900);
   assert.equal(await page.evaluate(()=>document.documentElement.style.getPropertyValue('--ymc-start')),stable);
+  // Navigation belongs to the shell even when visual customization is off.
+  const gestures=await page.evaluate(async()=>{
+    const main=document.querySelector('main');
+    main.innerHTML=`
+      <div class="MainPage_actionsBar__x"><div class="UserProfile_root__x"></div></div>
+      <div class="PlayerBarMobile_root__x"><div class="PlayerBarMobile_infoCard__x"></div><div id="progress"></div></div>
+      <div class="FullscreenPlayerMobile_root__x" role="dialog">
+        <div class="FullscreenPlayerMobile_header__x"><button aria-label="Close"></button><button aria-label="Playback queue"></button></div>
+        <div class="PlayQueue_root__x">Queue</div>
+        <div class="FullscreenPlayerMobileContent_coverWrapper__x">Cover</div>
+      </div>
+      <div class="WheelMobile_root__x"></div>`;
+    const wheel=main.lastElementChild;
+    for(let i=0;i<15;i++){
+      const el=document.createElement('div');
+      el.className='swiper-slide';el.textContent=String(i%5);wheel.append(el);
+    }
+    let ticks=0;
+    window.ymcWheelFeedback={postMessage(value){if(value==='tick')ticks++}};
+    wheel.swiper={initialized:true,params:{virtualTranslate:true},activeIndex:9,slides:wheel.children,
+      slideTo(i){this.activeIndex=i}};
+    const api=window.__ymcMobile;
+    api.settings({enabled:false,lightMode:true});
+    api.settings({enabled:false,lightMode:true});
+    const results=[main.querySelectorAll('[data-ymc-home]').length,main.querySelector('[data-ymc-home]').href];
+    const panel=main.querySelector('[role=dialog]');
+    const cover=panel.lastElementChild;
+    panel.querySelector('[aria-label="Close"]').onclick=()=>panel.hidden=true;
+    panel.querySelector('[aria-label="Playback queue"]').onclick=()=>panel.querySelector('[class*=PlayQueue]').remove();
+    main.querySelector('[class*=infoCard]').onclick=()=>panel.hidden=false;
+    results.push(api.navigateBack(),api.navigateBack(),api.navigateBack());
+    function drag(el,dx,dy,cancel=false){
+      for(const type of ['pointerdown','pointermove',cancel?'pointercancel':'pointerup']){
+        el.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:13,isPrimary:true,
+          clientX:200+(type==='pointerdown'?0:dx),clientY:300+(type==='pointerdown'?0:dy)}));
+      }
+    }
+    drag(main.querySelector('#progress'),0,-200);
+    results.push(panel.hidden);
+    drag(cover,0,180,true);
+    results.push(panel.hidden);
+    drag(cover,0,180);
+    results.push(panel.hidden);
+    drag(wheel,-innerWidth*.4,0,true);
+    await new Promise(resolve=>setTimeout(resolve,300));
+    results.push(wheel.swiper.activeIndex,ticks);
+    drag(wheel,innerWidth*.4,0,true);
+    await new Promise(resolve=>setTimeout(resolve,300));
+    results.push(wheel.swiper.activeIndex,ticks);
+    return results;
+  });
+  assert.deepEqual(gestures,[1,'ymc-mobile://settings','queue','player',false,false,false,true,5,1,9,2]);
+  // The Android presentation must yield to service dialogs and work without a theme.
+  const presentation=await page.evaluate(()=>{
+    const api=window.__ymcMobile;
+    const main=document.querySelector('main');
+    main.className='VibePage_root__x';
+    main.innerHTML=`
+      <div class="VibePlayerBar_root__x">
+        <button aria-label="Playback"></button><button aria-label="Next song"></button>
+        <button aria-label="Like" aria-pressed="true"></button>
+        <div class="VibePlayerbarTrackName_trackNameText__x"><span class="VibePlayerbarMeta_artists__x">Artist —</span>Title</div>
+        <input type="range" max="166" value="38">
+        <div class="VibePage_albumCover__x"><img alt=""></div>
+      </div>
+      <div class="WheelMobile_root__x"></div>`;
+    navigator.mediaSession.metadata=null;
+    let clicks=0;
+    main.querySelector('img').onclick=()=>clicks++;
+    for(let i=0;i<15;i++)main.lastElementChild.insertAdjacentHTML('beforeend',
+      '<div class="WheelMobile_slide__x"><div class="WheelItem_root__x">Station '+i%5+'</div></div>');
+    const state=api.nativeSnapshot();
+    const results=[state.full,state.title,state.artist,state.duration,state.elapsed,state.liked,
+      state.stations.length,state.theme,api.nativeCommand('open'),clicks];
+    api.settings({enabled:true,smartTheme:false,uiFont:'serif',radius:8,panel:'#242639',accent:'#62F5D0'});
+    const style=api.nativeSnapshot().theme;
+    results.push(style.uiFont,style.radius,style.panel,style.accent);
+    api.settings({enabled:false});
+    main.insertAdjacentHTML('beforeend','<section role="dialog">Account</section>');
+    results.push(api.nativeSnapshot());
+    main.lastElementChild.remove();
+    main.insertAdjacentHTML('beforeend',`
+      <div role="dialog" class="FullscreenPlayerMobile_root__x">
+        <div class="FullscreenPlayerMobile_header__x"><button aria-label="Close"></button></div>
+        <button aria-label="Pause"></button><div class="Meta_title__x">Title</div>
+        <div class="Meta_artists__x">Artist</div>
+      </div>`);
+    const playing=api.nativeSnapshot();
+    results.push(playing.full,playing.playing,playing.title);
+    main.lastElementChild.insertAdjacentHTML('beforeend','<div class="PlayQueue_root__x">Queue</div>');
+    results.push(api.nativeSnapshot(),api.nativeLines({format:'lrc',lyrics:'[00:02.00]First\n[00:05.00]Second'}));
+    return results;
+  });
+  assert.deepEqual(presentation,[false,'Title','Artist',166,38,true,5,null,true,1,
+    'serif',8,'#242639','#62F5D0',null,true,true,'Title',null,[[2,'First'],[5,'Second']]]);
   assert.deepEqual(errors,[]);
   console.log('OK: origins, single mount, live theme, metadata, lyrics, seek, track change, reset');
  }finally{await browser.close()}

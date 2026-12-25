@@ -16,7 +16,8 @@ public final class Home extends Screen {
         super.onCreate(b);
 
         label("Customizer",32,WHITE);
-        note("Оформление применяется к веб-плееру при возврате из настроек.");
+        toggle("nativeUI","Нативная главная и плеер",true,on->{});
+        note("Цвета, шрифт и скругления меняются в «Оформлении». Там же можно открыть или сохранить тему JSON.");
         button("‹   К музыке",this::finish);
         Button start=button("Оформление    ›",()->SettingsActivity.open(this));
         rounded(start,GOLD);start.setTextColor(DARK);

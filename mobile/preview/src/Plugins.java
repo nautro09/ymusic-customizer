@@ -92,6 +92,7 @@ public final class Plugins extends Screen {
         dbStatus.setText(list.isEmpty()?"Совпадений нет. Попробуйте числовой ID.":"Найдено записей: "+list.size()+" (до 30)");
         for(Catalog.Song s:list){
             Button b=new Button(this);b.setText(s.display()+"\n"+s.id);b.setAllCaps(false);
+            rounded(b,0xff252529);b.setTextColor(WHITE);b.setStateListAnimator(null);
             b.setOnClickListener(v->choose(s));matches.addView(b);
         }
     }

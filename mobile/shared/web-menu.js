@@ -1,7 +1,31 @@
 // Only ordinary, user-activated links reach the two native screens.
-// No persistent toolbar and no JavaScript interface on remote pages.
+// The home shortcut and the settings row share the same guarded link.
 const settingsEntry=page.createElement('a');
 settingsEntry.href='ymc-mobile://settings';
+const shortcut=page.createElement('a');
+shortcut.href=settingsEntry.href;
+shortcut.dataset.ymcHome='';
+shortcut.setAttribute('aria-label','Customizer');
+shortcut.title='Customizer';
+shortcut.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>';
+const mobileStyle=page.createElement('style');
+mobileStyle.textContent=`
+  [data-ymc-home]{position:relative;z-index:5;display:grid;place-items:center;flex:0 0 42px;height:42px;margin-block:-7px;
+    color:var(--ymc-shortcut,#fff);background:rgba(80,80,85,.46);border-radius:50%;touch-action:manipulation;
+    transition:scale .13s ease;pointer-events:auto}
+  [data-ymc-home]:active{scale:.91}
+  [data-ymc-home] ~ [class*="MainPageEntryPointButton_root"]{margin-inline-start:auto}
+  [class*="FullscreenPlayerMobile_header"],[class*="FullscreenPlayerMobileContent_coverWrapper"],
+  [class*="PlayerBarMobile_root"]{touch-action:pinch-zoom!important;user-select:none}
+`;
+page.head.append(mobileStyle);
+function mountHome(){
+  if(!shortcut.isConnected){
+    const profile=page.querySelector('[class*="MainPage_actionsBar"] > [class*="UserProfile_root"]');
+    if(profile)profile.after(shortcut);
+  }
+  mountWheel();
+}
 settingsEntry.dataset.ymcSettings='';
 settingsEntry.textContent='Customizer';
 settingsEntry.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:8px 16px;box-sizing:border-box;font:inherit;font-weight:600;text-decoration:none;color:inherit;cursor:pointer;flex:none';
@@ -47,6 +71,7 @@ function settingsHost(){
   return list||host.querySelector('[class*="SettingsPage_list"],[role=tabpanel],[class*="SettingsPage_content"],[class*="SettingsModal_content"]');
 }
 function mountMenu(){
+  mountHome();
   const host=settingsHost();
   if(!host){settingsRow.remove();settingsEntry.remove()}
   else if(!host.contains(settingsEntry)){
@@ -61,25 +86,15 @@ function mountMenu(){
   mountTextButton();
 }
 function mountTextButton(){
+  if(!prefs.enabled){textEntry.remove();return}
   const expanded=page.querySelector(modal);
   const footer=expanded?.querySelector('[class*="FullscreenPlayerMobile_footerContainer"]');
   const native=(footer||expanded)?.querySelector('use[*|href*="#syncLyrics"],use[*|href*="#lyrics_"]')?.closest('button')||
     (footer||expanded)?.querySelector('button[aria-label*="текст" i],button[aria-label*="lyrics" i],button[data-test-id="LYRICS_BUTTON"]');
   const slot=native?.parentElement||footer;
-  if(!prefs.enabled||!slot){textEntry.remove();return}
+  if(!slot){textEntry.remove();return}
   if(native){
     native.toggleAttribute('data-ymc-native-words',true);
     if(textEntry.nextElementSibling!==native)native.before(textEntry);
   }else if(textEntry.parentElement!==slot)slot.append(textEntry);
 }
-
-// The footer can be mounted into a portal between two regular sync passes.
-new MutationObserver(records=>{
-  if(!prefs.enabled||textEntry.isConnected||listScrolling||gesture)return;
-  for(const record of records)for(const child of record.addedNodes){
-    if(child.nodeType===1&&(child.matches('[class*="FullscreenPlayerMobile_footerContainer"]')||
-        child.querySelector('[class*="FullscreenPlayerMobile_footerContainer"]'))){
-      mountTextButton();return;
-    }
-  }
-}).observe(page.body,{childList:true,subtree:true});

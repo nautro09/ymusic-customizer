@@ -1,0 +1,15 @@
+{
+  "id": "signature_bypass",
+  "name": "PassportRuntime signature bypass",
+  "description": "Forces the Passport 'application signature mismatch' check onto its success path (required for any re-signed build).",
+  "version": "1.0",
+  "core": true,
+  "default": false,
+  "order": 0,
+  "applies_to": {
+    "versionName": "2026.12.2 #177rur",
+    "versionCode": 24026621
+  },
+  "hook": "hook.py",
+  "docs": "README.md"
+}

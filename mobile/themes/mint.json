@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "theme": {
+    "background": "#10101C",
+    "gradientEnd": "#193635",
+    "panel": "#242639",
+    "accent": "#62F5D0",
+    "text": "#F3FBFF",
+    "likedColor": "#B6A1FF",
+    "uiFont": "serif",
+    "radius": 8
+  }
+}

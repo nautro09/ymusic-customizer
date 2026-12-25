@@ -25,7 +25,7 @@ const engine=src===null ? read('engine.js') : [
   'const lyricPauseMin=4;'
 ].join('\n').replace('new Intl.Segmenter(', 'Intl.Segmenter && new Intl.Segmenter(')
   .replace('if (!/[\\p{Script=Han}', 'if (!lyricWordSegmenter || !/[\\p{Script=Han}');
-const js=['(()=>{','"use strict";',engine,...['settings','render','preview','editor','host'].map(n=>read('shared/'+n+'.js')),'})();'].join('\n').replaceAll('\r\n','\n');
+const js=['(()=>{','"use strict";',engine,...['settings','theme-file','render','preview','editor','host'].map(n=>read('shared/'+n+'.js')),'})();'].join('\n').replaceAll('\r\n','\n');
 new Function(js);
 if (/<\/script/i.test(js)) throw Error('Unexpected script tag');
 const hash=createHash('sha256').update(js).digest('base64');
@@ -34,7 +34,9 @@ const html=read('shared/view.html').replace('HASH',hash)
   .replace('/*STYLE*/',()=>read('shared/style.css').replace('/*PREVIEW*/',()=>read('shared/preview.css')))
   .replace('/*SCRIPT*/',()=>js);
 mkdirSync('build',{recursive:true});
-writeFileSync('ios/Sources/YMusicCustomizer/Resources/Customizer.html',html);
+if (!process.argv.includes('--android-only')) {
+  writeFileSync('ios/Sources/YMusicCustomizer/Resources/Customizer.html',html);
+}
 writeFileSync('build/Customizer.html',html);
 writeFileSync('build/engine.js',engine);
 
@@ -58,6 +60,8 @@ const catalogCode=[before(plugin('catalog'),'function trackIdForMenu('),
 const originals=read('shared/web-originals.js').replace('/*CATALOG*/',()=>catalogCode);
 const music=['(()=>{','"use strict";',read('shared/web-actions.js'),'/*BODY*/',read('shared/web-root.js'),
    'const sceneCSS='+JSON.stringify(sceneCSS)+';',engine,read('shared/settings.js'),
-   read('shared/render.js'),read('shared/web-menu.js'),originals,read('shared/web-neighbors.js'),read('shared/web-swipe.js'),read('shared/web-layout.js'),read('shared/web-audio.js'),read('shared/web.js'), '})();'].join('\n');
+   read('shared/render.js'),read('shared/web-menu.js'),read('shared/web-navigation.js'),read('shared/web-wheel.js'),
+   originals,read('shared/web-neighbors.js'),read('shared/web-swipe.js'),read('shared/web-layout.js'),read('shared/web-audio.js'),
+   read('shared/web-library.js'),read('shared/web-native.js'),read('shared/web.js'), '})();'].join('\n');
 new Function(music);
 writeFileSync('build/Music.js',music);

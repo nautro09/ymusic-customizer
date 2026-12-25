@@ -27,6 +27,7 @@ const particleStyle=page.createElement('style');
 particleStyle.textContent='canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}';
 particleRoot.append(particleStyle);
 function styleSite(p){
+  shortcut.style.setProperty('--ymc-shortcut',p.enabled?p.text:'#fff');
   if(p.enabled&&mode==='fullscreen'&&p.particles!=='off'){
     if(canvas.parentNode!==particleRoot){particleRoot.append(canvas);page.body.append(particleLayer)}
   }else if(canvas.parentNode===particleRoot){
@@ -224,7 +225,7 @@ function metadata(){
   const link=box?.querySelector('a[href*="/track/"]');
   const trackId=recordId||link?.pathname.match(/\/track\/(\d+)/)?.[1]||'';
   const audio=media(), s=slider();
-  const duration=Math.round(audio?.duration||clockForSong()?.duration||(+s?.max>1?+s.max:0));
+  const duration=Math.round((audio?.duration>=1?audio.duration:0)||clockForSong()?.duration||(+s?.max>1?+s.max:0));
   return {title,artist,trackId,id:JSON.stringify([trackId,title,artist]),duration:duration>86400?0:duration};
 }
 function emit(type,data){
@@ -257,12 +258,11 @@ function siteMode(){
 }
 function sync(force=false){
   if(page.hidden){stopMeter();return}
-  if((gesture||listScrolling||compactPending)&&!force)return;
+  if((gesture||pull?.active||wheelMoving||listScrolling||compactPending)&&!force)return;
   mountMenu();
+  if(!prefs.enabled)return;
   updateDock();
   refreshCover();
-
-  if(!prefs.enabled)return;
   if(!prefs.yearReview){
     const card=page.querySelector('[class*="VibePage_words"]');
     if(card)card.toggleAttribute('data-ymc-year',/итог[а-я]*.{0,30}(?:года|20[0-9]{2})|год в музыке/i.test(card.textContent));
@@ -318,7 +318,7 @@ function beatEnabled(){
     isFull()&&prefs.particles!=='off'&&prefs.pulse>0);
 }
 function wantsFrames(){
-  return prefs.enabled&&!page.hidden&&(isLyrics()||isFull()&&prefs.particles!=='off'||showSpectrum()||beatEnabled());
+  return !coveredByHost&&prefs.enabled&&!page.hidden&&(isLyrics()||isFull()&&prefs.particles!=='off'||showSpectrum()||beatEnabled());
 }
 function schedule(){
   if(!wantsFrames())return;
@@ -332,7 +332,7 @@ function tick(now){
   frame=0;
   if(!wantsFrames())return;
   const home=showSpectrum();
-  if(gesture)return;
+  if(gesture||pull?.active||wheelMoving||listScrolling)return;
   if(now-lastTime<(prefs.lightMode?60:home?32:16)&&running){
     frame=requestAnimationFrame(tick);return;
   }
@@ -355,7 +355,7 @@ function closeWords(){
 }
 mode='home';
 window.__ymcMobile=Object.freeze({
-  metadata,closeWords,setOriginals,
+  metadata,closeWords,navigateBack,setOriginals,nativeSnapshot,nativeCommand,nativeLines,nativeVisible,
   followingWords(){
     if(!following||!prefs.enabled)return false;
     const next=metadata();
@@ -429,6 +429,7 @@ page.addEventListener('scroll',event=>{
     target.dispatchEvent(new Event('scroll',{bubbles:target===page}));
   },115);
 },{passive:true,capture:true});
+wirePlayerPull();
 wireSwipe();
 let songTimer;
 function queueSongSync(){
@@ -437,4 +438,23 @@ function queueSongSync(){
 }
 page.addEventListener('playing',queueSongSync,true);
 page.addEventListener('loadedmetadata',queueSongSync,true);
-setInterval(()=>sync(),500);
+// Coalesce portal and route changes. Avoid rescanning long lists every 500ms
+// when the theme is disabled. A slow fallback catches delayed Swiper init.
+let menuTimer=0;
+new MutationObserver(records=>{
+  if(menuTimer||page.hidden||wheelMoving||pull?.active||listScrolling||gesture)return;
+  for(const record of records){
+    if(!record.addedNodes.length&&!record.removedNodes.length)continue;
+    if(record.target.closest?.('[data-ymc-wheel],[data-ymc-transport]'))continue;
+    if(![...record.addedNodes,...record.removedNodes].some(n=>n.nodeType===1&&
+      (n.matches('main,[role=dialog],[class*="MainPage_"],[class*="Settings"],[class*="WheelMobile_root"],[class*="FullscreenPlayerMobile_"]')||
+       n.querySelector('[class*="MainPage_actionsBar"],[class*="SettingsPage"],[class*="WheelMobile_root"],[class*="FullscreenPlayerMobile_footerContainer"]'))))continue;
+    menuTimer=setTimeout(()=>{menuTimer=0;sync()},65);
+    break;
+  }
+}).observe(page.body,{childList:true,subtree:true});
+function poll(){
+  setTimeout(poll,prefs.enabled?750:1800);
+  sync();
+}
+setTimeout(poll,500);

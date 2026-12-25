@@ -45,6 +45,7 @@ function paint(){
     '--bar':p.progress,'--height':p.progressHeight+'px','--face':p.font,'--weight':p.weight,
     '--size':p.size+'px','--leading':p.space/100,'--align':p.align,'--angle':p.angle+'deg'};
   for(const [k,v] of Object.entries(props)) document.body.style.setProperty(k,v);
+  if(isEditor())el('sample').style.fontFamily=p.uiFont;
   scene.style.backgroundImage=p.backdrop==='cover'&&cover ?
     'linear-gradient('+rgbaColor(p.background,.79)+','+rgbaColor(p.gradientEnd,.82)+'),url("'+cover+'")':
     'linear-gradient(130deg,'+p.background+','+p.gradientEnd+')';

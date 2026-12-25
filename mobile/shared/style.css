@@ -17,7 +17,9 @@ nav::-webkit-scrollbar{display:none}
 nav button{white-space:nowrap;font-weight:600;font-size:15px}
 nav button[aria-pressed=true]{background:#ffdb45;color:#161517}
 #fields{padding:0 16px calc(32px + env(safe-area-inset-bottom));max-width:720px;margin:auto}
-.presets{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.presets button{padding-inline:3px;font-size:15px;font-weight:600}
+@media(max-width:340px){.presets{grid-template-columns:1fr 1fr}}
 .presets button{border:1px solid #ffffff20;border-radius:12px}
 .presets button:disabled{opacity:.6}
 #fields>small{display:block;color:#b8b8c2;margin:8px 0}

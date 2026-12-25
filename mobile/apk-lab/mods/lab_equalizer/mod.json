@@ -1,0 +1,16 @@
+{
+  "id": "lab_equalizer",
+  "name": "YMusic Lab animated equalizer",
+  "description": "Adds a small animated music equalizer pill above the bottom navigation on the main screen (test UI mod).",
+  "version": "0.1",
+  "core": false,
+  "default": false,
+  "order": 30,
+  "applies_to": {
+    "versionName": "2026.12.2 #177rur",
+    "versionCode": 24026621
+  },
+  "hook": "hook.py",
+  "files": "files",
+  "docs": "README.md"
+}

@@ -1,0 +1,23 @@
+<resources>
+    <style name="MusicTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#FFED00</item>
+        <item name="android:windowBackground">#09090A</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:alertDialogTheme">@style/MusicDialog</item>
+    </style>
+    <style name="MusicDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:colorAccent">#FFED00</item>
+        <item name="android:colorButtonNormal">#303034</item>
+        <item name="android:textColorPrimary">#FAFAFA</item>
+        <item name="android:textColorSecondary">#CBCBCF</item>
+        <item name="android:buttonBarButtonStyle">@style/DialogAction</item>
+        <item name="android:backgroundDimAmount">0.72</item>
+    </style>
+    <style name="DialogAction" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">#FFED00</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+</resources>

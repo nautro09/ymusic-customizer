@@ -60,6 +60,18 @@ window.Customizer=Object.freeze({
     this.track(isEditor()?{...demo,cover:config.track?.cover}:config.track||{});
   },
   settings(input){prefs=normalize(input);paint();if(isEditor())controls();schedule()},
+  exportTheme(){if(isEditor())return themeDocument(prefs)},
+  importTheme(raw){
+    if(!isEditor())return false;
+    let next;
+    try { next=readTheme(raw,prefs); } catch { return false; }
+    tab=theme;
+    save(next,false);
+    editor();
+    window.scrollTo(0,0);
+    schedule();
+    return true;
+  },
   track(data){
     clock={time:0,stamp:performance.now(),playing:false,bass:0,bands:[]};
     track=data;

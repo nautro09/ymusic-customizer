@@ -13,6 +13,36 @@ const path=require('node:path');
     const msg=JSON.parse(s);if(msg.type==='save')window.saved=msg.data;
   }}});
   await page.goto('file://'+path.resolve('build/Customizer.html'));
+  const mint=require('../themes/mint.json');
+  await page.evaluate(()=>Customizer.mount({mode:'settings',prefs:{
+    enabled:false,smartTheme:true,font:'monospace',motion:125,patternStyle:'stars',dock_music:false
+  }}));
+  assert.equal(await page.evaluate(raw=>Customizer.importTheme(raw),JSON.stringify(mint)),true);
+  const themed=await page.evaluate(()=>Customizer.snapshot());
+  assert.equal(themed.enabled,true);
+  assert.equal(themed.smartTheme,false);
+  assert.equal(themed.motion,125);
+  assert.equal(themed.dock_music,false);
+  assert.equal(themed.font,'monospace');
+  for(const [key,value] of Object.entries(mint.theme))assert.equal(themed[key],value);
+  assert.equal(await page.locator('#deck').evaluate(el=>getComputedStyle(el).borderRadius),'8px');
+  assert.equal(await page.locator('#sample').evaluate(el=>getComputedStyle(el).fontFamily),'serif');
+  const exported=await page.evaluate(()=>Customizer.exportTheme());
+  assert.equal(exported.version,1);
+  assert.equal(exported.theme.dock_music,undefined);
+  assert.equal(exported.theme.motion,undefined);
+  await page.evaluate(()=>{window.saved=null});
+  for(const invalid of ['{','null','[]',JSON.stringify({...mint,version:2}),
+    ...[{accent:'bad'},{radius:37},{radius:1.5},{text:null},{uiFont:'url(a)'},{motion:250},{smartTheme:0}]
+      .map(fields=>JSON.stringify({...mint,theme:{...mint.theme,...fields}}))]){
+    assert.equal(await page.evaluate(raw=>Customizer.importTheme(raw),invalid),false);
+  }
+  assert.equal(await page.evaluate(()=>window.saved),null);
+  assert.deepEqual(await page.evaluate(()=>Customizer.snapshot()),themed);
+  await page.getByRole('button',{name:'Лава',exact:true}).click();
+  assert.notEqual(await page.evaluate(()=>Customizer.snapshot().accent),themed.accent);
+  assert.equal(await page.evaluate(raw=>Customizer.importTheme(raw),JSON.stringify(exported)),true);
+  assert.deepEqual(await page.evaluate(()=>Customizer.snapshot()),themed);
   await page.evaluate(()=>Customizer.mount({mode:'settings',prefs:{smartTheme:false}}));
   const result=await page.evaluate(()=>{
     const defaults=Customizer.snapshot(),seen=new Set(),problems=[];

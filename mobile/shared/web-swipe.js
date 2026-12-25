@@ -49,7 +49,7 @@ function seekTo(seconds){
   const action=actionFor('seekto');
   if(action){action({action:'seekto',seekTime:seconds,fastSeek:false});return}
   const audio=media();
-  if(audio){audio.currentTime=clamp(seconds,0,audio.duration);return}
+  if(audio?.duration>=1){audio.currentTime=clamp(seconds,0,audio.duration);return}
   const input=slider();
   const length=metadata().duration;
   if(!input||!length)return;
@@ -88,19 +88,20 @@ function wireSwipe(){
   window.addEventListener('pointerdown',e=>{
     suppressClick=null;
     if(!e.isPrimary){end();return}
-    if(!prefs.enabled||isLyrics()||e.button!==0||!e.target.closest)return;
-    const rail=e.target.closest(seekZone);
+    if(isLyrics()||e.button!==0||!e.target.closest)return;
+    const rail=prefs.enabled&&e.target.closest(seekZone);
     const scope=rail||e.target.closest(swipable);
     if(!scope||e.target.closest('[data-ymc-transport],textarea,select,[class*="WordsCard"],[class*="ResetButton"],[class*="WheelMobile"]'))return;
+    if(!prefs.enabled&&scope.matches('[class*="VibePage_meta__"]'))return;
     if(!rail&&e.target.closest('button,input,[role=slider]')&&!e.target.closest('[class*="VibeDynamicArtists_root"]'))return;
     // On the native carousel we only paint the missing artwork and title.
     // It owns artist movement and commits the change exactly once.
     const native=!rail&&scope.matches('[class*="VibePage_meta__"]')&&scope.querySelector('[class*="VibePage_entityMeta_swipeable"]')&&!e.target.closest(bar);
-    const queue=!rail&&playbackQueue(scope.closest(modal)||scope);
+    const queue=native&&playbackQueue(scope);
     if(native&&!queue)return;
     if(!rail&&e.pointerType==='mouse')return;
     const part=scope.querySelector('[class*="PlayerBarMobile_infoCard"],[class*="VibePage_entityMetaBody"]')||scope;
-    const data=metadata();
+    const data=rail?metadata():{};
     if(rail&&!data.duration)return;
     gesture={scope,rail,part,native,queue,partRect:part.getBoundingClientRect(),initial:part.style.translate,pointer:e.pointerId,x:e.clientX,y:e.clientY,
       dx:0,start:e.timeStamp,frame:0,id:data.id,length:data.duration,rect:scope.getBoundingClientRect()};
@@ -140,6 +141,7 @@ function wireSwipe(){
       if(Math.max(Math.abs(g.dx),Math.abs(dy))<6)return;
       if(Math.abs(g.dx)<Math.abs(dy)*1.15){end();return}
       g.moved=true;
+      if(!g.rail&&!g.native&&prefs.enabled)g.queue=playbackQueue(g.scope.closest(modal)||g.scope);
       if(!g.native)try{g.scope.setPointerCapture(e.pointerId)}catch{}
     }
     if(g.native){update(g,e.clientX);return}
@@ -154,7 +156,7 @@ function wireSwipe(){
     if(!g.native&&(g.moved||g.rail))e.stopPropagation();
     if(g.rail&&g.moved)update(g,e.clientX);
     if(g.moved)g.dx=dx;
-    end(prefs.enabled&&g.scope.isConnected&&(g.rail||distance>Math.abs(e.clientY-g.y)*1.15&&
+    end(g.scope.isConnected&&(g.rail||distance>Math.abs(e.clientY-g.y)*1.15&&
       (distance>=Math.min(66,innerWidth*.15)||distance>=30&&distance/Math.max(1,e.timeStamp-g.start)>.4)));
   },true);
   window.addEventListener('click',e=>{

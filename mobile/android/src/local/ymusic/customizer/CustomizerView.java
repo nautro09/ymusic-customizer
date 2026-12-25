@@ -106,6 +106,15 @@ public final class CustomizerView extends FrameLayout implements AutoCloseable {
     private void call(String method,JSONArray args){
         if(!closed&&ready)web.evaluateJavascript("Customizer."+method+".apply(Customizer,"+args+")",null);
     }
+    void themeFile(String input, android.webkit.ValueCallback<String> result) {
+        if (closed || !ready || mode != Mode.SETTINGS) {
+            result.onReceiveValue("null");
+            return;
+        }
+        String expression = input == null ? "Customizer.exportTheme()"
+            : "Customizer.importTheme(" + JSONObject.quote(input) + ")";
+        web.evaluateJavascript(expression, result);
+    }
     public final class Endpoint {
         @JavascriptInterface public void postMessage(String raw) {
             if(raw==null||raw.length()>32768)return;

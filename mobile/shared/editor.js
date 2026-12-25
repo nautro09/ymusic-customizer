@@ -12,6 +12,8 @@ function save(next,rebuild){
   else refreshPalette();
 }
 const presets={
+  'Мята':['#10101C','#193635','#62F5D0','#F3FBFF','#242639'],
+  'Лава':['#241119','#53212C','#FF9469','#FFF5ED','#40232F'],
   'Сумерки':['#14151F','#382742','#E9AEFF','#FAF5FF','#282635'],
   'Север':['#0D2137','#174F61','#75E7E1','#E9FAFF','#12344B'],
   'Бумага':['#FFFAEF','#F0E7D7','#974122','#33251F','#FFF9EE'],
@@ -57,11 +59,10 @@ function controls(){
       const b=element(strip,'button',name);
       b.style.background='linear-gradient(110deg,'+background+','+gradientEnd+')';
       b.style.color=text;
-      b.disabled=prefs.smartTheme;
-      b.onclick=()=>save({...prefs,background,gradientEnd,accent,text,panel,progress:accent,
+      b.onclick=()=>save({...prefs,enabled:true,smartTheme:false,background,gradientEnd,accent,text,panel,progress:accent,
         special:accent,waveColor:accent,lyricColor:text,sungColor:mixHex(text,accent,.4)},true);
     }
-    if(prefs.smartTheme)element(fields,'small','Для ручной палитры отключите умную тему.');
+    if(prefs.smartTheme)element(fields,'small','Выбор палитры отключит подбор цветов по обложке.');
   }
   for(const {name,fields:items} of sections.get(tab)){
     element(fields,'h2',name);

@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application android:label="YMusic Customizer" android:allowBackup="false" android:icon="@drawable/icon"
-        android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+        android:theme="@style/MusicTheme" android:usesCleartextTraffic="false">
         <activity android:name="local.ymusic.customizer.SettingsActivity" android:exported="false"/>
         <activity android:name=".Home" android:exported="false"/>
         <activity android:name=".Music" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
