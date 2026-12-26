@@ -5,16 +5,37 @@
     const artistIds = track => (track.artists || []).map(idOf).filter(isNum);
     const learned = new Map();
     let index;
+    const validTitle = text => typeof text==='string' && text.trim() && !/^(?:бе[зс]|баз) названия\s*\*?$/i.test(text.trim());
+    const coverOf = item => item?.coverUri || item?.cover?.uri || item?.ogImage;
+    const knownAlbums = new Map();
+    let metadataChanged = () => {};
     function rememberMetadata(track) {
         const id = idOf(track);
-        if (!track.title || isCustomId(id) || !database.replacements[id]) return;
+        if (!database.replacements[id]) return;
         const album = track.albums?.[0] || track.album;
-        const item = { title: track.title, durationMs: track.durationMs, coverUri: track.coverUri || track.cover?.uri,
-            artists: track.artists?.map(({id,name}) => ({id,name})), albumId: album?.id,
-            albumTitle: album?.title, genre: album?.genre };
-        if (learned.get(id)?.title === item.title && learned.get(id)?.artists?.length) return;
+        const prev = learned.get(id) || {};
+        const item = {
+            title:validTitle(track.title) ? track.title : prev.title,
+            durationMs:track.durationMs || prev.durationMs,
+            coverUri:coverOf(track) || coverOf(album) || prev.coverUri,
+            artists:track.artists?.length ? track.artists.map(({id,name})=>({id,name})) : prev.artists,
+            albumId:album?.id ?? track.albumId ?? prev.albumId,
+            albumTitle:validTitle(album?.title) ? album.title : prev.albumTitle,
+            genre:album?.genre || prev.genre
+        };
+        if (!item.title && !item.coverUri && !item.albumId) return;
+        if (JSON.stringify(prev)===JSON.stringify(item)) return;
         learned.set(id,item);
         index = null;
+        metadataChanged();
+    }
+    function rememberAlbum(album) {
+        const id=idOf(album);
+        if (!database.meta.albums[id] || !coverOf(album)) return;
+        const prev=knownAlbums.get(id);
+        if (prev?.coverUri===coverOf(album) && prev.title===album.title) return;
+        knownAlbums.set(id,{title:album.title,coverUri:coverOf(album)});
+        metadataChanged();
     }
     function discoveryIndex() {
         if (index?.source === database) return index;
@@ -44,7 +65,7 @@
             const raw = meta.tracks[id] || {};
             const album = meta.albums[meta.trackAlbums[id]];
             const people = raw.artists || known?.artists || album?.artists || album?.__fckCensor?.trackArtists || [];
-            const title = raw.title || known?.title;
+            const title = validTitle(raw.title) ? raw.title : known?.title;
             collect(people,raw.coverUri || known?.coverUri || album?.coverUri);
             if (!title || (!meta.tracks[id] && !database.replacements[id])) continue;
             const track = { ...known, ...raw, artists:people, title, id };

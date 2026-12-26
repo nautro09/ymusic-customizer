@@ -10,6 +10,10 @@
         const album = { ...ALBUM_DEFAULTS, ...original, ...albumSpoof(id), id: Number(id), available: true,
             availableForPremiumUsers: true, availablePartially: false };
         delete album.error;
+        const known=knownAlbums.get(String(id));
+        if (!validTitle(album.title) && known?.title) album.title=known.title;
+        album.coverUri ||= coverOf(original) || known?.coverUri;
+        if (album.coverUri && !album.cover?.uri) album.cover={uri:album.coverUri};
         if (!album.artists?.length) album.artists = raw.__fckCensor?.trackArtists || [];
         if (!raw.title && original.customWave?.title) album.title = original.customWave.title;
         return album;
@@ -20,8 +24,10 @@
         const raw = meta.tracks[id];
         const entry = database.replacements[id];
         if (!raw && !entry) return original;
-        const albumId = meta.trackAlbums[id];
-        const album = albumId && albumRecord(albumId);
+        const known = learned.get(id);
+        const albumId = meta.trackAlbums[id] || known?.albumId;
+        const album = albumId && (albumMeta(albumId) ? albumRecord(albumId) :
+            {...ALBUM_DEFAULTS,id:albumId,title:known?.albumTitle,coverUri:known?.coverUri,artists:known?.artists || []});
         const track = {
             type: 'music', trackSource: 'OWN', storageDir: '', disclaimers: [],
             availableForPremiumUsers: true, availableForOptions: [], fileSize: 0,
@@ -33,10 +39,18 @@
             delete track.error;
             track.availableForPremiumUsers = true;
         }
-        track.title ||= 'Без названия';
-        track.coverUri ||= album?.coverUri;
-        track.ogImage ||= track.coverUri;
+        if (!validTitle(track.title)) track.title = validTitle(original.title) ? original.title : known?.title || 'Без названия';
+        if (!track.artists?.length) track.artists=known?.artists || album?.artists || [];
+        track.durationMs ||= known?.durationMs;
+        track.coverUri = coverOf(raw) || coverOf(original) || coverOf(original.albums?.[0] || original.album) ||
+            known?.coverUri || coverOf(album);
+        if (track.coverUri) {
+            track.cover={...track.cover,uri:track.coverUri};
+            track.ogImage=track.coverUri;
+        }
         if (!track.albums?.length && album) track.albums = [album];
+        else if (track.albums?.length && track.coverUri && !coverOf(track.albums[0]))
+            track.albums=[{...track.albums[0],coverUri:track.coverUri,cover:{uri:track.coverUri}},...track.albums.slice(1)];
         if (lyricsOf(id)) track.lyricsAvailable = true;
         if (markUnavailable && !available.has(id)) unavailable.add(id);
         return track;
@@ -68,8 +82,10 @@
                 if (Array.isArray(data)) remote = data;
             } catch { /* The local catalog may still have the audio and album. */ }
         }
+        const byId=new Map(remote.map(track=>[idOf(track),track]));
         return ids.map(id => {
-            const found = remote.find(track => idOf(track) === id);
+            const found = byId.get(id);
+            if (found) rememberMetadata(found);
             if (found && !found.error && found.available !== false) {
                 available.add(id);
                 unavailable.delete(id);
@@ -81,10 +97,12 @@
 
     function inspectTracks(value, depth = 0) {
         if (!value || typeof value !== 'object' || depth > 14) return;
-        const id = idOf(value);
-        if (value.id != null && database.replacements[id] && (isTrackDto(value) || value.error)) {
+        const id = value.id!=null ? idOf(value) : '';
+        if (id && database.meta.albums[id] && isAlbumDto(value)) rememberAlbum(value);
+        if (id && database.replacements[id] && (isTrackDto(value) || value.error ||
+            value.playable===false || value.available===false && ('albums' in value || 'artists' in value))) {
             rememberMetadata(value);
-            if (value.error || value.available === false || value.playable === false || isCustomId(id)) {
+            if (value.error || value.available === false || value.playable === false || !validTitle(value.title) || isCustomId(id)) {
                 unavailable.add(id);
                 available.delete(id);
                 if (restore()) {
@@ -97,7 +115,9 @@
                 unavailable.delete(id);
             }
         }
-        for (const child of Object.values(value)) inspectTracks(child, depth + 1);
+        for (const child of Object.values(value)) {
+            if (child && typeof child==='object') inspectTracks(child, depth + 1);
+        }
     }
 
     async function processApi(url, data, postedIds) {
@@ -105,6 +125,29 @@
         const body = resultOf(data);
         if (!body || typeof body !== 'object') return;
         inspectTracks(data);
+        // A sparse mixed /v2 batch may omit a removed song entirely. Resolve
+        // missing labels once via the metadata endpoint, never the audio URL.
+        if (restore() && root==='tracks' && id==='v2' && postedIds?.length) {
+            const missing=[...new Set(postedIds)].filter(key=>database.replacements[key] &&
+                !isCustomId(key) && !validTitle(database.meta.tracks[key]?.title) &&
+                !learned.get(key)?.title && !(metadataRetry.get(key)>Date.now())).slice(0,40);
+            if (missing.length) {
+                for (const key of missing) metadataRetry.set(key,Date.now()+60000);
+                try {
+                    const response=await originalFetch(url.origin+'/tracks?track-ids='+missing.join(','),
+                        {signal:AbortSignal.timeout(850)});
+                    const rows=resultOf(await originalJson.call(response));
+                    if (Array.isArray(rows)) {
+                        for (const row of rows) if (row?.id!=null) rememberMetadata(row);
+                        for (const track of body.tracks || []) {
+                            const key=idOf(track);
+                            if (missing.includes(key) && learned.get(key)?.title && !validTitle(track.title))
+                                Object.assign(track,v2Track(customTrackDto(key,track)));
+                        }
+                    }
+                } catch { /* Continue with the cached catalog even if metadata is offline. */ }
+            }
+        }
         if (!restore()) {
             if (root==='playlist' || root==='users' && sub==='playlists') prefixes.delete(playlistKey(body.uid ?? body.owner?.uid ?? id,body.kind ?? block));
             return;
@@ -119,6 +162,10 @@
                 if (album.error || album.available === false || !album.title) {
                     const revived = albumRecord(key, album);
                     delete album.error;
+        const known=knownAlbums.get(String(id));
+        if (!validTitle(album.title) && known?.title) album.title=known.title;
+        album.coverUri ||= coverOf(original) || known?.coverUri;
+        if (album.coverUri && !album.cover?.uri) album.cover={uri:album.coverUri};
                     Object.assign(album, revived);
                 }
             }
@@ -144,8 +191,10 @@
         } else if (root === 'tracks' && (Array.isArray(body) || Array.isArray(body.tracks) ||
             id==='v2' && Array.isArray(body.errors))) {
             const list=Array.isArray(body) ? body : (body.tracks ||= []);
+            const present=new Set(list.map(idOf));
             for (const key of [...url.searchParams.getAll('track-ids'), ...(postedIds || [])].flatMap(v => v.split(',')).map(idOf)) {
-                if (isNum(key) && database.replacements[key] && !list.some(t => idOf(t) === key)) {
+                if (isNum(key) && database.replacements[key] && !present.has(key)) {
+                    present.add(key);
                     const track=customTrackDto(key);
                     list.push(id==='v2' ? v2Track(track) : track);
                 }
@@ -163,11 +212,13 @@
 
     const originalFetch = window.fetch.bind(window);
     const originalJson = Response.prototype.json;
+    const metadataRetry=new Map();
     const posted = new WeakMap();
+    const apiUrl = href => /^https:\/\/api[.]music[.]yandex[.](?:net|ru)\//.test(href);
     function observeCatalog() {
         wrap(Response.prototype, 'json', original => async function(...args) {
             const data = await original.apply(this, args);
-            if (!active || !this.url.startsWith(API_PREFIX)) return data;
+            if (!active || !apiUrl(this.url)) return data;
             if (!settings.enabled) {
                 if (prefixes.size && /\/(playlist|playlists)\//.test(this.url)) {
                     const list=resultOf(data);
@@ -179,15 +230,15 @@
             if (!active || !database || !settings.enabled) return data;
             try {
                 await processApi(new URL(this.url), data, posted.get(this));
-                scheduleBadges();
+                scheduleBadges('catalog');
             } catch (error) { console.warn('F_ckCensor: каталог', error); }
             return data;
         });
         wrap(window, 'fetch', original => async function(input, init) {
             const href = input?.url || String(input);
-            if (!settings.enabled || !active || !href.startsWith(API_PREFIX)) return original.apply(this, arguments);
+            if (!settings.enabled || !active || !apiUrl(href)) return original.apply(this, arguments);
             // The desktop queue also resolves IDs by POST, including custom tracks.
-            const endpoint = href.split('?')[0].slice(API_PREFIX.length);
+            const endpoint = new URL(href).pathname.slice(1);
             const tracks = endpoint === 'tracks' || endpoint === 'tracks/v2/tracks/get-batch';
             let body;
             if (tracks && ['POST','PUT'].includes((init?.method || input?.method)?.toUpperCase())) {
@@ -213,7 +264,10 @@
             const plain=headers.get('x-yandex-music-without-invocation-info')==='1';
             const reply=result=>Response.json(plain ? result : {result});
             if (!database && (ids.length || endpoint.startsWith('tracks/'))) await ready;
-            const local=id=>restore() && (isCustomId(id) || unavailable.has(id)) && database.replacements[id];
+            // An audio URL alone is not a track description. Keep asking the
+            // normal metadata endpoint until a usable title has been seen.
+            const local=id=>restore() && database.replacements[id] && (isCustomId(id) ||
+                unavailable.has(id) && (validTitle(database.meta.tracks[id]?.title) || learned.get(id)?.title));
             const one=endpoint.match(/^tracks\/v2\/tracks\/(\d+)(?::\d+)?\/?$/);
             if (one && local(one[1])) return reply(v2Track(indexedTrack(one[1])));
             if (ids.length && ids.every(local)) {
@@ -247,7 +301,7 @@
             if (!database && response.status===404) await ready;
             if (!restore()) return response;
             if (ids.length) posted.set(response,ids);
-            if (response.status !== 404 || !response.url.startsWith(API_PREFIX)) return response;
+            if (response.status !== 404 || !apiUrl(response.url)) return response;
             // Client resources request plain JSON. Other callers expect the API envelope.
             const url = new URL(response.url);
             if (tracks && posted.has(response)) {

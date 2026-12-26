@@ -10,7 +10,7 @@ const dir = path.resolve(__dirname, '../dist/plugins-local');
 const read = file => fs.readFileSync(file, 'utf8');
 const fixture = { sources: [{
   tracksStorages: [{ tracks: { 10:'https://test.invalid/song', 11:'https://test.invalid/song',
-    12:'https://test.invalid/missing', 13:'https://test.invalid/song', 600000001000001:'https://test.invalid/slow' } }],
+    12:'https://test.invalid/missing', 15:'https://test.invalid/song', 13:'https://test.invalid/song', 600000001000001:'https://test.invalid/slow' } }],
   albums: { 43:{title:'Полюс',artists:[{id:9,name:'Архивист'}],volumes:[[600000001000001]]}, 42:{ title:'Архив', artists:[{id:7,name:'Тест'}], volumes:[[11,14]] } },
   tracks: { 600000001000001:{title:'Северный свет',artists:[{id:9,name:'Архивист'}],durationMs:5000}, 10:{title:'Версия', __fckCensor:{lyrics:'https://test.invalid/original.lrc'}},
     11:{title:'Восстановлен', artists:[{id:7,name:'Тест'}]}, 14:{title:'Нет файла'} }
@@ -105,9 +105,21 @@ async function check(browser, platform, tmp) {
   }, windows);
   const renderer = read(base+(windows?'/mod':'')+'/ymusic-customizer.js');
   const demo = read(path.resolve(__dirname,windows?'../windows/demo.html':'../macos/demo.html'));
+  const cover='raw.githubusercontent.com/fcensor-data/FkCensorData/refs/heads/main/covers/15.jpg';
+  let reads=0;
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
     const headers={'access-control-allow-origin':'*'};
+    if (url.href==='https://'+cover) {
+      reads++;
+      return route.fulfill({headers,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#ec3856"/></svg>'});
+    }
+    if (url.hostname==='api.music.yandex.ru' && url.pathname==='/playlist/sparse') {
+      const track=url.searchParams.has('first') ?
+        {id:15,title:'Север',artists:[{id:7,name:'Тест'}],durationMs:120000,albums:[{id:44,title:'Снег',coverUri:cover}],available:false} :
+        {id:15,title:'Без названия',albums:[],artists:[],available:false};
+      return route.fulfill({headers,json:{result:{uid:8,kind:55,tracks:[{id:15,track}]}}});
+    }
     if(url.hostname==='test.invalid'){
       if(url.pathname==='/') return route.fulfill({contentType:'text/html; charset=utf-8',body:demo});
       if(url.pathname==='/mod/ymusic-customizer.js') return route.fulfill({contentType:'text/javascript',body:renderer});
@@ -278,10 +290,31 @@ async function check(browser, platform, tmp) {
     assert.equal(await page.evaluate(()=>preloaded.url),'stock');
     assert.equal(await song(10),'stock');
     assert.equal((await batch())[0],'stock');
+    const sparse=first=>page.evaluate(async first=>{
+      const response=await fetch('https://api.music.yandex.ru/playlist/sparse'+(first?'?first':''));
+      const {track}=(await response.json()).result.tracks[0];
+      return [track.title,track.artists[0]?.name,track.coverUri,track.albums[0]?.id];
+    },first);
+    assert.deepEqual(await sparse(true),['Север','Тест',cover,44]);
+    await page.waitForTimeout(800);
     await open();
     await click('settings');
     await status.filter({hasText:'База обновлена'}).waitFor();
     assert.equal(await song(10),'stock');
+    assert.deepEqual(await sparse(false),['Север','Тест',cover,44]);
+    await page.evaluate(()=>{
+      navigator.mediaSession.metadata=new MediaMetadata({title:'Север',artist:'Тест'});
+      document.querySelector('.PlayerBarDesktop_root__demo').insertAdjacentHTML('beforeend','<a id="sparse-title" href="/track/15">Север</a>');
+      YMusicCustomizer.update({smartTheme:true,smartTransition:400});
+    });
+    await page.waitForFunction(()=>document.querySelector('#ymusic-customizer-root').shadowRoot
+      .querySelector('#ymc-smart-status').textContent.includes('Используется палитра обложки «Север»'));
+    assert(reads>0);
+    await page.evaluate(()=>{
+      YMusicCustomizer.update({smartTheme:false});
+      document.querySelector('#sparse-title').remove();
+      navigator.mediaSession.metadata=null;
+    });
     assert.deepEqual(await page.evaluate(async()=>{
       const count=(await api('playlist/test')).tracks.length;
       await editList({op:'delete',from:1,to:2});

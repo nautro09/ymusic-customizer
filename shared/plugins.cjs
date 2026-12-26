@@ -5,6 +5,12 @@ const fs = require('node:fs/promises');
 const { createHash, verify, randomUUID } = require('node:crypto');
 
 const supported = new Set(['fckcensor']);
+const bundled = /* YMC_BUNDLED_PLUGIN */ null;
+function newer(a,b) {
+  const x=a.split('.').map(Number), y=b.split('.').map(Number);
+  for (let i=0;i<3;i++) if (x[i]!==y[i]) return x[i]>y[i];
+  return false;
+}
 const maxBytes = 2 * 1024 * 1024;
 
 function unpack(raw, id, publicKey) {
@@ -53,10 +59,24 @@ function attachPlugins(app, ipcMain, trusted, { key, local, download, releases }
         : await download(releases + '/latest/download/' + name, maxBytes);
     } catch (error) {
       if (action === 'load' && error.code === 'ENOENT') return { installed: false };
-      throw Error('Не удалось получить пакет плагина.');
+      if (action!=='install' || catalog || !bundled) throw Error('Не удалось получить пакет плагина.');
+      raw=Buffer.from(bundled,'base64');
     }
-    const { source, version } = unpack(raw, id, key);
-    if (action === 'install') {
+    // Upgrade only a previously installed package, never opt a new user in.
+    // The local package and the embedded copy must both pass verification.
+    let verified=unpack(raw,id,key);
+    let upgrade=false;
+    if (bundled && !catalog) {
+      const bytes=Buffer.from(bundled,'base64');
+      const embedded=unpack(bytes,id,key);
+      if (newer(embedded.version,verified.version)) {
+        raw=bytes;
+        verified=embedded;
+        upgrade=true;
+      }
+    }
+    const {source,version}=verified;
+    if (action === 'install' || upgrade) {
       await fs.mkdir(root, { recursive: true, mode: 0o700 });
       const tmp = target + '.' + randomUUID();
       try {

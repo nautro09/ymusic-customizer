@@ -105,7 +105,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       Object.defineProperty(navigator, 'platform', { value: navigatorPlatform });
       window.ymMods = {
         checkUpdate: async () => {
-          const version = localStorage.getItem('test:next-version') ?? '0.15.2';
+          const version = localStorage.getItem('test:next-version') ?? '0.15.3';
           return { available: Boolean(version), version, notes: 'Проверка новой версии' };
         },
         installUpdate: async () => {
@@ -120,7 +120,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await searchAudioSmoke(page, ui, platform);
     const toast = ui.locator('#ymc-update-toast');
     await toast.waitFor();
-    assert.match(await toast.textContent(), /Вышел Customizer 0\.15\.2/);
+    assert.match(await toast.textContent(), /Вышел Customizer 0\.15\.3/);
     assert.equal(await ui.locator('#ymc-editor').isHidden(), true);
     const toastRect = await toast.boundingBox();
     assert.ok(toastRect.x > 800 && toastRect.y < 65, 'the toast starts in the top right');
@@ -128,7 +128,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await toast.waitFor({ state: 'hidden' });
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#ymusic-customizer-root')?.shadowRoot
-      .querySelector('#ymc-update-label').textContent.includes('0.15.2'));
+      .querySelector('#ymc-update-label').textContent.includes('0.15.3'));
     assert.equal(await toast.isHidden(), true, 'the same release stays dismissed');
 
     const nextRelease = async version => {
@@ -137,15 +137,15 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       await toast.waitFor();
       assert.match(await ui.locator('#ymc-update-toast-title').textContent(), new RegExp(version.replaceAll('.', '\\.')));
     };
-    await nextRelease('0.15.3');
+    await nextRelease('0.15.4');
     const label = await ui.locator('#ymc-update-toast-title').boundingBox();
     await page.mouse.move(label.x + 8, label.y + label.height / 2);
     await page.mouse.down();
     await page.mouse.move(label.x + 113, label.y + label.height / 2, { steps: 6 });
     await page.mouse.up();
     await toast.waitFor({ state: 'hidden' });
-    assert.equal(await page.evaluate(() => localStorage.getItem('ymc:update:dismissed')), '0.15.3');
-    await nextRelease('0.15.4');
+    assert.equal(await page.evaluate(() => localStorage.getItem('ymc:update:dismissed')), '0.15.4');
+    await nextRelease('0.15.5');
     await ui.locator('#ymc-update-toast-open').click();
     const editor = ui.locator('#ymc-editor');
     await editor.waitFor();
@@ -785,6 +785,11 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await testCover('#f02b22');
     await update({ mode: 'solid', background: '#000000', patternNativeOpacity: 100 });
     assert.match(await nativeWave.evaluate(el => getComputedStyle(el).filter), /ymc-native-wave-tint/);
+    assert.equal(await nativeWave.evaluate(node=>getComputedStyle(node).animationName),'none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.waitForFunction(()=>document.querySelector('.VibePage_vibeAnimation__fixture')
+      .getAnimations().some(animation=>animation.animationName==='ymc-wave-motion' && animation.currentTime>0));
+    await page.emulateMedia({reducedMotion:'reduce'});
     const nativeMatrix = await page.locator('#ymc-native-wave-tint feColorMatrix').getAttribute('values');
     assert.equal(await nativeWave.isVisible(), true, 'the custom filter keeps the original animation visible');
     await update({ background: '#ffffff' });
@@ -830,6 +835,8 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     assert.match(await waveCanvas.evaluate(el => getComputedStyle(el).filter), /ymc-native-wave-tint/);
     assert.equal(await nativeWave.evaluate(el => getComputedStyle(el).filter), 'none', 'native framing keeps its colors');
     assert.equal(await nativeWave.evaluate(el => getComputedStyle(el).opacity), '1', 'stock fades are preserved');
+    // Isolate the wave pixels from the unrelated moving pattern underneath.
+    await update({patternEnabled:false});
     const clearPixels = await wavePixels();
     await waveCanvas.evaluate(el => {
       const ctx = el.getContext('2d');
@@ -841,6 +848,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     const [floorPixel, wavePixel] = await wavePixels();
     assert.ok(Math.min(...floorPixel) >= 225, floorPixel);
     assert.deepEqual(floorPixel, clearPixels[0], 'the animation’s dark floor leaves the light theme intact');
+    await update({patternEnabled:true});
     assert.ok(wavePixel.some((value, index) => value < clearPixels[1][index] - 15), { wavePixel, clearPixels });
     await wave.evaluate(el => el.insertAdjacentHTML('beforeend',
       '<label class="AnimatedSearchInput_root__fixture"><input placeholder="Поиск"></label>'));

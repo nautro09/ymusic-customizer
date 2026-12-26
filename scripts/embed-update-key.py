@@ -1,4 +1,5 @@
 from json import dumps
+from base64 import b64encode
 from pathlib import Path
 from sys import argv
 from os import environ
@@ -12,6 +13,9 @@ def embed(source, key, mornye, worker):
     mornye = mornye.replace(worker_marker, dumps(worker))
     main = "(() => { const module = { exports: {} };\n" + mornye + "\nreturn module.exports.attachMornye; })()"
     plugins = (Path(__file__).resolve().parents[1] / 'shared/plugins.cjs').read_text(encoding="utf-8")
+    if environ.get("YMC_BUNDLED_PLUGIN") and not environ.get("YMC_LOCAL_PLUGINS"):
+        payload = b64encode(Path(environ["YMC_BUNDLED_PLUGIN"]).read_bytes()).decode("ascii")
+        plugins = plugins.replace("/* YMC_BUNDLED_PLUGIN */ null", dumps(payload))
     bundle = "(() => { const module = { exports: {} };\n" + plugins + "\nreturn module.exports.attachPlugins; })()"
     source = source.replace("/* YMC_PLUGINS */ null", bundle)
     if environ.get("YMC_LOCAL_PLUGINS"):

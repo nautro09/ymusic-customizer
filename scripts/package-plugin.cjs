@@ -13,7 +13,7 @@ const parts = ['catalog.js', 'restore.js', 'player.js', 'discovery.js', 'playlis
 const source = '/*\n' + read('LICENSE') + '\n*/\nwindow.ymcRegisterPlugin("fckcensor", function(host) {\n' +
   '"use strict";\n' + parts.join('\n') + '\n});\nvoid 0;';
 new (require('node:vm').Script)(source);
-const manifest = JSON.stringify({ id: 'fckcensor', api: 1, version: '0.3.0',
+const manifest = JSON.stringify({ id: 'fckcensor', api: 1, version: '0.3.1',
   sha256: crypto.createHash('sha256').update(source).digest('hex') });
 const signature = crypto.sign('sha256', Buffer.from(manifest), privateKey).toString('base64');
 if (local) fs.writeFileSync(path.join(out, 'public.pem'), crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'pem' }));
