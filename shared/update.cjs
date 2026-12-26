@@ -7,7 +7,7 @@ const path = require('node:path');
 const { promisify } = require('node:util');
 
 const run = promisify(execFile);
-const VERSION = '0.15.2';
+const VERSION = '0.15.3';
 const attachPlugins = /* YMC_PLUGINS */ null;
 const localCatalog = /* YMC_LOCAL_CATALOG */ null;
 const pluginKey = /* YMC_PLUGIN_KEY */ null;

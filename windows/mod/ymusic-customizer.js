@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.15.2 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.3 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.15.2';
+  const version = '0.15.3';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -546,7 +546,7 @@
     sidebar: '[class*="NavbarDesktop_root"], [class*="Navbar_root"], [class*="Sidebar_root"], [class*="MainPage_sidebar"]',
     player: ':is(section[class*="PlayerBarDesktop"],[data-test-id="PLAYERBAR_DESKTOP"])',
     vibe: ':is([data-test-id="VIBE_PLAYERBAR"],[class*="VibePlayerBar_root__"])',
-    vibeAnimation: '[class*="VibePage_vibeAnimation__"], [class*="VibeBlock_vibeAnimation__"]',
+    vibeAnimation: '[class*="VibePage_vibeAnimation__"], [class*="VibeBlock_vibeAnimation__"], [class*="VibeWidgetAnimation_root__"]',
     vibeTrack: '[data-test-id="VIBE_PLAYERBAR_TIMECODE_SLIDER"]',
     vibeButtons: 'button:is([class*="VibePlayerBar_button__"],[class*="VibePlayerBar_playButton__"],[data-test-id="VIBE_CONTEXT_MENU_BUTTON"])',
     vibeControls: '[class*="VibePlayerControls_root__"]',
@@ -1174,32 +1174,21 @@
           filter:${tint}opacity(${patternAlpha}) !important;
         }
       ` : ''}
-      ${custom && t.waveOpacity > 0 ? `
-        @media (prefers-reduced-motion:no-preference) {
-          @keyframes ymc-wave-motion {
-            0%,100% {translate:-3% -1%;rotate:-4deg}
-            38% {translate:3% -2%;rotate:5deg}
-            72% {translate:1% 3%;rotate:-1deg}
-          }
-          ${scoped(target(SELECTOR.vibeAnimation))} {
-            animation:ymc-wave-motion 13s ease-in-out infinite;
-          }
-          ${scoped(SELECTOR.vibeAnimation.split(', ').map(sel=>sel+'::before').join(', '))} {
-            content:"";pointer-events:none;position:absolute;inset:8% 12%;
-            background:radial-gradient(ellipse at 38% 46%,var(--ymc-wave-ink,#9b70ee),transparent 63%);
-            opacity:${t.waveOpacity/410};animation:ymc-wave-motion 8s ease-in-out infinite reverse;
-          }
+      /* Native widgets start at opacity zero until the client's entrance transition ends.
+         Keep the offscreen canvas on its own compositor path, without an SVG filter. */
+      ${t.vibeAnimation && !custom ? `
+        ${scoped('[class*="VibeWidgetAnimation_root__"]')} {
+          visibility:visible !important;opacity:${t.patternEnabled && t.patternOpacity > 0 ? patternAlpha : nativeAlpha} !important;
+          mix-blend-mode:normal !important;filter:none !important;
         }
+        ${scoped('[class*="VibeWidgetAnimation_root__"] canvas')} { filter:none !important; }
       ` : ''}
-      ${custom && t.waveBeat > 0 ? `
-        @media (prefers-reduced-motion:no-preference) {
-          ${scoped('[class*="VibePage_vibeAnimation__"] canvas[data-ymc-wave-beat]')} {
-            transform-origin:center;
-            scale:calc(1 + var(--ymc-wave-beat,0) * .115) calc(1 + var(--ymc-wave-beat,0) * .052);
-            transition:scale 85ms ease-out;
-          }
-        }
-      ` : ''}
+      ${scoped('[data-ymc-fluid-host]')} { isolation:isolate; position:relative; }
+      ${scoped('[data-ymc-fluid-host] > :is('+SELECTOR.vibeAnimation.replaceAll(', ', ',')+')')} { visibility:hidden !important; filter:none !important; }
+      ${scoped('[data-ymc-fluid-wave]')} {
+        position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:-1;
+        opacity:${custom ? t.waveOpacity/100 : t.patternEnabled && t.patternOpacity > 0 ? patternAlpha : nativeAlpha};
+      }
       ${clear ? `
         ${ACTIVE}${wavePage} :is([class*="DefaultLayout_navbar__"],${SELECTOR.navbar}) {
           background:transparent !important; backdrop-filter:none !important; box-shadow:none !important;
@@ -1296,6 +1285,11 @@
     const ink = source === 'custom' ? t.waveTint : tintedInk(seed, [background], 1.8 + contrast * 3);
     if (activeHero && activeHero.style.getPropertyValue('--ymc-wave-ink')!==ink)
       activeHero.style.setProperty('--ymc-wave-ink',ink);
+    if (fluidWave && (fluidWave.ink !== ink || fluidWave.tone !== t.waveTone)) {
+      fluidWave.tone=t.waveTone;
+      fluidWave.ink = ink;
+      if (reducedMotion()) drawFluidWave(fluidWave);
+    }
     const gain = 1.25 + contrast * 2.45;
     const cutoff = (bright ? .20 : .075) + contrast * .055;
     // Use the shader's light as a mask, leaving its dark floor transparent.
@@ -1550,11 +1544,159 @@
     }
   }
 
+  // The client may supply a still image or a stalled OffscreenCanvas. Generate
+  // the contours locally on a fixed, small surface, independent of the client GPU.
+  let fluidWave;
+  function drawFluidWave(w) {
+    const {ctx, canvas, phase:t, ink, custom} = w;
+    const pulse = custom && !reducedMotion() ? waveBeatValue / 100 : 0;
+    const {sin, cos, PI} = Math;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.save();
+    ctx.translate(192,112);
+    ctx.scale(1.6,.95);
+    const tone = custom ? theme.waveTone / 100 : .7;
+    for (let band=0; band<4; band++) {
+      const offset = band * 1.56;
+      const color = custom ? ink : ['#ffbd12','#ff238c','#be22fd','#ff5142'][band];
+      const x = 26*cos(t*.64+offset), y = 16*sin(t*.84+offset);
+      const glow = ctx.createRadialGradient(x,y,0,x,y,93);
+      glow.addColorStop(0,color+'00');
+      glow.addColorStop(.55,color+'c0');
+      glow.addColorStop(1,color+'00');
+      ctx.fillStyle = glow;
+      ctx.globalAlpha = .12+tone*.11;
+      ctx.fillRect(x-93,y-93,186,186);
+      // Nested asymmetric lobes. Each edge has its own phase and curvature.
+      const shade = ctx.createLinearGradient(-68,-62,68,62);
+      shade.addColorStop(0,color+'00');
+      shade.addColorStop(.5+.32*sin(t*.61+offset),color);
+      shade.addColorStop(1,color+'00');
+      ctx.fillStyle = shade;
+      const strength = .045+tone*.06;
+      // Build a ribbon between two deformed loops. Fade its outer edges
+      // and vary its thickness independently along the circumference.
+      for (let layer=0; layer<7; layer++) {
+        const f=layer/6;
+        ctx.globalAlpha=strength*(.5+f);
+        ctx.beginPath();
+        for (const edge of [-1,1]) {
+          for (let i=0; i<80; i++) {
+            const a=i*PI/40;
+            const width=(1-.92*f)*(10+7*sin(3*a-t*.8+offset));
+            const radius=49+edge*width + (12+6*pulse)*sin(2*a+t+offset+f*.23)
+              + 8*cos(3*a-t*.83+offset*.6) + 4*sin(5*a+t*1.3+offset) + 4*pulse;
+            const px=x*.58+radius*cos(a), py=y*.62+radius*sin(a);
+            if (i===0) ctx.moveTo(px,py);
+            else ctx.lineTo(px,py);
+          }
+          ctx.closePath();
+        }
+        ctx.fill('evenodd');
+      }
+    }
+    ctx.restore();
+  }
+
+  function tickFluidWave(now) {
+    const w=fluidWave;
+    if (!w) return;
+    w.frame=undefined;
+    if (document.hidden || w.outside || !w.canvas.isConnected || reducedMotion()) return;
+    const elapsed=now-w.last;
+    if (elapsed >= (secondary || scrolling || now<editorBusyUntil ? 65 : 31)) {
+      w.phase+=Math.min(100,elapsed)*.00115;
+      w.last=now;
+      drawFluidWave(w);
+    }
+    w.frame=requestAnimationFrame(tickFluidWave);
+  }
+
+  // Some GPU drivers leave a valid but transparent surface behind. Probe only
+  // on mount/heartbeat, never in the frame loop. Stop reading once it paints.
+  let waveProbe;
+  function emptyNativeWave(native) {
+    const canvas=native?.querySelector('canvas');
+    if (!canvas) {
+      waveProbe=undefined;
+      return !native || Boolean(native.querySelector('[class*="VibeWidgetAnimation_fallback__"]'));
+    }
+    const now=performance.now();
+    if (waveProbe?.canvas!==canvas) waveProbe={canvas,next:now+850,empty:0};
+    const probe=waveProbe;
+    if (now>=probe.next && !document.hidden && now>=editorBusyUntil && !scrolling) {
+      probe.next=Infinity;
+      try {
+        const sample=document.createElement('canvas');
+        sample.width=16;
+        sample.height=12;
+        const ctx=sample.getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(canvas,0,0,16,12);
+        const pixels=ctx.getImageData(0,0,16,12).data;
+        if (pixels.some((v,i)=>i%4===3 && v>4)) probe.empty=0;
+        else {
+          probe.empty++;
+          probe.next=now+(probe.empty>=2 ? 5000 : 650);
+        }
+      } catch {
+        // A protected or unreadable surface belongs to the native renderer.
+        probe.empty=0;
+      }
+    }
+    return probe.empty>=2;
+  }
+
+  function syncFluidWave(hero) {
+    const native=hero?.querySelector(SELECTOR.vibeAnimation);
+    const custom=recoloredWave(theme);
+    if (!hero || custom || !theme.vibeAnimation) waveProbe=undefined;
+    const fallback=hero && !custom && theme.vibeAnimation && emptyNativeWave(native);
+    const parent=hero && theme.vibeAnimation && (custom ? theme.waveOpacity : fallback && theme.waveNativeOpacity)
+      && !hero.closest('[class*="VibePage_bigCardPanel_opened__"]')
+      ? native?.parentElement || hero.querySelector('[class*="VibePage_meta__"]') || hero : null;
+    if (fluidWave && (parent!==fluidWave.parent || !fluidWave.canvas.isConnected || custom!==fluidWave.custom)) {
+      cancelAnimationFrame(fluidWave.frame);
+      fluidWave.observer?.disconnect();
+      fluidWave.parent.removeAttribute('data-ymc-fluid-host');
+      fluidWave.canvas.remove();
+      fluidWave=undefined;
+    }
+    if (!parent) return null;
+    if (!fluidWave) {
+      const canvas=document.createElement('canvas');
+      canvas.width=384;
+      canvas.height=224;
+      const ctx=canvas.getContext('2d');
+      if (!ctx) return null;
+      canvas.setAttribute('aria-hidden','true');
+      canvas.dataset.ymcFluidWave=custom?'custom':'fallback';
+      parent.prepend(canvas);
+      parent.dataset.ymcFluidHost='';
+      fluidWave={parent,canvas,ctx,custom,phase:0,last:performance.now(),
+        ink:hero.style.getPropertyValue('--ymc-wave-ink') || theme.waveTint};
+      drawFluidWave(fluidWave);
+      if (typeof IntersectionObserver==='function') {
+        const w=fluidWave;
+        w.observer=new IntersectionObserver(([entry])=>{
+          if (w!==fluidWave) return;
+          w.outside=!entry.isIntersecting;
+          if (!w.outside && w.frame===undefined && !reducedMotion() && !document.hidden)
+            w.frame=requestAnimationFrame(tickFluidWave);
+        });
+        w.observer.observe(canvas);
+      }
+    }
+    if (!fluidWave.outside && !reducedMotion() && fluidWave.frame===undefined) fluidWave.frame=requestAnimationFrame(tickFluidWave);
+    return custom ? fluidWave.canvas : null;
+  }
+
   function syncWaveMount(fullscreen, checkBlocks = true) {
     const hero = !fullscreen && isStyled() ? [...document.querySelectorAll(VIBE_HERO)]
       .find(node => node.getClientRects().length && !node.closest('[aria-hidden="true"]')) : null;
-    const waveCanvas = hero && recoloredWave(theme) && theme.waveBeat && theme.waveOpacity
-      ? hero.querySelector('[class*="VibePage_vibeAnimation__"] canvas') : null;
+    const block=!hero && !fullscreen && isStyled() && theme.vibeAnimation
+      ? document.querySelector('[class*="VibeBlock_root__"]') : null;
+    const surface = syncFluidWave(hero || (block?.getClientRects().length ? block : null));
+    const waveCanvas = theme.waveBeat ? surface : null;
     if (waveCanvas !== waveBeatCanvas) {
       paintWaveBeat(0);
       waveBeatCanvas?.removeAttribute('data-ymc-wave-beat');
@@ -1572,7 +1714,7 @@
     const newHero=activeHero!==hero;
     if (newHero) activeHero?.style.removeProperty('--ymc-wave-ink');
     activeHero = hero;
-    if (newHero && hero) paintCustomWave(visualTheme());
+    if ((newHero && hero) || (block && surface)) paintCustomWave(visualTheme());
     $('ymc-builder-open').disabled = !hero;
     setText($('ymc-builder-help'), hero ? 'Перетащите виджет из правой панели или выберите блок прямо на экране.' : 'Откройте «Мою волну», чтобы редактировать её блоки.');
     const track = syncWaveTrackLayout(hero);
@@ -3678,7 +3820,7 @@
     audioRefreshFrame = requestAnimationFrame(() => {
       audioRefreshFrame = undefined;
       spectrumCheckAt = 0;
-      refresh(false);
+      if (editorRefresh===undefined) refresh(false);
     });
   }
 
@@ -5967,6 +6109,7 @@
 
   // Keep the decorative layers out of the scroll path. Do not pause audio,
   // playback controls, media events or lyric timing when the window loses focus.
+  let editorBusyUntil=0, editorRefresh;
   let scrolling=false, scrollEnd, secondary=document.hasFocus?.()===false;
   function noteScroll(event) {
     if (!isStyled() || event.target===shadow || event.target?.closest?.('[data-ymc-wave-lyrics],[data-ymc-managed-full-lyrics]')) return;
@@ -6003,7 +6146,7 @@
     let start = performance.now(), suspendedAt;
     function paintStep() {
       const now = performance.now();
-      if (scrolling && duration && !document.hidden && isStyled()) {
+      if ((scrolling || now<editorBusyUntil) && duration && !document.hidden && isStyled()) {
         suspendedAt ??= now;
         paletteTimer=setTimeout(paintStep,145);
         return;
@@ -6093,8 +6236,9 @@
     setText($('ymc-smart-status'), smartStatus);
     // MediaSession, the mini-player and the main view publish artwork on
     // different frames. Drop intermediate images during a burst of skips.
-    if (smartPalette && changed && !coverPalettes.has(candidates[0])) {
-      await new Promise(resolve=>setTimeout(resolve,90));
+    const delay=Math.max(editorBusyUntil-performance.now(), smartPalette && changed && !coverPalettes.has(candidates[0]) ? 90 : 0);
+    if (delay>0) {
+      await new Promise(resolve=>setTimeout(resolve,delay));
       if (request!==smartRequest || controller.signal.aborted) return;
     }
     for (const candidate of candidates) {
@@ -8120,7 +8264,7 @@
     'ymc-home-hero': ['Портрет и верхняя надпись'],
     'ymc-home-visibility': ['Выбор кнопок на главном экране'],
     'ymc-home-sidebar': ['Расположение, порядок и видимость пунктов'],
-    'ymc-home-animation': ['Исходное движение и настройка цвета', 'vibeAnimation'],
+    'ymc-home-animation': ['Вид анимации, настройка цвета и реакции на бас', 'vibeAnimation'],
     'ymc-home-wave': ['Колесо выбора волны и ИИ-подсказки'],
     'ymc-home-motion': ['Скорость, карточки, аура и фон', 'motionEnabled'],
     'ymc-home-portrait': ['Мягкая аура, обводка и плотное свечение в такт'],
@@ -9198,6 +9342,11 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.15.3', notes:[
+      'Кастомная волна меняет форму и реагирует на бас. Убрано движение всей картинки по экрану.',
+      'Восстановлена видимость штатной волны. Если клиент отдаёт статичную заставку, включается резервная анимация.',
+      'При открытии Customizer во время переключения трека подбор цветов обложки начинается после перестройки окна.'
+    ], steps:[] },
     { version:'0.15.2', notes:[
       'В длинных плейлистах обновляются только изменённые строки. Во время прокрутки умная тема откладывает смену палитры.',
       'F_ckCensor запоминает названия и обложки по ID трека. Умная тема учитывает обложку восстановленной записи.',
@@ -9891,6 +10040,8 @@
       seekPlayer = seekRange = null;
     }
     if (trigger) returnFocus = trigger;
+    const resizeEditor = (activeDialog === 'editor') !== (name === 'editor');
+    if (resizeEditor) editorBusyUntil=performance.now()+220;
     activeDialog = name;
     if (name !== 'editor') setUpdateCard(false);
     $('ymc-editor').hidden = name !== 'editor';
@@ -9906,7 +10057,15 @@
       setText($('ymc-guide-start'), updated ? 'Посмотреть изменения' : 'Начать обучение');
     }
     launcher?.setAttribute('aria-expanded', String(Boolean(name)));
-    refresh();
+    // Let the dock resize paint first. Coalesce audio notifications from the
+    // same skip without delaying the native controls or media events.
+    clearTimeout(editorRefresh);
+    if (resizeEditor && name !== 'now') {
+      editorRefresh=setTimeout(()=>{editorRefresh=undefined;refresh();},80);
+    } else {
+      editorRefresh=undefined;
+      refresh();
+    }
     if (name) $(name === 'editor' ? 'ymc-close' : 'ymc-now-close').focus();
     else {
       (returnFocus?.getClientRects().length ? returnFocus : launcher)?.focus();
@@ -13003,7 +13162,7 @@
     const coverMode = isStyled() && visualTheme().mode === 'cover' && !(theme.addonEnabled && theme.addonPalette);
     const smartMode = isStyled() && theme.smartTheme;
     const visuals = visualTheme();
-    const waveCover = Boolean(activeHero && waveUsesTint(visuals) && waveNeedsCover(visuals));
+    const waveCover = Boolean((activeHero || fluidWave?.custom) && waveUsesTint(visuals) && waveNeedsCover(visuals));
     const track = coverMode || smartMode || waveCover || activeDialog === 'now' ? trackInfo(player, smartMode || waveCover) : null;
     if (waveCover || waveKey) {
       syncWavePalette(waveCover ? track : null, smartMode);
@@ -13579,10 +13738,17 @@
       refresh();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) stopPaletteTransition(true);
+      if (document.hidden) {
+        stopPaletteTransition(true);
+        if (fluidWave) {
+          cancelAnimationFrame(fluidWave.frame);
+          fluidWave.frame=undefined;
+        }
+      }
       refresh();
     });
     window.addEventListener('pagehide', event => {
+      syncFluidWave(null);
       resetLyricAnalysis();
       if (!event.persisted && (playbackSettings.pitch || playbackSettings.speed!==100)) {
         Object.assign(playbackSettings,defaultPlayback);
@@ -13625,7 +13791,7 @@
     };
     const nativeMountSelector = [SELECTOR.navbar, SELECTOR.profile, NAV_ENTRY, SEARCH_PAGE, SEARCH_INPUT, VIBE_HERO, VIBE_ALBUM,
       SELECTOR.vibeArtist, SELECTOR.vibeTrack, VIBE_TRACK_NAME,
-      PORTRAIT, SELECTOR.player, SELECTOR.fullscreen, '[class*="VibePage_vibeAnimation__"] canvas'].join(', ');
+      PORTRAIT, SELECTOR.player, SELECTOR.fullscreen, SELECTOR.vibeAnimation, '[class*="VibeBlock_root__"]', '[class*="VibePage_vibeAnimation__"] canvas'].join(', ');
     const routeVisibility = [SELECTOR.layout, SELECTOR.navbar, SEARCH_PAGE, SEARCH_INPUT].join(', ');
     new MutationObserver(records => {
       // A recycled track row cannot contain a page, sidebar or player.

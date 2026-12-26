@@ -28,7 +28,7 @@ const { chromium } = require('playwright');
     page.on('pageerror', e => errors.push(e.message));
     page.setDefaultTimeout(5000);
     await page.addInitScript(() => {
-      localStorage.setItem('ymc:last-version','0.15.2');
+      localStorage.setItem('ymc:last-version','0.15.3');
       localStorage.setItem('ymc:theme:v2',JSON.stringify({version:2,enabled:true}));
     });
     const platform = process.argv.includes('--windows') ? 'windows' : 'macos';
