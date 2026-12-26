@@ -12,7 +12,7 @@ Copy-Item -Recurse mobile/apk-lab/mods/_template mobile/apk-lab/mods/my_mod
 1. Поменяйте `id`, `description`, `order` в `mod.json`.
 2. Отредактируйте `hook.py` (функция `apply(stage, ctx)`) и/или положите файлы
    в `files/` — они копируются в декодированное дерево APK с тем же путём.
-3. Соберите: `python mobile/apk-lab/lab.py build --mods signature_bypass,lab_theme,my_mod`
+3. Соберите: `python mobile/apk-lab/lab.py build --mods signature_bypass,customizer,my_mod`
    (core-мод `signature_bypass` подключается автоматически, его можно не указывать).
 4. Проверьте `lab.py verify`, `lab.py deploy --wait 6` (без `--fresh`, чтобы
    сохранить данные/сессию на устройстве), `lab.py logs`.

@@ -35,11 +35,10 @@
 | [`AGENTS.md`](AGENTS.md) | краткие правила и инварианты для ИИ-агентов и контрибьюторов |
 | [`docs/AI_GUIDE.md`](docs/AI_GUIDE.md) | пошаговый плейбук для другой нейросети: как искать код, писать моды, проверять результат |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | устройство `lab.py` / `labkit`, формат состояния, детали конвейера |
+| [`docs/DESKTOP_PORT.md`](docs/DESKTOP_PORT.md) | перенос функций Customizer, точка подключения к «Моей волне» и проверки на устройстве |
 | [`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md) | разбор проверки подписи `b03.k`, темы, нативных библиотек, отличий пересборки |
 | [`mods/signature_bypass/README.md`](mods/signature_bypass/README.md) | описание core-мода обхода проверки подписи |
-| [`mods/lab_theme/README.md`](mods/lab_theme/README.md) | тестовый default-мод: смена цвета кнопки Play (жёлтая → мятная), тема `YMusic Lab` |
-| [`mods/lab_brand/README.md`](mods/lab_brand/README.md) | демо-мод `lab_brand`: переименование `My Vibe` → `My Lab Vibe` |
-| [`mods/lab_equalizer/README.md`](mods/lab_equalizer/README.md) | опциональный тестовый UI-мод: анимированный эквалайзер над нижней навигацией |
+| [`mods/customizer/README.md`](mods/customizer/README.md) | полноэкранный Customizer |
 | [`mods/_template/README.md`](mods/_template/README.md) | шаблон нового мода и API `ctx` |
 
 ---
@@ -62,29 +61,10 @@ python mobile/apk-lab/lab.py deploy --wait 6
 установить и запустить на эмуляторе:
 
 ```powershell
-python mobile/apk-lab/lab.py build --mods signature_bypass,lab_theme --deploy --wait 6
+python mobile/apk-lab/lab.py build --mods customizer --deploy --wait 6
 ```
 
-Демонстрационный UI-мод `lab_brand` (заголовок `My Lab Vibe` вместо
-`My Vibe`) не входит в набор по умолчанию и подключается явно:
-
-```powershell
-python mobile/apk-lab/lab.py build --mods signature_bypass,lab_theme,lab_brand --deploy --wait 6
-```
-
-Установка без `--fresh` поверх сборки с тем же debug-ключом сохраняет вход в
-аккаунт; это удобный сценарий проверки UI-модов на уже настроенном устройстве.
-
-Тестовый UI-мод `lab_equalizer` (анимированная капсула-эквалайзер над нижней
-навигацией) тоже опциональный:
-
-```powershell
-python mobile/apk-lab/lab.py build --mods signature_bypass,lab_theme,lab_brand,lab_equalizer --deploy --wait 6
-```
-
-Он проверен на эмуляторе: скриншот `work/screenshots/after-equalizer-mod.png`,
-UI-узел `content-desc="Music equalizer"` с bounds `[282,2016][797,2158]`.
-После проверки stage и итоговый APK возвращены к демо-сборке из трёх модов.
+Нажмите кнопку с ползунками на «Моей волне». Подробнее в [инструкции](mods/customizer/README.md).
 
 Что происходит при `build`:
 
@@ -149,9 +129,7 @@ mobile/apk-lab/
 │  ├─ util.py / errors.py  # файловые helpers, исключения
 ├─ mods/
 │  ├─ signature_bypass/    # core-мод: обход проверки подписи PassportRuntime
-│  ├─ lab_theme/           # default мод и тест смены цвета кнопки Play
-│  ├─ lab_brand/           # опциональный демо-мод: заголовок My Lab Vibe
-│  ├─ lab_equalizer/       # опциональный тестовый UI-мод: эквалайзер снизу
+│  ├─ customizer/          # меню на «Моей волне»
 │  └─ _template/           # заготовка для нового мода
 ├─ docs/                   # подробная документация
 ├─ tests/                  # unit-тесты labkit (stdlib unittest, без APK)
@@ -262,7 +240,7 @@ python mobile/apk-lab/lab.py logs --lines 40
 * `core: true` — мод подключается **всегда**, даже если указан явный список
   `--mods`. Сейчас это `signature_bypass` (order 0).
 * `default: true` — мод подключается по умолчанию (когда `--mods` не задан).
-  Сейчас это `lab_theme` (order 10).
+  При создании нового stage это `customizer`.
 * Явный `--mods a,b` отключает все `default`-моды, оставляя только `core` +
   перечисленные. `--all-mods` подключает все найденные моды.
 * Порядок применения: сортировка по `(order, id)`.
@@ -272,9 +250,7 @@ python mobile/apk-lab/lab.py logs --lines 40
 | id | флаги | order | Что делает |
 | --- | --- | --- | --- |
 | `signature_bypass` | `core` | 0 | нейтрализует ветку `if-eqz` в `smali/b03.smali` → `PassportRuntime` идёт по успешному пути |
-| `lab_theme` | `default` | 10 | `app_name_full` → `YMusic Lab` в 4 локалях, иконка, 10 цветов |
-| `lab_brand` | опциональный (`default: false`) | 20 | `rup_block_title`: `My Vibe` → `My Lab Vibe` (и локализованные варианты) |
-| `lab_equalizer` | опциональный тестовый (`default: false`) | 30 | добавляет `com.ymusic.lab.EqualizerView` в `activity_main_layout.xml`: анимированная капсула-эквалайзер над нижней навигацией |
+| [`customizer`](mods/customizer/README.md) | `default` | 40 | полноэкранная настройка оформления и управление модулями |
 
 Подробности и проверка каждого мода — в `mods/<id>/README.md`.
 
@@ -308,7 +284,7 @@ API `ctx` (см. [`mods/_template/README.md`](mods/_template/README.md)):
 ```powershell
 Copy-Item -Recurse mobile/apk-lab/mods/_template mobile/apk-lab/mods/my_mod
 # правим mods/my_mod/mod.json, hook.py, files/, README.md
-python mobile/apk-lab/lab.py build --mods signature_bypass,lab_theme,my_mod
+python mobile/apk-lab/lab.py build --mods customizer,my_mod
 python mobile/apk-lab/lab.py diff
 python mobile/apk-lab/lab.py deploy --wait 6
 ```
@@ -360,10 +336,7 @@ Top activity: ru.yandex.music/.main.MainScreenActivity
 поверх предыдущей сборки с тем же ключом):
 
 * главный экран загрузился, сессия сохранилась;
-* вместо `My Vibe` отображается `My Lab Vibe` (мод `lab_brand`, видно на
-  `work/screenshots/after-brand-mod.png` и в `uiautomator dump`:
-  `content-desc="My Lab Vibe"`);
-* кнопка Play стала мятной `#62F5D0` вместо жёлтой (мод `lab_theme`);
+* штатные цвета и заголовки сохранены, кнопка с ползунками открывает Customizer;
 * в logcat нет ошибок подписи и крашей.
 
 После первого запуска на эмуляторе был системный запрос разрешений
@@ -394,7 +367,7 @@ python mobile/apk-lab/lab.py deploy --wait 6
 Создать `mods/<id>/`, описать изменения в `hook.py` / `files/`, собрать:
 
 ```powershell
-python mobile/apk-lab/lab.py build --mods signature_bypass,lab_theme,<id> --deploy --wait 6
+python mobile/apk-lab/lab.py build --mods customizer,<id> --deploy --wait 6
 ```
 
 `work/stage` будет пересоздан из `work/base` и выбранных модов; ручные правки
@@ -408,7 +381,7 @@ python mobile/apk-lab/lab.py decode --force --source path\to\other.apk --allow-o
 
 Внимание: `signature_bypass` ищет конструкцию по строке
 `Internal error, application signature mismatch` и падает, если паттерн не
-найден или неоднозначен. `lab_theme` требует точных старых значений ресурсов.
+найден или неоднозначен. Для Customizer проверьте фрагмент wave-screen.
 Для новой версии может понадобиться обновить хуки.
 
 ### 4. Только обход подписи (без темы)
@@ -440,7 +413,7 @@ Label в этом случае останется `Yandex Music`; это про�
 ## Ограничения и замечания
 
 * Проверена работа standalone-приложения на эмуляторе Android 17 (x86_64):
-  запуск, обход проверки подписи, отображение темы и демо-мода `lab_brand` на
+  запуск и полноэкранный Customizer на
   авторизованном аккаунте (сессия сохраняется при установке без `--fresh`).
   Оплата, push-уведомления и серверные функции отдельно не проверялись.
 * Сборка подписана отладочным ключом (`CN=Android Debug`), а не оригинальной

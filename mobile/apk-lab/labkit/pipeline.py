@@ -42,7 +42,7 @@ def prepare_stage_from_mods(
     print(f"Copying decoded base to stage: {config.STAGE_DIR}", file=sys.stderr)
     copy_base_to_stage()
     print("Applying mods: " + (", ".join(m.id for m in mods) or "(none)"), file=sys.stderr)
-    results = apply_mods(config.STAGE_DIR, mods)
+    results = apply_mods(config.STAGE_DIR, mods, tools=tools)
     meta = {
         "schema": 1,
         "created_at": now_iso(),

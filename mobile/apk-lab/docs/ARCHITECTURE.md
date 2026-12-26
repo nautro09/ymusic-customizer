@@ -162,6 +162,21 @@ mobile/apk-lab/
   * `log(message)` — строка `[id] ...` в `stderr` и в `notes` результата.
   * `touched` и `notes` попадают в `stage.json` и `manifest.json`.
 
+### `android_java.py`
+
+Для модов с нативными Android Views хук может вызвать
+`compile_views(ctx, target="smali_classes7", required=(...))`.
+Пример есть в [`customizer`](../mods/customizer/hook.py).
+Параметр `required` содержит пути обязательных классов относительно
+каталога smali, например `com/ymusic/lab/Customizer.smali`.
+
+Через `ctx.tools` хук получает тот же SDK, который выбрал CLI.
+Временный каталог содержит результат компиляции `java/**/*.java` через
+`javac` и D8 для API 24. Apktool декодирует только полученный DEX.
+До записи в stage проверяются наличие обязательных классов и отсутствие
+одноимённых классов во всех каталогах smali. Итоговые файлы попадают
+в `touched`. Моды без Java не запускают этот этап.
+
 ### `pipeline.py`
 
 * `prepare_stage_from_mods(tools, source, mods)`:
@@ -361,8 +376,8 @@ adb install -r → monkey launch → probe → logs/screenshot
 `apktool_version`, `applied_mods` (id в порядке применения) и
 `mod_results`. Каждый элемент `mod_results`: `id`, `name`, `order`,
 `core`, `default`, `overlay_files`, `hook`, `deletes`, `touched`, `notes`.
-Текущее состояние: `["signature_bypass", "lab_theme", "lab_brand"]`,
-изменено 8 файлов относительно base (см. `manifest.json`).
+Текущее состояние: `["signature_bypass", "customizer"]`,
+изменения относительно base (см. `manifest.json`).
 
 ### `work/build/manifest.json`
 
@@ -426,6 +441,6 @@ label `YMusic Lab`, `min=24 target=36`, 7 dex, 4 454 ZIP-записи,
   и SHA-256) + функция в `analyze.py`; длительные операции писать в
   `work/logs/` и поддерживать `--json`.
 * **Другая версия APK**: обновить `config.py` (source SHA-256, версии),
-  перепроверить хуки `signature_bypass`/`lab_theme`/`lab_brand`; моды с
+  перепроверить хуки `signature_bypass`/`customizer`; моды с
   точными строками должны упасть, если структура изменилась, после чего
   обновляются их пары old → new.

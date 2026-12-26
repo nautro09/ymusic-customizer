@@ -15,6 +15,7 @@ from types import ModuleType
 
 from . import config
 from .errors import ModError
+from .tools import Tools
 from .util import encode_text, normalize_text, read_text_lf, safe_join, write_text_lf
 
 
@@ -211,8 +212,9 @@ def select_mods(
 class ModContext:
     """API passed to mod hook.py: ``apply(stage: Path, ctx: ModContext)``."""
 
-    def __init__(self, mod: ModSpec, stage: Path):
+    def __init__(self, mod: ModSpec, stage: Path, *, tools: Tools | None = None):
         self.mod = mod
+        self.tools = tools
         self.stage = Path(stage)
         self.mod_dir = mod.directory
         self.notes: list[str] = []
@@ -355,12 +357,12 @@ def _load_hook_module(mod: ModSpec) -> ModuleType:
     return module
 
 
-def apply_mods(stage: Path, mods: list[ModSpec]) -> list[dict]:
+def apply_mods(stage: Path, mods: list[ModSpec], *, tools: Tools | None = None) -> list[dict]:
     """Apply overlays, deletes and hooks of selected mods to a fresh stage."""
     results: list[dict] = []
     stage = Path(stage)
     for mod in mods:
-        ctx = ModContext(mod, stage)
+        ctx = ModContext(mod, stage, tools=tools)
         overlay_count = _apply_overlay(mod, ctx)
         for rel in mod.deletes:
             ctx.delete(rel)
