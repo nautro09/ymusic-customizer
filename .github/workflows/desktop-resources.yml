@@ -1,0 +1,34 @@
+name: Compare Windows renderer resources
+on:
+  push:
+    branches: ['codex/desktop-performance-0.15.6']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare local Chromium harness
+        shell: pwsh
+        run: |
+          $chrome = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"
+          if (!(Test-Path $chrome)) { throw "Chrome missing" }
+          "YMC_CHROMIUM=$chrome" >> $env:GITHUB_ENV
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.62.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git fetch --depth=1 origin refs/tags/v0.15.5:refs/tags/v0.15.5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git show v0.15.5:windows/mod/ymusic-customizer.js > baseline.js
+      - name: Measure 0.15.5
+        run: node scripts/test-desktop-resources.cjs baseline.js
+      - name: Measure candidate
+        if: success() || failure()
+        run: node scripts/test-desktop-resources.cjs
+      - name: Exercise Windows fallback, pause and recovery
+        if: success() || failure()
+        run: node scripts/test-windows-wave-recovery.cjs

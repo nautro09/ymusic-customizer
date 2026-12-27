@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.15.5 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.6 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.15.5';
+  const version = '0.15.6';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -1540,10 +1540,31 @@
 
   // Rings are a separate optional renderer. Only this mode owns a canvas.
   let fluidWave;
+  function ringGeometry() {
+    return Array.from({length:144},(_,i)=>{
+      const a=i*Math.PI/72;
+      return {x:Math.cos(a),y:Math.sin(a),a,width:0,radius:0,s:0,c:0};
+    });
+  }
+
   function drawFluidWave(w) {
     const {ctx, canvas, phase:t, ink} = w;
     const pulse = !reducedMotion() ? waveBeatValue / 100 : 0;
-    const {sin, cos, PI} = Math;
+    const {sin, cos} = Math;
+    const points=w.points ??= ringGeometry();
+    if (w.glowColor!==ink) {
+      // The soft radial halo is identical in each band and each frame.
+      const halo=w.halo ??= document.createElement('canvas');
+      halo.width=halo.height=192;
+      const draw=halo.getContext('2d');
+      const glow=draw.createRadialGradient(96,96,0,96,96,96);
+      glow.addColorStop(0,ink+'00');
+      glow.addColorStop(.55,ink+'c0');
+      glow.addColorStop(1,ink+'00');
+      draw.fillStyle=glow;
+      draw.fillRect(0,0,192,192);
+      w.glowColor=ink;
+    }
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.save();
     ctx.translate(canvas.width/2, canvas.height/2);
@@ -1554,13 +1575,8 @@
       const offset = band * 1.56;
       const color = ink;
       const x = 26*cos(t*.64+offset), y = 16*sin(t*.84+offset);
-      const glow = ctx.createRadialGradient(x,y,0,x,y,93);
-      glow.addColorStop(0,color+'00');
-      glow.addColorStop(.55,color+'c0');
-      glow.addColorStop(1,color+'00');
-      ctx.fillStyle = glow;
       ctx.globalAlpha = .12+tone*.11;
-      ctx.fillRect(x-93,y-93,186,186);
+      ctx.drawImage(w.halo,x-93,y-93,186,186);
       // Nested asymmetric lobes. Each edge has its own phase and curvature.
       const shade = ctx.createLinearGradient(-68,-62,68,62);
       shade.addColorStop(0,color+'00');
@@ -1570,17 +1586,24 @@
       const strength = .045+tone*.06;
       // Build a ribbon between two deformed loops. Fade its outer edges
       // and vary its thickness independently along the circumference.
+      // All fourteen contours of a band share the same harmonics.
+      for (const point of points) {
+        const {a}=point;
+        point.width=10+7*sin(3*a-t*.8+offset);
+        point.radius=49+8*cos(3*a-t*.83+offset*.6)+4*sin(5*a+t*1.3+offset)+4*pulse;
+        point.s=(12+6*pulse)*sin(2*a+t+offset);
+        point.c=(12+6*pulse)*cos(2*a+t+offset);
+      }
       for (let layer=0; layer<7; layer++) {
-        const f=layer/6;
+        const f=layer/6, shiftSin=sin(f*.23), shiftCos=cos(f*.23);
         ctx.globalAlpha=strength*(.5+f);
         ctx.beginPath();
-        for (const edge of [-1,1]) {
-          for (let i=0; i<144; i++) {
-            const a=i*PI/72;
-            const width=(1-.92*f)*(10+7*sin(3*a-t*.8+offset));
-            const radius=49+edge*width + (12+6*pulse)*sin(2*a+t+offset+f*.23)
-              + 8*cos(3*a-t*.83+offset*.6) + 4*sin(5*a+t*1.3+offset) + 4*pulse;
-            const px=x*.58+radius*cos(a), py=y*.62+radius*sin(a);
+        for (let edge=-1;edge<=1;edge+=2) {
+          const thickness=edge*(1-.92*f);
+          for (let i=0; i<points.length; i++) {
+            const p=points[i];
+            const radius=p.radius+thickness*p.width+p.s*shiftCos+p.c*shiftSin;
+            const px=x*.58+radius*p.x, py=y*.62+radius*p.y;
             if (i===0) ctx.moveTo(px,py);
             else ctx.lineTo(px,py);
           }
@@ -1610,7 +1633,7 @@
     if (!width || !height || w!==fluidWave) return;
     // Keep a 5:4 surface even during a dock drag. Quantise backing sizes
     // to avoid reallocating the canvas on every pixel of a resize.
-    const size = Math.min(1152,Math.max(256,Math.ceil(Math.min(height,width*.8)*(devicePixelRatio||1)/64)*64));
+    const size = Math.min(1024,Math.max(256,Math.ceil(Math.min(height,width*.8)*(devicePixelRatio||1)/64)*64));
     if (w.canvas.height===size) return;
     w.canvas.width=size*1.25;
     w.canvas.height=size;
@@ -1628,6 +1651,7 @@
       fluidWave.observer?.disconnect();
       fluidWave.parent.removeAttribute('data-ymc-fluid-host');
       fluidWave.canvas.remove();
+      fluidWave.canvas.width=fluidWave.canvas.height=0;
       fluidWave=undefined;
     }
     if (!parent) return null;
@@ -3517,7 +3541,17 @@
     };
   }
 
+  // Audio elements may own large demux buffers. Keep discovery order, but
+  // let the client release retired players even before the next track.
   const recentAudio = new Set();
+  const audioRefs = new WeakMap();
+  function* rememberedMedia() {
+    for (const ref of recentAudio) {
+      const media=ref.deref();
+      if (media) yield media;
+      else recentAudio.delete(ref);
+    }
+  }
   const playerAudioNodes = new WeakMap();
   const localSounds = new WeakSet();
   const defaultPlayback = {pitch:0, speed:100, keepPitch:true};
@@ -3956,7 +3990,7 @@
   function syncPlaybackSettings() {
     pitchError='';
     const current=currentMedia();
-    for (const media of recentAudio) if (media!==current) applyPlayback(media);
+    for (const media of rememberedMedia()) if (media!==current) applyPlayback(media);
     applyPlayback(current);
   }
 
@@ -3981,7 +4015,7 @@
     if (status) setText(status,pitchError);
   }
 
-  const audioEvents = ['playing', 'loadeddata', 'emptied', 'pause', 'ended', 'volumechange'];
+  const audioEvents = ['playing', 'loadeddata', 'emptied', 'pause', 'ended'];
   let audioRefreshFrame;
 
   function wakeAudio() {
@@ -3994,16 +4028,23 @@
   }
 
   function rememberAudio(media) {
-    if (recentAudio.delete(media)) {
-      recentAudio.add(media);
+    const ref=audioRefs.get(media);
+    if (ref) {
+      recentAudio.delete(ref);
+      recentAudio.add(ref);
       return;
     }
-    recentAudio.add(media);
+    const next=new WeakRef(media);
+    audioRefs.set(media,next);
+    recentAudio.add(next);
     for (const event of ['playing','pause','ended','ratechange']) media.addEventListener(event,playbackChanged);
     for (const event of audioEvents) media.addEventListener(event, wakeAudio);
     if (recentAudio.size > 12) {
-      const oldest = recentAudio.values().next().value;
-      recentAudio.delete(oldest);
+      const first=recentAudio.values().next().value;
+      recentAudio.delete(first);
+      const oldest=first.deref();
+      if (!oldest) return;
+      audioRefs.delete(oldest);
       adjustedRates.get(oldest)?.release?.();
       adjustedRates.delete(oldest);
       for (const event of ['playing','pause','ended','ratechange']) oldest.removeEventListener(event,playbackChanged);
@@ -4037,7 +4078,7 @@
     };
     // Autoplay and audio already active when the mod loads can bypass play().
     function observePlayingMedia(media) {
-      if (!(media instanceof HTMLAudioElement) || localSounds.has(media) || recentAudio.has(media)) return;
+      if (!(media instanceof HTMLAudioElement) || localSounds.has(media) || audioRefs.has(media)) return;
       rememberAudio(media);
       applyPlayback(media);
     }
@@ -4051,7 +4092,7 @@
   }
 
   function audioCandidates() {
-    return [...new Set([...recentAudio].reverse().concat([...document.querySelectorAll('audio')]))]
+    return [...new Set([...rememberedMedia()].reverse().concat([...document.getElementsByTagName('audio')]))]
       .filter(media => !localSounds.has(media) && (media.currentSrc || media.srcObject) && !media.ended);
   }
 
@@ -5830,7 +5871,7 @@
     }).join('')).join('');
   }
 
-  function patternArtwork(t, width, height, scale, id) {
+  function patternArtwork(t, width, height, scale, id, sprites) {
     let seed = t.patternSeed;
     const random = () => {
       let bits = seed = (seed + 0x6D2B79F5) >>> 0;
@@ -5872,6 +5913,8 @@
       const xs = x < margin ? [width] : x > width - margin ? [-width] : [];
       const ys = y < margin ? [height] : y > height - margin ? [-height] : [];
       const add = (plane, shape, rotation = angle) => {
+        if (sprites) sprites.push({index:sprites.length,plane,x,y,weight,opacity,shape,rotation,
+          accented:accent || plane==='reflection'});
         if (!layers.has(plane)) layers.set(plane, []);
         const markup = layers.get(plane);
         const markId = xs.length || ys.length ? `${id}-${plane}-${i}` : '';
@@ -5892,7 +5935,7 @@
     return `<div class="ymc-pattern-plane" data-pattern-plane="${effect}">
       <svg class="ymc-pattern-inner" viewBox="0 0 ${width} ${height}" aria-hidden="true">
         <defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${width}" height="${height}">${marks.join('')}</pattern></defs>
-        <rect class="ymc-pattern-ink" fill="url(#${id})" x="${-width}" y="${-height}" width="${width * 3}" height="${height * 3}"></rect>
+        <rect class="ymc-pattern-ink" fill="url(#${id})" width="${width}" height="${height}"></rect>
       </svg>
     </div>`;
   }
@@ -5959,6 +6002,10 @@
   function patternRules(layer) {
     return `
       ${layer} .ymc-pattern-plane { position:absolute; inset:0; pointer-events:none; }
+      ${layer}[data-batched="pending"] .ymc-pattern-ink { animation-play-state:paused!important; }
+      ${layer}[data-batched="ready"] .ymc-pattern-plane { display:none; }
+      ${layer}[data-batched] > canvas { display:block;width:100%;height:100%;pointer-events:none; }
+      ${layer}[data-batched][data-glow] > canvas {filter:drop-shadow(0 0 var(--ymc-pattern-glow) var(--ymc-pattern-accent));}
       ${layer} .ymc-pattern-inner { display:block; width:100%; height:100%; opacity:var(--ymc-pattern-alpha); }
       ${layer}[data-glow] .ymc-pattern-inner { filter:drop-shadow(0 0 var(--ymc-pattern-glow) var(--ymc-pattern-accent)); }
       ${layer} .ymc-pattern-mark { color:var(--ymc-pattern-color); fill:currentColor; }
@@ -5987,6 +6034,131 @@
     `;
   }
 
+  // A drifting SVG tile per beat effect can allocate several screens of
+  // composited content per layer on HiDPI. Rasterize the small motifs once
+  // and wrap their positions inside one bounded viewport instead.
+  function releasePatternBatch(surface,state) {
+    const b=state?.batch;
+    if (!b) return;
+    cancelAnimationFrame(b.frame);
+    clearTimeout(b.timer);
+    if (b.url) URL.revokeObjectURL(b.url);
+    if (b.canvas) {
+      b.canvas.remove();
+      b.canvas.width=b.canvas.height=0;
+    }
+    if (b.sheet) b.sheet.width=b.sheet.height=0;
+    state.batch=null;
+    surface.removeAttribute('data-batched');
+  }
+
+  function drawPatternBatch(b,now) {
+    const {ctx,sheet,marks,cell,cols,width,height,theme:t}=b;
+    const phase=b.elapsed/(t.patternPeriod*1000)%1;
+    const drift=t.patternMotion==='both' || t.patternMotion==='drift';
+    const [dx,dy]=PATTERN_DIRECTIONS[t.patternDirection];
+    const left=width*(1+t.patternX/100+(drift ? phase*dx : 0));
+    const top=height*(1+t.patternY/100+(drift ? phase*dy : 0));
+    const shimmer=t.patternMotion==='both' || t.patternMotion==='shimmer';
+    const alpha=t.patternOpacity/100*(shimmer ? .765+.235*Math.cos(phase*Math.PI*2) : 1);
+    const beat=b.beat || 0, arc=Math.min(1,beat*1.4);
+    ctx.clearRect(0,0,width,height);
+    for (const mark of marks) {
+      const {plane,index}=mark;
+      const opacity=plane==='reflection' ? Math.min(.68,beat*.72) : plane==='arc' ? arc : plane==='bend' ? 1-arc : 1;
+      if (!opacity) continue;
+      const sx=plane==='pulse' ? 1+beat*.045 : plane==='reflection' ? 1+beat*.068 : 1;
+      const sy=plane==='pulse' ? 1+beat*.027 : sx;
+      const x=((mark.x+left)%width-width/2)*sx+width/2+(plane==='shake' ? beat*Math.sin(now*.046)*9 : 0);
+      const y=((mark.y+top)%height-height/2)*sy+height/2+(plane==='shake' ? beat*Math.cos(now*.057)*6 : 0);
+      const side=mark.weight*b.span;
+      const w=side*sx, h=side*sy;
+      const u=(index%cols)*cell, v=Math.floor(index/cols)*cell;
+      ctx.globalAlpha=alpha*opacity*mark.opacity;
+      // Only draw neighbours when the mark straddles the wrap seam.
+      for (let px=x-(x+w/2>width ? width*sx : 0);px-w/2<width;px+=width*sx) {
+        for (let py=y-(y+h/2>height ? height*sy : 0);py-h/2<height;py+=height*sy) {
+          ctx.drawImage(sheet,u,v,cell,cell,px-w/2,py-h/2,w,h);
+        }
+      }
+    }
+  }
+
+  function animatePatternBatch(b) {
+    if (!b?.sheet || b.frame!==undefined || document.hidden || scrolling || !patternLayer.isConnected) return;
+    const tick=now=>{
+      b.frame=undefined;
+      if (document.hidden || scrolling || !patternLayer.isConnected) { b.last=0; return; }
+      const elapsed=now-b.last;
+      if (!b.last || elapsed>=(secondary ? 64 : now<editorBusyUntil ? 48 : 31)) {
+        b.elapsed+=b.last ? Math.min(100,elapsed) : 0;
+        b.last=now;
+        drawPatternBatch(b,now);
+        b.paintedBeat=b.beat;
+      }
+      if (b.theme.patternMotion!=='still' || b.beat!==b.paintedBeat) b.frame=requestAnimationFrame(tick);
+    };
+    b.frame=requestAnimationFrame(tick);
+  }
+
+  function syncPatternBatch(surface,state) {
+    if (surface!==patternLayer || !surface.isConnected || !state?.marks?.length) return;
+    const t=state.theme;
+    const color=surface.style.getPropertyValue('--ymc-pattern-color');
+    const accent=surface.style.getPropertyValue('--ymc-pattern-accent');
+    if (!color || !accent) return;
+    const key=[state.key,color,accent].join('/');
+    if (state.batch?.key===key) {
+      state.batch.theme=t;
+      return animatePatternBatch(state.batch);
+    }
+    const elapsed=state.batch?.elapsed || 0;
+    releasePatternBatch(surface,state);
+    const b=state.batch={key,marks:state.marks,width:state.width,height:state.height,theme:t,
+      beat:state.beat,elapsed,last:0};
+    surface.setAttribute('data-batched','pending');
+    // Keep the static SVG visible until the rasterized artwork is ready.
+    b.timer=setTimeout(()=>{
+      if (state.batch!==b || !surface.isConnected) return;
+      const count=b.marks.length;
+      const cols=b.cols=Math.ceil(Math.sqrt(count));
+      const span=b.span=t.patternStyle==='stars' ? 32 : 72;
+      const cell=b.cell=Math.min(96,Math.floor(1536/cols),Math.ceil(span*Math.min(devicePixelRatio||1,2)));
+      const size=cols*cell;
+      const parts=b.marks.map(({shape,rotation,accented,index})=>{
+        const ink=accented ? accent : color;
+        const x=(index%cols+.5)*cell,y=(Math.floor(index/cols)+.5)*cell;
+        return '<g fill="'+ink+'" color="'+ink+'" transform="translate('+x+' '+y+') scale('+(cell/span)+') rotate('+rotation+')">'+shape+'</g>';
+      });
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'">'+parts.join('')+'</svg>';
+      const image=new Image();
+      const fail=()=>{if (state.batch===b) releasePatternBatch(surface,state);};
+      image.onerror=fail;
+      image.onload=()=>{
+        if (state.batch!==b) return;
+        URL.revokeObjectURL(b.url);
+        b.url=null;
+        if (!surface.isConnected) return fail();
+        try {
+          const sheet=b.sheet=document.createElement('canvas');
+          sheet.width=sheet.height=size;
+          sheet.getContext('2d').drawImage(image,0,0);
+          const canvas=b.canvas=document.createElement('canvas');
+          const ratio=Math.min(devicePixelRatio||1,1.5,Math.sqrt(2000000/(b.width*b.height)));
+          canvas.width=Math.max(1,Math.round(b.width*ratio));
+          canvas.height=Math.max(1,Math.round(b.height*ratio));
+          b.ctx=canvas.getContext('2d');
+          b.ctx.scale(canvas.width/b.width,canvas.height/b.height);
+          drawPatternBatch(b,performance.now());
+          surface.append(canvas);
+          surface.setAttribute('data-batched','ready');
+          animatePatternBatch(b);
+        } catch { fail(); }
+      };
+      image.src=b.url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+    },60);
+  }
+
   let patternLayer, patternObserver;
   const patternStates = new WeakMap();
   const patternVisible = () => isStyled() && theme.patternEnabled && theme.patternOpacity > 0;
@@ -5997,14 +6169,20 @@
     const { clientWidth: width, clientHeight: height } = surface;
     if (!width || !height) return;
     const linear = isLinePattern(t.patternStyle);
+    const drift=!linear && !reducedMotion() && (t.patternMotion==='both' || t.patternMotion==='drift');
+    const batch=surface===patternLayer && !linear && !reducedMotion() && (drift || t.patternBeatEffect==='mixed');
     const key = (linear ? [width, height, t.patternStyle, t.patternCell, t.patternLineWidth, t.patternJunctions, t.patternBeatEffect] :
-      [width, height, t.patternStyle, t.patternSeed, t.patternDensity, t.patternSymbols, t.patternSize, t.patternBeatEffect]).join('/');
+      [width, height, t.patternStyle, t.patternSeed, t.patternDensity, t.patternSymbols, t.patternSize, t.patternBeatEffect, batch]).join('/');
     if (key !== state.key) {
+      releasePatternBatch(surface,state);
       state.key = key;
+      state.width=width;
+      state.height=height;
+      state.marks=batch ? [] : null;
       const id = surface.dataset.patternId;
       const tile = linear ? lineTile(t, id + '-lines', width, height) : null;
       surface.toggleAttribute('data-linear', linear);
-      surface.innerHTML = tile?.markup || [...patternArtwork(t, width, height, scale, id)].map(([effect, marks]) =>
+      surface.innerHTML = tile?.markup || [...patternArtwork(t, width, height, scale, id,state.marks)].map(([effect, marks]) =>
         patternMarkup(id + '-' + effect, effect, marks, width, height)).join('');
       state.line = tile && { path: tile.path, stroke: surface.querySelector('.ymc-line-stroke'),
         echo: surface.querySelector('.ymc-line-echo') };
@@ -6014,11 +6192,21 @@
     }
     const [dx, dy] = PATTERN_DIRECTIONS[t.patternDirection];
     for (const tile of state.tiles) {
+      // SVG fallback and small settings preview only need one extra
+      // repeat on the entering side of a moving axis.
+      if (!linear) {
+        const rect=tile.parentElement.nextElementSibling;
+        rect.setAttribute('x',drift && dx>0 ? -width : 0);
+        rect.setAttribute('y',drift && dy>0 ? -height : 0);
+        rect.setAttribute('width',drift && dx ? 2*width : width);
+        rect.setAttribute('height',drift && dy ? 2*height : height);
+      }
       tile.setAttribute('x', Math.round((linear ? Number(tile.getAttribute('width')) : width) * t.patternX / 100));
       tile.setAttribute('y', Math.round((linear ? Number(tile.getAttribute('height')) : height) * t.patternY / 100));
     }
     surface.style.setProperty('--ymc-pattern-dx', dx * width + 'px');
     surface.style.setProperty('--ymc-pattern-dy', dy * height + 'px');
+    syncPatternBatch(surface,state);
   }
 
   function paintPattern(surface, t, geometry, scale = 1, duration = 0) {
@@ -6052,6 +6240,7 @@
     const setColors = () => {
       style.setProperty('--ymc-pattern-color', color);
       style.setProperty('--ymc-pattern-accent', accent);
+      syncPatternBatch(surface,state);
     };
     if (duration && state && surface.isConnected && previousColor) {
       const time = Math.min(460, duration);
@@ -6067,6 +6256,14 @@
     if (!state?.planes || !level && !state.beat) return;
     if (level && now - (state.paintedAt ?? -Infinity) < (state.line ? 48 : 31)) return;
     const beat = Math.round(Math.min(2, level) * 32) / 32;
+    if (state.batch) {
+      if (state.beat!==beat) {
+        state.beat=state.batch.beat=beat;
+        state.paintedAt=now;
+        animatePatternBatch(state.batch);
+      }
+      return;
+    }
     if (state.line) {
       const effect = state.theme.patternBeatEffect;
       const vibrates = effect === 'shake' || effect === 'mixed';
@@ -6105,7 +6302,16 @@
 
   function syncPatternMount(fullscreen, stage) {
     if ((fullscreen && !stage) || !patternVisible() || (!stage && theme.patternScope === 'wave' && !activeHero)) {
-      patternLayer.remove();
+      if (patternLayer.isConnected || patternLayer.childElementCount) {
+        const state=patternStates.get(patternLayer);
+        releasePatternBatch(patternLayer,state);
+        clearTimeout(state?.colorTimer);
+        state?.colorFade?.cancel();
+        patternObserver?.unobserve(patternLayer);
+        patternStates.delete(patternLayer);
+        patternLayer.replaceChildren();
+        patternLayer.remove();
+      }
       return;
     }
     const wasMounted = patternLayer.isConnected;
@@ -6538,6 +6744,7 @@
     scrollEnd=setTimeout(()=>{
       scrolling=false;
       patternLayer?.toggleAttribute('data-paused',document.hidden);
+      animatePatternBatch(patternStates.get(patternLayer)?.batch);
     },135);
   }
   let paletteTimer, paletteFrame;
@@ -7026,15 +7233,28 @@
     pageSpectrum.setAttribute('aria-hidden', 'true');
   }
 
+  // Hidden previews and detached players keep their canvas elements. Drop
+  // the backing stores as soon as the corresponding surface leaves the UI.
+  function releaseSpectrumSurface(canvas) {
+    const surface=canvas && spectrumSurfaces.get(canvas);
+    if (!surface) return;
+    surface.observer.disconnect();
+    spectrumSurfaces.delete(canvas);
+    canvas.width=surface.originalWidth;
+    canvas.height=surface.originalHeight;
+  }
+
   function spectrumSurface(canvas) {
     let surface = spectrumSurfaces.get(canvas);
     if (surface) return surface;
-    surface = { draw: canvas.getContext('2d'), width: canvas.clientWidth, height: canvas.clientHeight };
-    new ResizeObserver(([entry]) => {
+    surface = { draw: canvas.getContext('2d'), width: canvas.clientWidth, height: canvas.clientHeight,
+      originalWidth:canvas.width, originalHeight:canvas.height };
+    surface.observer=new ResizeObserver(([entry]) => {
       surface.width = entry.contentRect.width;
       surface.height = entry.contentRect.height;
-      syncSpectrumAnimation(true);
-    }).observe(canvas);
+      if (surface.width && surface.height) syncSpectrumAnimation(true);
+    });
+    surface.observer.observe(canvas);
     spectrumSurfaces.set(canvas, surface);
     return surface;
   }
@@ -7107,8 +7327,11 @@
     const surface = spectrumSurface(canvas);
     const { draw, width, height } = surface;
     if (!width || !height || !draw) return;
-    const budget = secondary ? 550000 : activeDialog==='editor' ? 900000 : 1400000;
-    const ratio = Math.min(devicePixelRatio || 1, secondary ? 1.25 : 2, Math.sqrt(budget/(width*height)));
+    // Resolve narrow controls at full density. Limit high-DPI background
+    // fill, blur and alpha passes independently of the size of the window.
+    const page=canvas===barCanvas && t.spectrumPlacement==='page';
+    const budget=secondary ? 310000 : page ? 540000 : 660000;
+    const ratio=Math.min(devicePixelRatio || 1, secondary ? 1 : page ? 1.35 : 2, Math.sqrt(budget/(width*height)));
     const pixelWidth = Math.max(1, Math.round(width * ratio)), pixelHeight = Math.max(1, Math.round(height * ratio));
     const resized = canvas.width !== pixelWidth || canvas.height !== pixelHeight;
     if (resized) {
@@ -7254,8 +7477,9 @@
 
   function syncBottomBar(fullscreen) {
     const enabled = isStyled() && !fullscreen;
-    const onPage = enabled && theme.barSpectrum && theme.spectrumPlacement === 'page';
-    const inBar = enabled && theme.barSpectrum && theme.spectrumPlacement === 'bar';
+    const show=enabled && theme.barSpectrum && theme.spectrumOpacity>0;
+    const onPage = show && theme.spectrumPlacement === 'page';
+    const inBar = show && theme.spectrumPlacement === 'bar';
     const player = enabled && (theme.barCustom || inBar)
       ? [...document.querySelectorAll(SELECTOR.player)].find(el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible') : null;
     if (player && !barBackdrop) {
@@ -7270,9 +7494,12 @@
     if (!onPage) pageSpectrum?.remove();
     const spectrumParent = onPage ? pageSpectrum : inBar && player ? barBackdrop : null;
     if (spectrumParent && barCanvas.parentElement !== spectrumParent) spectrumParent.append(barCanvas);
-    if (!spectrumParent) barCanvas?.remove();
+    if (!spectrumParent && barCanvas) {
+      barCanvas.remove();
+      releaseSpectrumSurface(barCanvas);
+    }
     const status = $('ymc-bar-status');
-    if (!isStyled() || !theme.barSpectrum) setText(status, '');
+    if (!show) setText(status, '');
     else if (!spectrumParent) setText(status, 'Эквалайзер появится, когда откроется выбранная область.');
     syncSpectrumAnimation();
   }
@@ -7297,7 +7524,7 @@
     const preview = previewSession?.kind === 'pattern' && activeDialog === 'editor' && editorTab === 'theme' &&
       !sample.hidden && !sample.closest('.settings-content')?.inert && patternReacts(editorTheme());
     return [beatPortrait?.isConnected, patternLayer?.isConnected && patternReacts(theme),
-      waveBeatCanvas?.isConnected, preview, particleLayer?.isConnected && theme.particleBeat > 0, Boolean(winWave?.engine && winWave.playing)];
+      waveBeatCanvas?.isConnected && !fluidWave?.outside, preview, particleLayer?.isConnected && theme.particleBeat > 0, Boolean(winWave?.engine && winWave.playing)];
   }
 
   function paintAudioEffects([portrait, pattern, wave, preview, particles], t, input, bins, dt, now) {
@@ -7341,8 +7568,10 @@
       return;
     }
     const busy=scrolling || now<editorBusyUntil;
-    const limitMs = busy ? 62 : secondary ? 48 : activeDialog==='editor' || paletteTimer!==undefined ? 31 :
-      background || overlay || preview ? 15 : 28;
+    // Fast audio envelopes do not require a full-window repaint per vsync.
+    const page=background && theme.spectrumPlacement==='page';
+    const limitMs = busy ? 64 : secondary ? 54 : activeDialog==='editor' || paletteTimer!==undefined ? 32 :
+      page || overlay ? 31 : background || preview ? 15 : 28;
     if (now - lastSpectrumFrame < limitMs) {
       spectrumFrame = requestAnimationFrame(spectrumTick);
       return;
@@ -7425,6 +7654,8 @@
 
   function syncSpectrumAnimation(force = false) {
     if (!shadow) return;
+    if (!overlaySpectrum) releaseSpectrumSurface($('ymc-spectrum'));
+    if (!previewActive()) releaseSpectrumSurface($('ymc-spectrum-preview'));
     if (!document.hidden && (backgroundSpectrumActive() || overlaySpectrum || previewActive() || activeAudioEffects().some(Boolean) || analysingLyrics())) {
       if (spectrumFrame === undefined && (force || performance.now() >= spectrumCheckAt)) {
         if (force) spectrumCheckAt = 0;
@@ -9786,6 +10017,11 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.15.6', notes:[
+      'Анимированные узоры используют один холст. При отключении фона освобождается память, занятая отрисовкой.',
+      'Эквалайзер на фоне и кольца требуют меньше ресурсов на экранах с высоким масштабом.',
+      'Изменение громкости и плавные переходы между треками больше не вызывают полный обход интерфейса.'
+    ], steps:[] },
     { version:'0.15.5', notes:[
       'В Windows Customizer проверяет, движется ли «Моя волна», и повторно запускает анимацию Яндекс Музыки, если клиент показывает заставку или застыл.',
       'Восстановление работает для штатной и кастомной волны. В macOS используется исходная анимация без дополнительной проверки.',
@@ -14213,6 +14449,7 @@
     });
     reducedMotion();
     motionPreference.addEventListener('change', () => {
+      sizePattern(patternLayer,patternStates.get(patternLayer));
       if (reducedMotion()) {
         stopPaletteTransition(true);
           coverAnimation?.cancel();
@@ -14228,6 +14465,8 @@
         try {if (document.hidden) winWave.engine.disable(); else winWave.engine.enable();}
         catch {waveFailure(winWave);}
       }
+      patternLayer?.toggleAttribute('data-paused',document.hidden || scrolling);
+      if (!document.hidden) animatePatternBatch(patternStates.get(patternLayer)?.batch);
       if (document.hidden) {
         stopPaletteTransition(true);
         if (fluidWave) {
