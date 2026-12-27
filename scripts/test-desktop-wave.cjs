@@ -22,9 +22,10 @@ const fs=require('node:fs');
         '<div class="VibePage_meta__demo" style="position:relative;height:100%">'+
         '<div class="VibeWidgetAnimation_root__demo VibePage_vibeAnimation__demo" style="position:absolute;opacity:0;width:220%;left:50%;transform:translateX(-50%)">'+
         '<canvas width="256" height="128" style="width:100%"></canvas></div></div></section>';
-      const ctx=document.querySelector('main canvas').getContext('2d');
+      window.stock=document.querySelector('main canvas');
+      const ctx=stock.getContext('2d');
       ctx.fillStyle='#fe1289';ctx.fillRect(0,0,256,128);
-      YMusicCustomizer.update({enabled:true,waveStyle:'custom',wavePalette:'custom',waveTint:'#a892ff',waveOpacity:95,
+      YMusicCustomizer.update({enabled:true,waveStyle:'rings',wavePalette:'custom',waveTint:'#a892ff',waveOpacity:95,
         vibeAnimation:true,smartTheme:true,smartTransition:500});
     });
     const wave=page.locator('[data-ymc-fluid-wave]');
@@ -35,6 +36,12 @@ const fs=require('node:fs');
     assert.notEqual(await snap(),pixels);
     assert.deepEqual(await wave.boundingBox(),rect);
     if(process.env.YMC_WAVE_PREVIEW) await page.locator('.VibePage_root__demo').screenshot({path:process.env.YMC_WAVE_PREVIEW});
+    await page.evaluate(()=>{
+      const title=document.createElement('div');
+      title.className='TitleBar_root__demo';
+      title.innerHTML='<button class="TitleBar_button__demo"><svg class="TitleBar_icon__demo"></svg></button>';
+      document.body.append(title);
+    });
     const result=await page.evaluate(async()=>{
       const title=document.querySelector('.Meta_title__demo'), start=title.textContent;
       const art=document.createElement('canvas');
@@ -74,19 +81,51 @@ const fs=require('node:fs');
     await page.evaluate(()=>YMusicCustomizer.update({waveStyle:'native',waveNativeOpacity:100}));
     assert.equal(await wave.count(),0);
     const widget=page.locator('.VibeWidgetAnimation_root__demo');
-    assert(await widget.evaluate(el=>Number(getComputedStyle(el).opacity)>0 && getComputedStyle(el.firstChild).filter==='none'));
+    assert(await widget.evaluate(el=>getComputedStyle(el).opacity==='0' && getComputedStyle(el.firstChild).filter==='none'));
+    await widget.evaluate(el=>el.style.opacity='.8');
+    for (const style of ['custom','native','custom','rings','native','rings']) {
+      await page.evaluate(waveStyle=>YMusicCustomizer.update({waveStyle,wavePalette:'auto'}),style);
+      assert.equal(await wave.count(),Number(style==='rings'));
+      const info=await page.evaluate(()=>{
+        const header=getComputedStyle(document.querySelector('.TitleBar_root__demo'));
+        const ui=document.querySelector('#ymusic-customizer-root').shadowRoot;
+        return [getComputedStyle(stock).filter,stock===document.querySelector('.VibeWidgetAnimation_root__demo canvas'),
+          header.backgroundImage,getComputedStyle(ui.querySelector('#ymc-panel')).backgroundColor,
+          getComputedStyle(document.querySelector('.TitleBar_icon__demo')).color];
+      });
+      assert.equal(info[1],true);
+      assert.equal(info[0].includes('ymc-native-wave-tint'),style==='custom');
+      assert(info[2].includes(info[3]),JSON.stringify(info));
+      assert.notEqual(info[4],info[3]);
+    }
+    for (const style of ['native','custom','rings']) for (const side of ['left','right']) {
+      const result=await page.evaluate(([waveStyle,waveLyricSide])=>{
+        YMusicCustomizer.update({waveStyle,waveLyricSide});
+        const root=document.querySelector('.VibePage_root__demo');
+        root.toggleAttribute('data-ymc-wave-lyrics-open',true);
+        const area=root.getBoundingClientRect();
+        const layer=root.querySelector('[data-ymc-fluid-wave]') || stock.parentElement;
+        const rect=layer.getBoundingClientRect();
+        const fraction=(rect.x+rect.width/2-area.x)/area.width;
+        const fit=getComputedStyle(layer===stock.parentElement?stock:layer).objectFit;
+        root.toggleAttribute('data-ymc-wave-lyrics-open',false);
+        return {fraction,fit};
+      },[style,side]);
+      assert(Math.abs(result.fraction-(side==='right'?.25:.75))<.01,JSON.stringify({style,side,result}));
+      assert.equal(result.fit,'contain');
+    }
+    await page.setViewportSize({width:980,height:740});
+    await page.waitForTimeout(140);
+    assert.equal(await wave.evaluate(c=>c.width/c.height),1.25);
+    await page.evaluate(()=>YMusicCustomizer.update({waveStyle:'native'}));
     await widget.evaluate(el=>{el.innerHTML='<div class="VibeWidgetAnimation_fallback__win"></div>'});
-    await page.locator('[data-ymc-fluid-wave=fallback]').waitFor();
-    await widget.evaluate(el=>{el.innerHTML='<canvas></canvas>'});
-    await wave.waitFor({state:'detached'});
-    await page.locator('[data-ymc-fluid-wave=fallback]').waitFor({timeout:6000});
-    await widget.evaluate(el=>el.firstChild.getContext('2d').fillRect(0,0,300,150));
-    await wave.waitFor({state:'detached',timeout:8500});
-    await page.evaluate(()=>YMusicCustomizer.update({waveStyle:'custom'}));
+    await page.waitForTimeout(820);
+    assert.equal(await wave.count(),0);
+    await page.evaluate(()=>YMusicCustomizer.update({waveStyle:'rings'}));
     await wave.waitFor();
     await page.evaluate(()=>document.querySelector('main').replaceChildren());
     await wave.waitFor({state:'detached'});
     assert.deepEqual(errors,[]);
-    console.log('PASS: Win32 wave frames, stock widget, fallback, skip burst and dock resize');
+    console.log('PASS: Win32 wave frames, native identity, Windows title bar, skip burst and dock resize');
   } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

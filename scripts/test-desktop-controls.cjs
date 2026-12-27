@@ -105,7 +105,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       Object.defineProperty(navigator, 'platform', { value: navigatorPlatform });
       window.ymMods = {
         checkUpdate: async () => {
-          const version = localStorage.getItem('test:next-version') ?? '0.15.4';
+          const version = localStorage.getItem('test:next-version') ?? '0.15.5';
           return { available: Boolean(version), version, notes: 'Проверка новой версии' };
         },
         installUpdate: async () => {
@@ -120,7 +120,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await searchAudioSmoke(page, ui, platform);
     const toast = ui.locator('#ymc-update-toast');
     await toast.waitFor();
-    assert.match(await toast.textContent(), /Вышел Customizer 0\.15\.4/);
+    assert.match(await toast.textContent(), /Вышел Customizer 0\.15\.5/);
     assert.equal(await ui.locator('#ymc-editor').isHidden(), true);
     const toastRect = await toast.boundingBox();
     assert.ok(toastRect.x > 800 && toastRect.y < 65, 'the toast starts in the top right');
@@ -128,7 +128,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await toast.waitFor({ state: 'hidden' });
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#ymusic-customizer-root')?.shadowRoot
-      .querySelector('#ymc-update-label').textContent.includes('0.15.4'));
+      .querySelector('#ymc-update-label').textContent.includes('0.15.5'));
     assert.equal(await toast.isHidden(), true, 'the same release stays dismissed');
 
     const nextRelease = async version => {
@@ -137,15 +137,15 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       await toast.waitFor();
       assert.match(await ui.locator('#ymc-update-toast-title').textContent(), new RegExp(version.replaceAll('.', '\\.')));
     };
-    await nextRelease('0.15.5');
+    await nextRelease('0.15.6');
     const label = await ui.locator('#ymc-update-toast-title').boundingBox();
     await page.mouse.move(label.x + 8, label.y + label.height / 2);
     await page.mouse.down();
     await page.mouse.move(label.x + 113, label.y + label.height / 2, { steps: 6 });
     await page.mouse.up();
     await toast.waitFor({ state: 'hidden' });
-    assert.equal(await page.evaluate(() => localStorage.getItem('ymc:update:dismissed')), '0.15.5');
-    await nextRelease('0.15.6');
+    assert.equal(await page.evaluate(() => localStorage.getItem('ymc:update:dismissed')), '0.15.6');
+    await nextRelease('0.15.7');
     await ui.locator('#ymc-update-toast-open').click();
     const editor = ui.locator('#ymc-editor');
     await editor.waitFor();
@@ -781,10 +781,10 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: color, artwork: [{ src: canvas.toDataURL() }] });
     }, color);
     await ui.locator('#ymc-home-animation .section-toggle').click();
-    await ui.locator('[data-prop=waveStyle]').selectOption('custom');
+    await ui.locator('[data-prop=waveStyle]').selectOption('rings');
     await testCover('#f02b22');
     await update({ mode: 'solid', background: '#000000', patternNativeOpacity: 100 });
-    const fluid = wave.locator('[data-ymc-fluid-wave=custom]');
+    const fluid = wave.locator('[data-ymc-fluid-wave=rings]');
     assert.equal(await fluid.count(), 1);
     assert.equal(await nativeWave.isVisible(), false);
     const still = await fluid.evaluate(el=>el.toDataURL());
@@ -796,14 +796,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     assert.deepEqual(await fluid.boundingBox(),frame);
     assert.equal(await nativeWave.evaluate(node=>getComputedStyle(node).animationName),'none');
     await page.emulateMedia({reducedMotion:'reduce'});
-    const nativeMatrix = await page.locator('#ymc-native-wave-tint feColorMatrix').getAttribute('values');
-
-    await update({ background: '#ffffff' });
-    await page.waitForFunction(() => {
-      const matrix = document.querySelector('#ymc-native-wave-tint feColorMatrix').getAttribute('values').split(' ').map(Number);
-      return matrix[4] - matrix[9] > .08;
-    });
-    assert.notEqual(await page.locator('#ymc-native-wave-tint feColorMatrix').getAttribute('values'), nativeMatrix);
+    assert.equal(await fluid.evaluate(el=>el.width/el.height),1.25);
     await update({ wavePalette: 'custom', waveTint: '#f02030', waveOpacity: 100, background: '#000000' });
     await nativeWave.evaluate(el => {
       el.textContent = '';
@@ -818,7 +811,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       context.drawImage(image, 0, 0);
       return [5, 26].map(x => [...context.getImageData(x, 16, 1, 1).data.slice(0, 3)]);
     }, (await nativeWave.screenshot()).toString('base64'));
-    const [renderedRed, renderedGreen] = await fluid.evaluate(el=>[...el.getContext('2d').getImageData(192,112,1,1).data]);
+    const [renderedRed, renderedGreen] = await fluid.evaluate(el=>[...el.getContext('2d').getImageData(el.width/2,el.height/2,1,1).data]);
     assert.ok(renderedRed > renderedGreen + 18, { renderedRed, renderedGreen });
     await ui.locator('[data-prop=waveStyle]').selectOption('native');
     assert.equal(await fluid.count(),0);
@@ -828,7 +821,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     assert.equal(await nativeWave.isVisible(),false);
     await update({vibeAnimation:true,waveNativeOpacity:100});
     assert.equal(await nativeWave.isVisible(),true);
-    assert.equal(await nativeWave.evaluate(el=>getComputedStyle(el).opacity),'1');
+    assert.equal(await nativeWave.evaluate(el=>getComputedStyle(el).opacity),'0','preserve the client entrance fade');
     await nativeWave.evaluate(el=>{el.classList.remove('VibeWidgetAnimation_root__win');el.style.opacity=1;});
     await nativeWave.evaluate(el => {
       el.style.background = 'transparent';
@@ -844,26 +837,21 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
       '<button aria-label="Следующий"><svg style="color:#999" width="14" height="14" fill="none"><path stroke="#999" d="M0 0L12 7L0 14"/></svg></button>'));
     const nextIcon = wave.locator('button[aria-label=Следующий] svg');
     await update({ smartTheme: true, smartStrength: 92, smartPaletteStyle: 'light', smartTransition: 400, contrastGuard: true });
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.VibePage_vibeAnimation__fixture canvas'))
-      .filter.includes('opacity(0.28)'));
-    assert.match(await waveCanvas.evaluate(el => getComputedStyle(el).filter), /ymc-native-wave-tint/);
-    assert.equal(await nativeWave.evaluate(el => getComputedStyle(el).filter), 'none', 'native framing keeps its colors');
-    assert.equal(await nativeWave.evaluate(el => getComputedStyle(el).opacity), '1', 'stock fades are preserved');
-    // Isolate the wave pixels from the unrelated moving pattern underneath.
-    await update({patternEnabled:false});
-    const clearPixels = await wavePixels();
-    await waveCanvas.evaluate(el => {
-      const ctx = el.getContext('2d');
-      ctx.fillStyle = '#161616';
-      ctx.fillRect(0, 0, 16, 32);
-      ctx.fillStyle = '#36d9e9';
-      ctx.fillRect(16, 0, 16, 32);
+    assert.equal(await waveCanvas.evaluate(el=>getComputedStyle(el).filter),'none');
+    assert.equal(await nativeWave.evaluate(el=>getComputedStyle(el).opacity),'1');
+    await waveCanvas.evaluate(el=>{
+      const ctx=el.getContext('2d');
+      ctx.fillStyle='#36d9e9';ctx.fillRect(16,0,16,32);
     });
-    const [floorPixel, wavePixel] = await wavePixels();
-    assert.ok(Math.min(...floorPixel) >= 225, floorPixel);
-    assert.deepEqual(floorPixel, clearPixels[0], 'the animation’s dark floor leaves the light theme intact');
-    await update({patternEnabled:true});
-    assert.ok(wavePixel.some((value, index) => value < clearPixels[1][index] - 15), { wavePixel, clearPixels });
+    const [floor, normal]=await wavePixels();
+    await ui.locator('[data-prop=waveStyle]').selectOption('custom');
+    assert.match(await waveCanvas.evaluate(el=>getComputedStyle(el).filter),/ymc-native-wave-tint/);
+    const [clear, red]=await wavePixels();
+    assert.deepEqual(clear,floor);
+    assert.ok(red[0]>red[1]+25,red);
+    assert.notDeepEqual(red,normal);
+    await ui.locator('[data-prop=waveStyle]').selectOption('native');
+    assert.deepEqual((await wavePixels())[1],normal);
     await wave.evaluate(el => el.insertAdjacentHTML('beforeend',
       '<label class="AnimatedSearchInput_root__fixture"><input placeholder="Поиск"></label>'));
     const searchContrast = await wave.locator('input[placeholder=Поиск]').evaluate(el => {
@@ -876,8 +864,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     });
     assert.ok(searchContrast >= 4.5, searchContrast);
     await update({ smartBackground: false, smartGradient: false, background: '#FFFFFF' });
-    assert.match(await waveCanvas.evaluate(el => getComputedStyle(el).filter), /opacity\(0\.28\)/,
-      'foreground-only smart colors also protect a manually selected white background');
+    assert.equal(await waveCanvas.evaluate(el=>getComputedStyle(el).filter),'none');
     await update({ smartBackground: true, smartGradient: true });
     const redPause = await icon.evaluate(el => getComputedStyle(el).color);
     assert.notEqual(redPause, 'rgb(136, 136, 136)');
@@ -952,7 +939,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await ui.locator('#p-portraitBeatStrength').fill('95');
     await update({
       motionEnabled: true, motionAura: true, patternStyle: 'grid', patternBeatEffect: 'bend',
-      patternBeatStrength: 160, patternBeatSensitivity: 95, waveStyle: 'custom', waveBeat: 140
+      patternBeatStrength: 160, patternBeatSensitivity: 95, waveStyle: 'rings', waveBeat: 140
     });
     assert.equal(await portrait.evaluate(el => getComputedStyle(el).animationName), 'none');
     assert.equal(await page.locator('[data-ymc-spectrum]').count(), 0);
@@ -972,7 +959,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     const waveFrame = await nativeWave.boundingBox();
     await page.waitForFunction(() => {
       const arc = document.querySelector('[data-ymc-pattern] [data-pattern-plane=arc]');
-      const canvas = document.querySelector('[data-ymc-fluid-wave=custom]');
+      const canvas = document.querySelector('[data-ymc-fluid-wave=rings]');
       const beat = Number(canvas.style.getPropertyValue('--ymc-wave-beat'));
       return Number(arc.style.opacity) > .10 && arc.querySelector('path').getAttribute('d').includes('Q') && beat > .08;
     });
@@ -999,7 +986,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await page.waitForFunction(idle => Number(document.querySelector('#ymc-portrait-beat feGaussianBlur')
       ?.getAttribute('stdDeviation')) === idle, idleBlur);
     await page.waitForFunction(() => !document.querySelector('[data-ymc-pattern] [data-pattern-plane=arc]').style.opacity &&
-      !document.querySelector('[data-ymc-fluid-wave=custom]').style.getPropertyValue('--ymc-wave-beat'));
+      !document.querySelector('[data-ymc-fluid-wave=rings]').style.getPropertyValue('--ymc-wave-beat'));
     await ui.locator('#p-portraitBeat').uncheck();
     assert.equal(await portrait.evaluate(el => getComputedStyle(el).animationName), 'ymc-portrait-breathe');
     const preview = kind => ui.locator('[data-appearance-preview="' + kind + '"]');
