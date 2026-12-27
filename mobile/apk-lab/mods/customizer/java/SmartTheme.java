@@ -1,5 +1,6 @@
 package com.ymusic.lab;
 
+
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.SharedPreferences;
@@ -17,7 +18,7 @@ public final class SmartTheme {
     static final int[] COLORS = {0xffffff00,0xff85f5cc,0xff75caff,0xffba9bff,0xffff8cbb,0xffffad58};
     static Bitmap cover;
     static String title = "", artist = "";
-    private static int extracted;
+    private static CoverPalette[] extracted;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final HandlerThread worker = new HandlerThread("CoverPalette");
     private static final AtomicInteger generation = new AtomicInteger();
@@ -44,7 +45,7 @@ public final class SmartTheme {
         if (update!=null) update.accept(MODES[index]);
         else Log.w("YmcTheme","Theme state unavailable");
         night=dark(c);
-        publish();
+        applyStrength();
     }
     private static SharedPreferences prefs;
     private static ValueAnimator motion;
@@ -55,11 +56,13 @@ public final class SmartTheme {
         View root = activity.getWindow().getDecorView();
         if (root == null) return;
         prefs = activity.getSharedPreferences("ymc.customizer.v1",0);
+        WaveUi.refresh(root,prefs);
         View frame=activity.findViewById(0x7f0a01f0); // content_frame, below fragment content
         if (frame==null) frame=activity.findViewById(0x7f0a0327); // playlist and detail screens
         target = new WeakReference<>(frame!=null ? frame : root);
         night=dark(activity);
         if (motion != null) motion.cancel();
+        tones=targetTones();
         current = destination = color(prefs);
         publish();
     }
@@ -90,16 +93,16 @@ public final class SmartTheme {
             } catch (RuntimeException e) { Log.w("YmcTheme","Cover unavailable"); }
             final Bitmap photo = image;
             final String song = name, author = by;
-            final int tone = photo == null ? 0 : extract(photo);
+            final CoverPalette[] tone = photo == null ? null : extract(photo);
             main.postDelayed(() -> {
                 if (generation.get()!=id) return;
-                Log.i("YmcTheme","Cover=" + (photo!=null) + " palette=" + Integer.toHexString(tone));
-                if (tone==extracted && song.equals(title) && author.equals(artist)
+                if (song.equals(title) && author.equals(artist)
                         && (photo==null)==(cover==null) && (photo==null || photo.sameAs(cover))) return;
                 cover = photo;
                 title = song;
                 artist = author;
                 extracted = tone;
+                if(tone!=null) Log.i("YmcTheme","Neutral="+tone[3].neutral+" dark="+Integer.toHexString(tone[3].accent)+" background="+Integer.toHexString(tone[3].background));
                 refresh();
                 Customizer ui = menu.get();
                 if (ui!=null) ui.trackChanged();
@@ -107,80 +110,173 @@ public final class SmartTheme {
         });
     }
 
-    // Desktop hue scoring with a 6x6 coverage mask to discount small logos.
-    private static int extract(Bitmap photo) {
-        Bitmap grid = Bitmap.createScaledBitmap(photo,60,60,true);
-        int[] pixels = new int[3600];
-        grid.getPixels(pixels,0,60,0,0,60,60);
-        float[] scores = new float[36], r = new float[36], g = new float[36], b = new float[36];
-        long[] cells = new long[36];
-        float[] hsv = new float[3];
-        for (int i=0;i<pixels.length;i++) {
-            int c = pixels[i];
-            if (Color.alpha(c)<140) continue;
-            Color.colorToHSV(c,hsv);
-            float chroma = hsv[1]*hsv[2], offset = 2*hsv[2]-chroma-1;
-            if (chroma < .06f+.08f*offset*offset) continue;
-            int x = i%60, y = i/60, h = Math.round(hsv[0]/10)%36;
-            float w = chroma*(.5f+hsv[1])*(.5f+chroma);
-            if (x<10 || x>=50 || y<10 || y>=50) w *= 1.65f;
-            cells[h] |= 1L << (x/10+y/10*6);
-            scores[h]+=w;
-            r[h]+=w*Color.red(c);
-            g[h]+=w*Color.green(c);
-            b[h]+=w*Color.blue(c);
-        }
-        int best = 0;
-        float max = 0;
-        for (int i=0;i<36;i++) {
-            float score = scores[i]*(.25f+Long.bitCount(cells[i])/36f);
-            if (score>max) { best=i; max=score; }
-        }
-        if (max==0) return 0;
-        float w=scores[best];
-        return Color.rgb((int)(r[best]/w),(int)(g[best]/w),(int)(b[best]/w));
+    // Downsample in stages to avoid losing small regions to a single bilinear lookup.
+    private static CoverPalette[] extract(Bitmap image) {
+        int n=CoverPalette.SIZE;
+        Bitmap grid=image;
+        while(grid.getWidth()>=4*n && grid.getHeight()>=4*n)
+            grid=Bitmap.createScaledBitmap(grid,grid.getWidth()/2,grid.getHeight()/2,true);
+        grid=Bitmap.createScaledBitmap(grid,n,n,true);
+        int[] pixels=new int[n*n];
+        grid.getPixels(pixels,0,n,0,0,n,n);
+        CoverPalette.Sample sample=CoverPalette.extract(pixels);
+        if(sample==null) return null;
+        CoverPalette[] styles=new CoverPalette[6];
+        for(int i=0;i<styles.length;i++) styles[i]=new CoverPalette(sample,i);
+        return styles;
+    }
+
+    private static CoverPalette selected(SharedPreferences p) {
+        if(!p.getBoolean("smart",false) || extracted==null) return null;
+        int style=p.getInt("style",3);
+        if(style==3) style=night ? 3 : 4;
+        return extracted[style];
+    }
+
+    static boolean hasPalette() { return extracted!=null; }
+
+    private static double strength(SharedPreferences p) {
+        double t=p.getInt("strength",92)/100.;
+        return t+t*t*(1-t);
     }
 
     static int color(SharedPreferences p) {
-        int manual = COLORS[p.getInt("color",0)];
-        if (!p.getBoolean("smart",false) || extracted==0) return manual;
-        float[] hsv = new float[3];
-        Color.colorToHSV(extracted,hsv);
-        int style = p.getInt("style",0);
-        hsv[1] = Math.min(style==1 ? .32f : style==2 ? .82f : .58f, Math.max(.22f,hsv[1]));
-        hsv[2] = 1;
-        int accent = Color.HSVToColor(hsv);
-        while (Color.luminance(accent)<.43 && hsv[1]>.05f) {
-            hsv[1]-=.04f;
-            accent=Color.HSVToColor(hsv);
-        }
-        return (int)new android.animation.ArgbEvaluator().evaluate(p.getInt("strength",92)/100f,0xffffffff,accent);
+        CoverPalette c=selected(p);
+        if(c==null) return COLORS[p.getInt("color",0)];
+        return CoverPalette.mix(0xffa855f7,c.accent,strength(p));
     }
 
     public static void connect(java.util.function.IntConsumer state) {
         palette=state;
     }
 
+    private static volatile float[] waveColors;
+    private static final ThreadLocal<float[]> upload=new ThreadLocal<>();
+    private static int playerBackground,revision;
+    private static int[] tones;
+    private static final int BG=0,END=1,PANEL=2,PLAYER=3,TEXT=4,SECONDARY=5,WAVE=6,ACCENT=7,DAY=8;
+
+    private static int[] targetTones() {
+        CoverPalette c=selected(prefs);
+        if(c==null) return null;
+        // The player and My Vibe request the night tokens even in day mode.
+        int[] values=new int[2*DAY];
+        fill(values,0,c.light ? extracted[3] : c);
+        fill(values,DAY,c.light ? c : extracted[4]);
+        return values;
+    }
+
+    private static void fill(int[] values,int offset,CoverPalette c) {
+        double full=strength(prefs);
+        double surface=c.faithfulSurface ? full : prefs.getInt("strength",92)/100.;
+        values[offset+BG]=CoverPalette.mix(c.light ? 0xfff8f7fb : 0xff100c1b,c.background,surface);
+        values[offset+END]=CoverPalette.mix(c.light ? 0xffeeecf5 : 0xff392057,c.end,full);
+        values[offset+PANEL]=CoverPalette.mix(c.light ? Color.WHITE : 0xff1d1730,c.panel,surface);
+        values[offset+PLAYER]=CoverPalette.mix(c.light ? Color.WHITE : 0xff1d1730,c.player,surface);
+        values[offset+TEXT]=CoverPalette.mix(c.light ? 0xff17151a : 0xfff7f4ff,c.text,full);
+        values[offset+SECONDARY]=CoverPalette.mix(c.light ? 0xff535059 : 0xffcdc2e0,c.secondary,full);
+        values[offset+WAVE]=c.wave;
+        values[offset+ACCENT]=CoverPalette.mix(0xffa855f7,c.accent,full);
+    }
+
+    private static void channels(float[] values,int index,int color) {
+        values[index]=Color.red(color)/255f;
+        values[index+1]=Color.green(color)/255f;
+        values[index+2]=Color.blue(color)/255f;
+    }
+
+    static void updateArtworkColors() {
+        if(tones==null) {
+            waveColors=null;
+            playerBackground=0;
+            return;
+        }
+        playerBackground=tones[PLAYER];
+        boolean background=prefs.getBoolean("waveBackground",true);
+        boolean bright=background && CoverPalette.luminance(tones[BG])>=.56;
+        float[] data=new float[12];
+        channels(data,0,background ? tones[BG] : Color.BLACK);
+        float visibility=prefs.getInt("waveVisibility",100)/100f;
+        data[4]=Math.min(1f,(bright ? .28f : .38f)*visibility);
+        data[5]=bright ? .233f : .108f;
+        channels(data,6,background ? tones[END] : Color.BLACK);
+        channels(data,9,tones[WAVE]);
+        // Scale HSV saturation at fixed value without changing the hue.
+        float saturation=prefs.getInt("waveSaturation",100)/100f;
+        float peak=Math.max(data[9],Math.max(data[10],data[11]));
+        float range=peak-Math.min(data[9],Math.min(data[10],data[11]));
+        if (range>0 && saturation!=1f) {
+            float scale=Math.min(saturation,peak/range);
+            for (int i=9;i<12;i++) data[i]=peak-(peak-data[i])*scale;
+        }
+        waveColors=data;
+    }
+
+    public static void wave(int location,float[] original) {
+        if(location<0 || original==null || original.length<18) return;
+        float[] rgb=upload.get();
+        if(rgb==null) {
+            rgb=new float[30];
+            upload.set(rgb);
+        }
+        float[] data=waveColors;
+        if(data!=null) {
+            // Native saturated colors flatten the desktop light mask. Feed the
+            // procedural highlights a neutral floor just above its cutoff.
+            java.util.Arrays.fill(rgb,0,18,data[5]+.045f);
+            System.arraycopy(data,0,rgb,18,12);
+        } else {
+            System.arraycopy(original,0,rgb,0,18);
+            rgb[22]=rgb[23]=0;
+        }
+        rgb[21]=WaveUi.waveOffset;
+        android.opengl.GLES20.glUniform3fv(location,10,rgb,0);
+    }
+
     private static void publish() {
+        updateArtworkColors();
         View frame=target.get();
         if (frame!=null && (frame.getId()==0x7f0a01f0 || frame.getId()==0x7f0a0327)) {
-            if (current==COLORS[0]) frame.setBackground(null);
+            if (tones==null && current==COLORS[0]) frame.setBackground(null);
             else frame.setBackgroundColor((int)(resolve(night ? 0x7f060157 : 0x7f060156,0)>>>32));
         }
-        if (palette!=null) palette.accept(current);
+        if (palette!=null) palette.accept(++revision);
+    }
+
+    static void applyStrength() {
+        if (prefs==null) return;
+        if (motion!=null) motion.cancel();
+        tones=targetTones();
+        current=destination=color(prefs);
+        publish();
+    }
+
+    static void previewDuration() {
+        if (prefs==null || extracted==null) return;
+        int next=color(prefs);
+        animate(mix(next,Color.WHITE,80),next);
     }
 
     static void refresh() {
         View root = target.get();
         if (root==null || prefs==null) return;
         int next = color(prefs);
-        if (next==destination) return;
+        if (next==destination && java.util.Arrays.equals(tones,targetTones())) { publish(); return; }
+        animate(current,next);
+    }
+
+    private static void animate(int start,int next) {
         destination=next;
         if (motion!=null) motion.cancel();
-        motion=ValueAnimator.ofArgb(current,next);
+        int[] from=tones,to=targetTones();
+        if(from==null || to==null) tones=to;
+        else tones=from.clone();
+        motion=ValueAnimator.ofArgb(start,next);
         motion.setDuration(prefs.getBoolean("smart",false) ? prefs.getInt("duration",22)*100L : 350);
         motion.addUpdateListener(a -> {
             current=(int)a.getAnimatedValue();
+            if(from!=null && to!=null)
+                for(int i=0;i<tones.length;i++) tones[i]=CoverPalette.mix(from[i],to[i],a.getAnimatedFraction());
             publish();
         });
         motion.start();
@@ -195,9 +291,22 @@ public final class SmartTheme {
 
     // Some app bars use a translucent neutral rectangle rather than a theme token.
     // Scope overrides to full-width bars and page backgrounds in music windows.
+    private static boolean drawingPlayer;
+
+    public static void drawing(View owner) {
+        drawingPlayer=false;
+        for (View view=owner; view!=null; ) {
+            if (view.getId()==0x7f0a0724) {
+                drawingPlayer=true;
+                return;
+            }
+            android.view.ViewParent parent=view.getParent();
+            view=parent instanceof View ? (View)parent : null;
+        }
+    }
     public static long surface(long original,long size) {
         int argb=(int)(original>>>32);
-        if ((int)original!=0 || (argb & 0xffffff)!=(night ? 0 : 0xffffff)) return original;
+        if ((int)original!=0) return original;
         View frame=target.get();
         if (frame==null || (frame.getId()!=0x7f0a01f0 && frame.getId()!=0x7f0a0327)) return original;
         float width=Float.intBitsToFloat((int)(size>>>32));
@@ -205,16 +314,56 @@ public final class SmartTheme {
         if (width<1 || Math.abs(frame.getWidth()-width)>1) return original;
         float dp=height/frame.getResources().getDisplayMetrics().density;
         int alpha=argb>>>24;
+        // The player cap is a translucent 48dp toolbar including the status inset.
+        if(drawingPlayer && playerBackground!=0 && dp>=48 && dp<=112 && alpha==224)
+            return ((long)playerBackground)<<32;
+        if (drawingPlayer && playerBackground!=0 && height==frame.getRootView().getHeight()
+                && alpha==255 && argb!=(int)(resolve(night ? 0x7f060157 : 0x7f060156,0)>>>32))
+            return ((long)playerBackground)<<32;
+        if ((argb & 0xffffff)!=(night ? 0 : 0xffffff)) return original;
         if (!(dp>=20 && dp<=168 && alpha>=224 || height>=frame.getHeight()*.72f && alpha==255))
             return original;
         long base=resolve(night ? 0x7f060157 : 0x7f060156,original);
         return (base & 0x00ffffff00000000L) | (original & 0xff00000000000000L);
     }
 
+    // My Vibe uses the night palette even in day mode. Keep native fades.
+    public static long waveInk(long original) {
+        if(tones==null || (int)original!=0) return original;
+        return (original & 0xff00000000000000L) | ((long)(tones[TEXT]&0xffffff)<<32);
+    }
+
     // Only the app's semantic UI resources enter this method. No bitmap or canvas hooks.
     public static long resolve(int resource,long original) {
         int accent=current;
-        if (accent==COLORS[0]) return original;
+        if(tones!=null) {
+            switch(resource) {
+                case 0x7f060156: return ((long)tones[DAY+BG])<<32;
+                case 0x7f060157: return ((long)tones[BG])<<32;
+                case 0x7f060158: return ((long)tones[DAY+PANEL])<<32;
+                case 0x7f060159: return ((long)tones[PANEL])<<32;
+                case 0x7f0603b4: case 0x7f060a38: return ((long)tones[DAY+TEXT])<<32;
+                case 0x7f0603b6: case 0x7f060a39: return ((long)tones[TEXT])<<32;
+                case 0x7f0603b1: case 0x7f0603b2:
+                    int offset=resource==0x7f0603b1 ? DAY : 0;
+                    return ((long)CoverPalette.ink(tones[offset+BG],4.5,tones[offset+ACCENT]))<<32;
+                case 0x7f0603aa: case 0x7f0603ab:
+                    int muted=tones[(resource==0x7f0603aa ? DAY : 0)+SECONDARY];
+                    return ((long)(0x33000000 | (muted&0xffffff)))<<32;
+                case 0x7f0603b8: case 0x7f0603be:
+                    return ((long)(0xcc000000 | (tones[DAY+SECONDARY]&0xffffff)))<<32;
+                case 0x7f0603bb: case 0x7f0603bf:
+                    return ((long)(0xcc000000 | (tones[SECONDARY]&0xffffff)))<<32;
+                case 0x7f0603ac: return ((long)tones[DAY+ACCENT])<<32;
+                case 0x7f0603ad: return ((long)tones[ACCENT])<<32;
+                case 0x7f060a3b: return ((long)tones[DAY+SECONDARY])<<32;
+                case 0x7f060a3c: return ((long)tones[SECONDARY])<<32;
+                case 0x7f060194: case 0x7f0603a8: case 0x7f0603ae: case 0x7f060a2e:
+                    return ((long)tones[DAY+ACCENT])<<32;
+                case 0x7f060197: case 0x7f0603a9: case 0x7f0603b0: case 0x7f060a2f:
+                    return ((long)tones[ACCENT])<<32;
+            }
+        } else if (accent==COLORS[0]) return original;
         int color;
         switch (resource) {
             case 0x7f060156: color=mix(Color.WHITE,accent,24); break; // bg_primary_day

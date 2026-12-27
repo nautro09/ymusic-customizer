@@ -103,9 +103,43 @@ class CustomizerTest(unittest.TestCase):
             "    move-result-wide p0\n    return-wide p0\n.end method\n", encoding="utf-8")
         self.activity = self.stage / "smali/nps.smali"
         self.activity.write_text("    invoke-super {p0}, Lr91;->onPostResume()V\n", encoding="utf-8")
+        (self.stage / "smali/gu0.smali").write_text(
+            ".method public final dispatchDraw(Landroid/graphics/Canvas;)V\n"
+            "    .locals 6\n    return-void\n.end method\n", encoding="utf-8")
+        (self.stage / "smali/nak.smali").write_text(".implements Ltn7;\n", encoding="utf-8")
+        (self.stage / "smali/inm.smali").write_text(
+            ".method public final p0(JFLkotlin/jvm/functions/Function1;Ldqh;)V\n"
+            "    .locals 8\n    return-void\n.end method\n"
+            ".method public final F(J)Larr;\n    .locals 5\n"
+            "    return-object p0\n    return-object p0\n.end method\n", encoding="utf-8")
         self.background = self.stage / "smali/s85.smali"
         self.background.write_text(
             ".method public final M0(JJJFLavd;Lmy6;I)V\n    .locals 12\n", encoding="utf-8")
+        (self.stage / "smali_classes4").mkdir()
+        for name, reg in (("ckv",0),("gkv",7)):
+            (self.stage / f"smali_classes3/{name}.smali").write_text(
+                f"    sget-wide v{reg}, Lsv6;->f:J\n", encoding="utf-8")
+        for dex, name, rows in (
+            (4, "s23", ["v0, p0, Lhq60;->"+f+":J" for f in "acdd"]),
+            (4, "ne3", ["v0, p0, Lhq60;->e:J"]),
+            (3, "rk70", ["v10, p1, Lhq60;->d:J"]),
+            (3, "pn20", ["v7, v4, Lhq60;->d:J"]),
+        ):
+            (self.stage / f"smali_classes{dex}/{name}.smali").write_text(
+                "".join(f"    iget-wide {row}\n" for row in rows), encoding="utf-8")
+        (self.stage / "smali_classes4/gdf.smali").write_text(
+            "    iget-object v5, p0, Lgdf;->a:Ljava/util/List;\n"
+            "    invoke-interface {v5}, Ljava/util/List;->size()I\n"
+            "    iget-boolean v9, p0, Lgdf;->k:Z\n"
+            "    move-object v8, v5\n"
+            "    new-instance v1, Lp20;\n", encoding="utf-8")
+        for name, end in (("yr10", ":cond_7\n    :goto_4"), ("h9k", ":cond_e")):
+            (self.stage / f"smali_classes4/{name}.smali").write_text(
+                f".method public h(J)V\n    {end}\n    return-void\n.end method\n"
+                "    iget v1, v1, Ll070;->a:I\n"
+                + ("uniform vec3 vColor[6]; vec4 blobColor; uv.y += vSceneOffsetY; "
+                   "gl_FragColor = vec4(color, 1.0) * vAlpha;\n") * (2 if name == "yr10" else 1),
+                encoding="utf-8")
         (self.stage / "smali_classes2").mkdir()
         for name, arg in (("j1n", "v0"), ("k1n", "p1")):
             (self.stage / f"smali_classes2/{name}.smali").write_text(
@@ -117,6 +151,27 @@ class CustomizerTest(unittest.TestCase):
         self.target.write_text(self.fragment, encoding="utf-8")
         apply_mods(self.stage, [self.mod])
         self.assertFalse(self.target.exists())
+        items = (self.stage / "smali_classes7/gdf.smali").read_text()
+        self.assertLess(items.index("PlayerState;->controls("), items.index("List;->size()"))
+        self.assertLess(items.index(":ymc_footer"), items.index("new-instance v1, Lp20;"))
+        self.assertIn("PlayerState;->clean()", items)
+        self.assertFalse((self.stage / "smali_classes4/gdf.smali").exists())
+        for name, count in (("s23",3),("ne3",1),("rk70",1),("pn20",1),("ckv",1),("gkv",1)):
+            consumer = (self.stage / f"smali_classes7/{name}.smali").read_text()
+            self.assertEqual(consumer.count("SmartTheme;->waveInk(J)J"), count)
+            self.assertEqual(consumer.count("PaletteState;->observe()V"), count)
+        for name in ("yr10", "h9k"):
+            renderer = (self.stage / f"smali_classes7/{name}.smali").read_text()
+            self.assertEqual(renderer.count("SmartTheme;->wave(I[F)V"), 1)
+            variants = 2 if name == "yr10" else 1
+            self.assertEqual(renderer.count("uniform vec3 vColor[10];"), variants)
+            self.assertEqual(renderer.count("vSceneOffsetY + vColor[7].x"), variants)
+            self.assertEqual(renderer.count("if (vColor[7].z > 0.0)"), 2*variants)
+            self.assertEqual(renderer.count("dot(color, vec3(0.28, 0.48, 0.24))"), variants)
+            self.assertEqual(renderer.count("vec2 px = floor(gl_FragCoord.xy)"), variants)
+            self.assertEqual(renderer.count("float noise = (fine - 0.5) / 255.0;"), variants)
+            self.assertEqual(renderer.count("color += vec3(noise * smoothstep"), variants)
+            self.assertLess(renderer.index("color += vec3(noise"), renderer.index("gl_FragColor ="))
         result = self.destination.read_text(encoding="utf-8")
         self.assertEqual(result.count("Customizer;->wrap("), 1)
         self.assertLess(result.index("->setContent"), result.index("->wrap("))
@@ -130,6 +185,15 @@ class CustomizerTest(unittest.TestCase):
         self.assertIn("SmartTheme;->modeSwitch", (self.stage / "smali/il00.smali").read_text())
         self.assertEqual(self.background.read_text().count("SmartTheme;->surface(JJ)J"), 1)
         self.assertEqual(self.activity.read_text().count("SmartTheme;->attach("), 1)
+        self.assertEqual((self.stage / "smali/gu0.smali").read_text().count("WaveUi;->update("), 1)
+        self.assertEqual((self.stage / "smali/nak.smali").read_text().count("final ymcHide(Z)V"), 1)
+        node = (self.stage / "smali/nak.smali").read_text()
+        self.assertEqual(node.count("final ymcLeft()I"), 1)
+        self.assertEqual(node.count("final ymcMove(I)V"), 1)
+        self.assertEqual(node.count("final ymcBlock()Ljava/lang/Object;"), 1)
+        self.assertEqual((self.stage / "smali/inm.smali").read_text().count("->ymcDx:I"), 1)
+        self.assertEqual((self.stage / "smali/inm.smali").read_text().count("->ymcHidden:Z"), 1)
+        self.assertEqual((self.stage / "smali/inm.smali").read_text().count("->ymcCollapsed:Z"), 1)
         for name, arg in (("j1n", "v0"), ("k1n", "p1")):
             self.assertFalse((self.stage / f"smali_classes2/{name}.smali").exists())
             body = (self.stage / f"smali_classes7/{name}.smali").read_text()
@@ -164,6 +228,7 @@ class CustomizerTest(unittest.TestCase):
                  for path in self.mod.files_dir.rglob("*") if path.is_file()}
         self.assertEqual(files, {"res/layout/ymc_customizer.xml", "res/drawable/ymc_sliders.xml",
                                  "smali_classes7/com/ymusic/lab/PaletteState.smali",
+                                 "smali_classes7/com/ymusic/lab/PlayerState.smali",
                                  "smali_classes7/com/ymusic/lab/ModeSwitch.smali"})
 
     @patch("labkit.android_java.compile_views", side_effect=ModError("missing SDK"))

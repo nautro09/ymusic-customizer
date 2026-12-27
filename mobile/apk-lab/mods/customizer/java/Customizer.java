@@ -41,6 +41,44 @@ public final class Customizer extends FrameLayout {
     private AlertDialog prompt;
     private LinearLayout content;
     private int tab;
+    private boolean fallback;
+    private static final String SHORTCUT="ymc.fallback";
+
+    // Keep the settings entry reachable even when My Vibe has no tab.
+    static void shortcut(View root) {
+        View frame=root.findViewById(0x7f0a01f0);
+        if(frame==null || !(frame.getParent() instanceof ViewGroup)
+                || root.findViewById(0x7f0a00d5)==null) return;
+        ViewGroup host=(ViewGroup)frame.getParent();
+        Customizer extra=host.findViewWithTag(SHORTCUT);
+        boolean needed=(WaveUi.visibleTabs & 1)==0;
+        if(needed && extra==null) {
+            Context c=host.getContext();
+            int id=c.getResources().getIdentifier("ymc_customizer","layout",c.getPackageName());
+            extra=(Customizer)View.inflate(c,id,null);
+            extra.fallback=true;
+            extra.setTag(SHORTCUT);
+            // Above the tab content but below the full player and bottom sheet.
+            host.addView(extra,host.indexOfChild(frame)+1,new ViewGroup.LayoutParams(-1,-1));
+        } else if(!needed && extra!=null && extra.screen==null) {
+            host.removeView(extra);
+        }
+        syncLauncher(frame,needed);
+    }
+
+    private static void syncLauncher(View v,boolean hidden) {
+        if(v instanceof Customizer) {
+            Customizer menu=(Customizer)v;
+            menu.launcher.setVisibility(hidden ? INVISIBLE : VISIBLE);
+            if(!hidden) {
+                SmartTheme.menu=new java.lang.ref.WeakReference<>(menu);
+                menu.styleLauncher();
+            }
+        } else if(v instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++) syncLauncher(group.getChildAt(i),hidden);
+        }
+    }
 
     public Customizer(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -65,6 +103,39 @@ public final class Customizer extends FrameLayout {
     }
 
     private ScrollView viewport;
+    private SettingsPage page;
+    private ExpressiveSlider held;
+    private boolean pendingRender;
+
+    // Keep the original SeekBar attached and in charge of the touch sequence.
+    private final class SettingsPage extends LinearLayout {
+        private final Rect bounds=new Rect();
+
+        SettingsPage() {
+            super(Customizer.this.getContext());
+            setOrientation(VERTICAL);
+            setMotionEventSplittingEnabled(false);
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            if (held==null || !settings.getBoolean("sliderPreview",true)) {
+                canvas.drawColor(BG);
+                super.dispatchDraw(canvas);
+                return;
+            }
+            held.getDrawingRect(bounds);
+            offsetDescendantRectToMyCoords(held,bounds);
+            int save=canvas.save();
+            canvas.translate(bounds.left,bounds.top);
+            held.draw(canvas);
+            canvas.restoreToCount(save);
+        }
+
+        @Override public void onWindowFocusChanged(boolean focused) {
+            super.onWindowFocusChanged(focused);
+            if (!focused && this==page && held!=null) held.release();
+        }
+    }
     private int rendered = -1;
     private Bitmap wave;
     private ImageView preview;
@@ -75,13 +146,14 @@ public final class Customizer extends FrameLayout {
             reopenUntil=0;
             post(() -> { if (isAttachedToWindow()) open(); });
         }
-        SmartTheme.menu = new java.lang.ref.WeakReference<>(this);
+        if(!fallback && (WaveUi.visibleTabs&1)==0) launcher.setVisibility(INVISIBLE);
+        else SmartTheme.menu = new java.lang.ref.WeakReference<>(this);
         styleLauncher();
     }
 
     void trackChanged() {
         styleLauncher();
-        if (screen!=null && tab==0) render();
+        if (screen!=null && (tab==0 || query!=null)) render();
     }
 
     private void spring(View view) {
@@ -176,9 +248,15 @@ public final class Customizer extends FrameLayout {
         tab = settings.getBoolean("remember", false) ? settings.getInt("tab", 0) : 0;
         if (SmartTheme.cover==null) captureWave();
         screen = new Dialog(getContext(), dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
-        screen.setOnDismissListener(d -> { screen = null; content = null; viewport=null; rendered=-1; wave=null; preview=null; sampleView=null; previewButton=null; });
+        screen.setOnDismissListener(d -> {
+            query=null; screen=null; page=null; held=null; pendingRender=false;
+            content=null; viewport=null; rendered=-1; wave=null; preview=null; sampleView=null; previewButton=null;
+            if(fallback && isAttachedToWindow()) post(() -> shortcut(getRootView()));
+        });
         Window window = screen.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(BG));
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setFormat(PixelFormat.TRANSLUCENT);
         window.setStatusBarColor(BG);
         window.setNavigationBarColor(BG);
         render();
@@ -197,29 +275,117 @@ public final class Customizer extends FrameLayout {
         }
     }
 
+    private String query;
+    private static String normalized(String s) {
+        return s.toLowerCase(java.util.Locale.ROOT).replace('ё','е');
+    }
+
+    private void keywords(View v,StringBuilder b) {
+        if (v instanceof TextView) b.append(' ').append(((TextView)v).getText());
+        if (v.getContentDescription()!=null) b.append(' ').append(v.getContentDescription());
+        if (v instanceof ViewGroup) {
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++) keywords(group.getChildAt(i),b);
+        }
+    }
+
+    private void searchResults(boolean focus) {
+        appearance();
+        preferences();
+        if (!modules.isEmpty()) modList();
+        int count=content.getChildCount();
+        String[] index=new String[count];
+        for(int i=0;i<count;i++) {
+            StringBuilder b=new StringBuilder();
+            keywords(content.getChildAt(i),b);
+            index[i]=normalized(b.toString());
+        }
+        TextView empty=text("Ничего не найдено. Попробуйте другое слово.",16,MUTED,false);
+        add(content,empty,24);
+        EditText input=new EditText(getContext());
+        input.setSingleLine(true);
+        input.setHint("Поиск по настройкам");
+        input.setTextColor(WHITE);
+        input.setHintTextColor(MUTED);
+        input.setTextSize(16);
+        input.setBackground(shape(CARD,24));
+        input.setPadding(dp(18),0,dp(12),0);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        LinearLayout row=group(false);
+        row.setPadding(dp(16),dp(12),dp(12),0);
+        row.addView(input,new LinearLayout.LayoutParams(0,dp(48),1));
+        row.addView(action("Готово",ink(),0,v -> {
+            getContext().getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .hideSoftInputFromWindow(input.getWindowToken(),0);
+            query=null;
+            rendered=-1;
+            render();
+        }),dp(76),dp(48));
+        page.addView(row,0);
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
+            public void afterTextChanged(android.text.Editable s) {}
+            public void onTextChanged(CharSequence s,int a,int b,int c) {
+                query=s.toString();
+                String[] words=normalized(query.trim()).split("\\s+");
+                boolean any=false;
+                for(int i=0;i<count;i++) {
+                    boolean show=i!=0; // Skip the decorative cover.
+                    for(String word:words) show &= index[i].contains(word);
+                    content.getChildAt(i).setVisibility(show ? VISIBLE : GONE);
+                    any |= show;
+                }
+                empty.setVisibility(any ? GONE : VISIBLE);
+                viewport.scrollTo(0,0);
+            }
+        });
+        input.setText(query);
+        input.setSelection(query.length());
+        if (focus) input.post(() -> {
+            input.requestFocus();
+            getContext().getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .showSoftInput(input,0);
+        });
+    }
+
     private void render() {
+        if (held!=null) {
+            pendingRender=true;
+            return;
+        }
+        pendingRender=false;
         int scrollY = rendered==tab && viewport!=null ? viewport.getScrollY() : 0;
         int previous = rendered;
         rendered = tab;
-        LinearLayout page = group(true);
-        page.setBackgroundColor(BG);
+        page = new SettingsPage();
         page.setFitsSystemWindows(true);
         LinearLayout header = group(false);
         header.setPadding(dp(20),dp(12),dp(16),0);
         TextView title = text("Customizer", 30, WHITE, true);
         title.setLetterSpacing(-.04f);
         expand(header, title);
+        ImageButton find=new ImageButton(getContext());
+        find.setImageResource(android.R.drawable.ic_menu_search);
+        find.setColorFilter(WHITE);
+        find.setContentDescription("Поиск по настройкам");
+        find.setBackground(button(CARD,24));
+        spring(find);
+        find.setOnClickListener(v -> { query=""; rendered=-2; render(); });
+        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(dp(48),dp(48));
+        fp.rightMargin=dp(8);
+        header.addView(find,fp);
         TextView close = action("×", WHITE, CARD, v -> screen.dismiss());
         close.setContentDescription("Закрыть");
         close.setTextSize(25);
         header.addView(close, dp(48), dp(48));
         add(page, header, 0);
 
-        LinearLayout tabs = group(false);
+        LinearLayout tabs = new CapsuleRow(previous,tab);
         tabs.setPadding(dp(12),0,dp(12),0);
         for (int i = 0; i < TABS.length; i++) {
             final int index = i;
-            TextView t = action(TABS[i], i == tab ? DARK : MUTED, i == tab ? color() : 0, v -> {
+            TextView t = action(TABS[i], i == tab ? DARK : MUTED, 0, v -> {
+                if (tab==index) return;
                 tab = index;
                 settings.edit().putInt("tab", tab).apply();
                 render();
@@ -234,7 +400,11 @@ public final class Customizer extends FrameLayout {
         content.setPadding(dp(16), dp(6), dp(16), dp(28));
         scroll.addView(content);
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        if (tab == 0) appearance();
+        if (query!=null) {
+            header.setVisibility(GONE);
+            tabs.setVisibility(GONE);
+            searchResults(previous==-2);
+        } else if (tab == 0) appearance();
         else if (tab == 1) modList();
         else preferences();
         screen.setContentView(page);
@@ -317,22 +487,30 @@ public final class Customizer extends FrameLayout {
         choices(modes,"Тема приложения","mode",0,"Системная","Светлая","Тёмная");
         boolean smart=settings.getBoolean("smart",false);
         LinearLayout theme=card();
+        theme.setContentDescription("Умная тема, фон волны, насыщенность, палитра, переход, шейдер, видимость анимации");
         Switch auto=toggle("Умная тема",smart,(v,on) -> {
             settings.edit().putBoolean("smart",on).apply();
             SmartTheme.refresh();
             styleLauncher();
-            v.postDelayed(() -> { if (screen!=null && tab==0) render(); },210);
+            v.postDelayed(() -> { if (screen!=null && (tab==0 || query!=null)) render(); },210);
         });
         auto.setTypeface(Typeface.DEFAULT_BOLD);
         auto.setTextSize(19);
         add(theme,auto,0);
-        add(theme,text(smart && color()==COLORS[settings.getInt("color",0)]
-            ? "Пока нет цветной обложки, используем ручной акцент."
+        add(theme,text(smart && !SmartTheme.hasPalette()
+            ? "Пока нет обложки, используем ручной акцент."
             : "Цвет кнопок и фона подстраивается под обложку трека.",14,MUTED,false),0);
         if (smart) {
-            choices(theme,"Палитра","style",0,"Баланс","Мягкая","Яркая");
+            add(theme,toggle("Фон «Моей волны»",settings.getBoolean("waveBackground",true),(v,on) -> {
+                settings.edit().putBoolean("waveBackground",on).apply();
+                SmartTheme.refresh();
+            }),8);
+            choices(theme,"Палитра","style",3,"Баланс","Мягкая","Яркая","По теме");
             slider(theme,"Насыщенность","strength",0,100,92);
             slider(theme,"Переход","duration",0,40,22);
+            add(theme,text("Анимация «Моей волны»",17,WHITE,true),12);
+            slider(theme,"Видимость волны","waveVisibility",0,300,100);
+            slider(theme,"Насыщенность волны","waveSaturation",0,250,100);
         }
 
         LinearLayout palette = card();
@@ -380,12 +558,47 @@ public final class Customizer extends FrameLayout {
             setPadding(dp(12),0,dp(12),0);
             setBackground(null);
         }
+        private void redraw() {
+            invalidate();
+            if (held==this && page!=null) page.invalidate();
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action=event.getActionMasked();
+            if (action==MotionEvent.ACTION_DOWN && isEnabled()) {
+                held=this;
+                if (settings.getBoolean("sliderPreview",true)) {
+                    Window window=screen.getWindow();
+                    window.setStatusBarColor(Color.TRANSPARENT);
+                    window.setNavigationBarColor(Color.TRANSPARENT);
+                    page.invalidate();
+                }
+            }
+            boolean handled=super.onTouchEvent(event);
+            if (!handled || action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL)
+                release();
+            return handled;
+        }
+
+        void release() {
+            if (held!=this) return;
+            held=null;
+            if (screen==null) return;
+            Window window=screen.getWindow();
+            window.setStatusBarColor(BG);
+            window.setNavigationBarColor(BG);
+            page.invalidate();
+            if (pendingRender) post(() -> {
+                if (screen!=null && pendingRender) render();
+            });
+        }
+
         void stretchTo(float target) {
             if (press!=null) press.cancel();
             press=android.animation.ValueAnimator.ofFloat(stretch,target);
             press.setDuration(target==1 ? 130 : 320);
             press.setInterpolator(new android.view.animation.OvershootInterpolator(1.5f));
-            press.addUpdateListener(a -> { stretch=(float)a.getAnimatedValue(); invalidate(); });
+            press.addUpdateListener(a -> { stretch=(float)a.getAnimatedValue(); redraw(); });
             press.start();
         }
         @Override protected synchronized void onDraw(Canvas canvas) {
@@ -434,7 +647,7 @@ public final class Customizer extends FrameLayout {
             public void onStopTrackingTouch(SeekBar s) {
                 slider.stretchTo(0);
                 if (key.equals("strength")) s.postDelayed(() -> {
-                    if (screen!=null && tab==0 && s.isAttachedToWindow()) render();
+                    if (screen!=null && (tab==0 || query!=null) && s.isAttachedToWindow()) render();
                 },310);
             }
             public void onProgressChanged(SeekBar s,int progress,boolean user) {
@@ -442,19 +655,69 @@ public final class Customizer extends FrameLayout {
                 int n=progress+min;
                 settings.edit().putInt(key,n).apply();
                 value.setText(amount(key,n));
-                if (key.equals("opacity")) {
+                slider.redraw();
+                if (key.equals("tabsOpacity")) {
+                    WaveUi.opacity(getRootView(),settings);
+                } else if (key.equals("opacity")) {
                     sampleView.setAlpha(n/100f);
                     launcher.setAlpha(n/100f);
+                } else if (key.equals("waveVisibility") || key.equals("waveSaturation")) {
+                    SmartTheme.updateArtworkColors();
                 } else if (key.equals("strength")) {
-                    SmartTheme.refresh();
+                    SmartTheme.applyStrength();
                     styleLauncher();
                     value.setTextColor(ink());
                     if (previewButton!=null) previewButton.setBackground(shape(color(),24));
                     sampleView.setColorFilter(color());
+                } else if (held==slider && settings.getBoolean("sliderPreview",true)) {
+                    SmartTheme.previewDuration();
                 }
             }
         });
         panel.addView(slider,-1,dp(48));
+    }
+
+    private String movingGroup;
+    private int movingFrom;
+
+    private final class CapsuleRow extends LinearLayout {
+        private final Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.animation.ArgbEvaluator labels=new android.animation.ArgbEvaluator();
+        private final int from, to;
+        private float fraction=1f;
+
+        CapsuleRow(int start,int end) {
+            super(Customizer.this.getContext());
+            from=start<0 ? end : start;
+            to=end;
+            setGravity(Gravity.CENTER_VERTICAL);
+            setWillNotDraw(false);
+            fill.setColor(color());
+            if (from!=to) {
+                fraction=0;
+                android.animation.ValueAnimator slide=android.animation.ValueAnimator.ofFloat(0,1);
+                slide.setDuration(300);
+                slide.setInterpolator(new android.view.animation.PathInterpolator(.22f,0,.12f,1));
+                slide.addUpdateListener(a -> {
+                    fraction=(float)a.getAnimatedValue();
+                    ((TextView)getChildAt(from)).setTextColor((int)labels.evaluate(fraction,DARK,MUTED));
+                    ((TextView)getChildAt(to)).setTextColor((int)labels.evaluate(fraction,MUTED,DARK));
+                    invalidate();
+                });
+                post(slide::start);
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            View start=getChildAt(from), end=getChildAt(to);
+            float stretch=dp(13)*4*fraction*(1-fraction);
+            float left=start.getLeft()+(end.getLeft()-start.getLeft())*fraction-stretch;
+            float right=start.getRight()+(end.getRight()-start.getRight())*fraction+stretch;
+            float inset=dp(3);
+            float radius=(getHeight()-2*inset)/2;
+            canvas.drawRoundRect(left+inset,inset,right-inset,getHeight()-inset,radius,radius,fill);
+        }
     }
 
     private void choose(String key, int index) {
@@ -466,7 +729,6 @@ public final class Customizer extends FrameLayout {
             SmartTheme.changeMode(getContext(),index);
             updateMode();
             Window window=screen.getWindow();
-            window.setBackgroundDrawable(new ColorDrawable(BG));
             window.setStatusBarColor(BG);
             window.setNavigationBarColor(BG);
             bars(window);
@@ -483,15 +745,23 @@ public final class Customizer extends FrameLayout {
 
     private void choices(LinearLayout parent, String label, String key, int fallback, String... options) {
         add(parent,text(label,14,MUTED,false),"mode".equals(key) ? 0 : 16);
-        LinearLayout row = group(false);
+        int active="mode".equals(key) ? SmartTheme.mode(getContext()) : settings.getInt(key, fallback);
+        LinearLayout row = new CapsuleRow(key.equals(movingGroup) ? movingFrom : active,active);
+        if (key.equals(movingGroup)) movingGroup=null;
         row.setBackground(shape(dark ? 0xff111113 : 0xffeeeef2,24));
         for (int i=0; i<options.length; i++) {
             final int index = i;
-            boolean selected = ("mode".equals(key) ? SmartTheme.mode(getContext()) : settings.getInt(key, fallback)) == i;
-            TextView item = action(options[i], selected ? DARK : MUTED, selected ? color() : 0,
-                                   v -> choose(key,index));
+            boolean selected = active==i;
+            TextView item = action(options[i], selected ? DARK : MUTED, 0, v -> {
+                if (selected) return;
+                movingFrom=active;
+                movingGroup=key;
+                choose(key,index);
+            });
             item.setSelected(selected);
-            if (selected) pop(item);
+            item.setSingleLine();
+            item.setTextSize(13);
+            item.setMinHeight(dp(48));
             expand(row,item);
         }
         add(parent,row,8);
@@ -505,23 +775,125 @@ public final class Customizer extends FrameLayout {
         sw.setMinHeight(dp(56));
         sw.setChecked(checked);
         int[][] states = {{android.R.attr.state_checked}, {}};
-        GradientDrawable thumb=shape(WHITE,13);
-        thumb.setSize(dp(24),dp(24));
+        // The switch stretches its thumb to the track height. Inset the painted circle
+        // inside a square thumb so both endpoints have the same clearance.
+        GradientDrawable circle=shape(WHITE,12);
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setSize(dp(22),dp(22));
+        LayerDrawable thumb=new LayerDrawable(new Drawable[]{circle}) {
+            @Override public boolean getPadding(Rect padding) {
+                padding.setEmpty();
+                return false;
+            }
+        };
+        int gap=dp(5);
+        thumb.setLayerInset(0,gap,gap,gap,gap);
+        sw.setShowText(false);
+        sw.setSwitchPadding(dp(10));
         sw.setThumbDrawable(thumb);
         GradientDrawable track=shape(WHITE,18);
-        track.setSize(dp(54),dp(26));
+        track.setSize(dp(60),dp(32));
         sw.setTrackDrawable(track);
-        sw.setSwitchMinWidth(dp(54));
+        sw.setSwitchMinWidth(dp(60));
         sw.setSplitTrack(false);
-        sw.setThumbTintList(new ColorStateList(states,new int[]{DARK, MUTED}));
+        sw.setThumbTintList(new ColorStateList(states,new int[]{DARK, 0xffededf1}));
         sw.setTrackTintList(new ColorStateList(states,new int[]{color(), 0xff55555a}));
         sw.setOnCheckedChangeListener(listener);
         return sw;
     }
 
+    private void visibility(LinearLayout panel,String key,String title) {
+        add(panel,toggle(title,settings.getBoolean(key,false),(v,on) -> {
+            settings.edit().putBoolean(key,on).apply();
+            WaveUi.refresh(getRootView(),settings);
+        }),0);
+    }
+
+    private void navigationPanel() {
+        LinearLayout panel=card();
+        add(panel,text("Нижние вкладки",19,WHITE,true),0);
+        add(panel,text("Оставьте хотя бы одну вкладку. Стрелки меняют порядок слева направо.",14,MUTED,false),6);
+        String order=WaveUi.order;
+        for(int i=0;i<order.length();i++) {
+            int id=order.charAt(i)-'0';
+            String title=new String[]{"Моя волна","Главная","Концерты","Коллекция"}[id];
+            LinearLayout row=group(false);
+            Switch sw=toggle(title,(WaveUi.visibleTabs & (1<<id))!=0,(v,on) -> {
+                int mask=WaveUi.visibleTabs;
+                int next=on ? mask|(1<<id) : mask&~(1<<id);
+                if(next==0) {
+                    v.setChecked(true);
+                    Toast.makeText(getContext(),"Нужна хотя бы одна вкладка",Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                settings.edit().putInt("visibleTabs",next).apply();
+                WaveUi.refresh(getRootView(),settings);
+            });
+            sw.setTextSize(15);
+            expand(row,sw);
+            for(int step:new int[]{-1,1}) {
+                int from=i,to=i+step;
+                TextView arrow=action(step<0 ? "↑" : "↓",ink(),0,v -> {
+                    char[] ids=order.toCharArray();
+                    ids[from]=ids[to];
+                    ids[to]=order.charAt(from);
+                    settings.edit().putString("tabOrder",new String(ids)).apply();
+                    WaveUi.refresh(getRootView(),settings);
+                    render();
+                });
+                arrow.setTextSize(22);
+                arrow.setContentDescription(title+(step<0 ? " левее" : " правее"));
+                if(to<0 || to>=order.length()) arrow.setVisibility(INVISIBLE);
+                row.addView(arrow,dp(46),dp(48));
+            }
+            add(panel,row,4);
+        }
+        add(panel,text("Если скрыть «Мою волну», кнопка Customizer будет доступна на других вкладках.",13,MUTED,false),6);
+        slider(panel,"Непрозрачность вкладок","tabsOpacity",25,100,100);
+        add(panel,action("Вернуть все по порядку",ink(),BG,v -> {
+            settings.edit().remove("visibleTabs").remove("tabOrder").apply();
+            WaveUi.refresh(getRootView(),settings);
+            render();
+        }),10);
+    }
+
+    private void playerPanel() {
+        LinearLayout panel=card();
+        add(panel,text("Плеер",19,WHITE,true),0);
+        add(panel,toggle("Чистый плеер",settings.getBoolean("cleanPlayer",true),(v,on) -> {
+            settings.edit().putBoolean("cleanPlayer",on).apply();
+            WaveUi.refresh(getRootView(),settings);
+        }),6);
+        add(panel,text("Без прокрутки, карточек артистов, похожих треков и плейлистов под плеером.",14,MUTED,false),0);
+        add(panel,text("Скрыть элементы управления",14,MUTED,true),18);
+        visibility(panel,"hideTrackWave","Моя волна по треку");
+        visibility(panel,"hideRepeat","Повтор");
+        visibility(panel,"hideShuffle","Перемешивание");
+        visibility(panel,"hideLyrics","Текст песни");
+    }
+
     private void preferences() {
+        LinearLayout wavePanel=card();
+        wavePanel.setContentDescription("Моя волна, карусель, колесо прокрутки, Яндекс Музыка, надпись, ИИ, билеты");
+        add(wavePanel,text("Моя волна",19,WHITE,true),0);
+        add(wavePanel,text("Выберите, что скрыть на главном экране.",14,MUTED,false),6);
+        visibility(wavePanel,"hideWheel","Колесо рекомендаций");
+        visibility(wavePanel,"hideHints","ИИ-подсказки под треком");
+        visibility(wavePanel,"hideTickets","Концерты и билеты");
+        visibility(wavePanel,"hideLogo","Логотип Яндекс Музыки");
+        visibility(wavePanel,"hideRewind","Значок итогов года");
+        LinearLayout ui=card();
+        ui.setContentDescription("Интерфейс, реклама, люмен, прозрачность, нижнее меню");
+        add(ui,text("Интерфейс",19,WHITE,true),0);
+        visibility(ui,"hideAds","Скрыть рекламные баннеры");
+        visibility(ui,"hideLumen","Скрыть промо Люмена");
+        navigationPanel();
+        playerPanel();
+
         LinearLayout panel = card();
         add(panel,text("Поведение",19,WHITE,true),0);
+        add(panel,toggle("Предпросмотр ползунков", settings.getBoolean("sliderPreview",true),
+            (v,on) -> settings.edit().putBoolean("sliderPreview",on).apply()),8);
         add(panel,toggle("Запоминать вкладку", settings.getBoolean("remember",false),
             (v,on) -> settings.edit().putBoolean("remember",on).putInt("tab",tab).apply()),8);
         add(panel,toggle("Виброотклик кнопок", settings.getBoolean("haptic",true),
@@ -532,7 +904,8 @@ public final class Customizer extends FrameLayout {
         add(reset,action("Сбросить оформление",RED,dark ? 0xff332326 : 0xffffe8e8,v ->
             confirm("Сбросить оформление?", "Сбросить", () -> {
                 settings.edit().remove("shape").remove("side").remove("color").remove("opacity")
-                    .remove("smart").remove("style").remove("duration").remove("strength").apply();
+                    .remove("waveVisibility").remove("waveSaturation")
+                    .remove("smart").remove("waveBackground").remove("style").remove("duration").remove("strength").apply();
                 SmartTheme.refresh();
                 styleLauncher();
                 render();
