@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.15.7 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.8 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.15.7';
+  const version = '0.15.8';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -174,7 +174,7 @@
     portraitEffect: 'off', portraitColorSource: 'theme', portraitColor: '#A855F7',
     portraitOutline: 3, portraitSpread: 24, portraitIntensity: 80,
     portraitBeat: false, portraitBeatStrength: 70, portraitBeatSensitivity: 70, portraitBeatRelease: 260,
-    smartTheme: false, smartTransition: 2200, smartStrength: 92, smartPaletteStyle: 'balanced',
+    smartTheme: false, smartTransition: 2200, smartTransitionFps: 30, smartStrength: 92, smartPaletteStyle: 'balanced',
     ...Object.fromEntries(smartGroups.flatMap(key => [[key, true], [key + 'Amount', 100]])),
     motionEnabled: false, motionDuration: 420, motionCurve: 'smooth', motionCards: true,
     motionCardScale: 103, motionCardLift: 5, motionAura: false, motionAuraSpeed: 3200,
@@ -389,7 +389,7 @@
     patternGlow: [0, 16, 'px'], patternSeed: [1, 65535, ''], patternPeriod: [6, 90, 'с'],
     patternX: [0, 100, '%'], patternY: [0, 100, '%'], patternNativeOpacity: [0, 100, '%'],
     patternBeatStrength: [0, 200, '%'], patternBeatSensitivity: [10, 100, '%'], patternBeatRelease: [80, 900, 'мс'],
-    smartTransition: [400, 8000, 'мс'], smartStrength: [0, 100, '%'],
+    smartTransition: [400, 8000, 'мс'], smartTransitionFps: [15, 500, 'FPS'], smartStrength: [0, 100, '%'],
     ...Object.fromEntries(smartGroups.map(key => [key + 'Amount', [0, 100, '%']])),
     motionDuration: [80, 1600, 'мс'], motionCardScale: [100, 112, '%'], motionCardLift: [0, 20, 'px'],
     motionAuraSpeed: [800, 8000, 'мс'], motionBackgroundSpeed: [4, 60, 'с'], glowIntensity: [0, 100, '%'],
@@ -1644,7 +1644,7 @@
     w.frame=undefined;
     if (document.hidden || w.outside || !w.canvas.isConnected || reducedMotion()) return;
     const elapsed=now-w.last;
-    if (elapsed >= (secondary || scrolling || now<editorBusyUntil ? 65 : activeDialog==='editor' || paletteTimer!==undefined ? 42 : 31)) {
+    if (elapsed >= (secondary || scrolling || now<editorBusyUntil ? 65 : activeDialog==='editor' || paletteFrame!==undefined ? 42 : 31)) {
       w.phase+=Math.min(100,elapsed)*.00115;
       w.last=now;
       drawFluidWave(w);
@@ -4762,10 +4762,78 @@
   let motionPreference;
   const reducedMotion = () => (motionPreference ??= window.matchMedia('(prefers-reduced-motion: reduce)')).matches;
 
+  // One short OKLCH arc per distinct colour pair in this transition.
+  // Shared CSS tokens and the spectrum sample the same path. Do not retain
+  // a table of colours from earlier tracks.
+  function paletteArcs() {
+    const axes=new Map(), pairs=new Map();
+    function lab(rgb) {
+      if (axes.has(rgb)) return axes.get(rgb);
+      const r=linearChannel[rgb>>>16], g=linearChannel[rgb>>8&255], b=linearChannel[rgb&255];
+      const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b);
+      const m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b);
+      const s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+      const L=.2104542553*l+.793617785*m-.0040720468*s;
+      const a=1.9779984951*l-2.428592205*m+.4505937099*s;
+      const y=.0259040371*l+.7827717662*m-.808675766*s;
+      const point={L,a,b:y,c:Math.hypot(a,y),h:Math.atan2(y,a)};
+      axes.set(rgb,point);
+      return point;
+    }
+    return (from,to)=>{
+      const key=from*0x1000000+to;
+      if (pairs.has(key)) return pairs.get(key);
+      const a=lab(from), b=lab(to);
+      const turn=b.h-a.h;
+      const delta=Math.atan2(Math.sin(turn),Math.cos(turn));
+      // Near grey there is no reliable hue. Fade to Cartesian OKLab
+      // continuously so slight JPEG noise cannot cause a rainbow flash.
+      const weight=Math.min(1,Math.max(0,(Math.min(a.c,b.c)-.006)/.018));
+      let last, value;
+      function at(t) {
+        if (t<=0 || from===to) return from;
+        if (t>=1) return to;
+        if (t===last) return value;
+        const L=a.L+(b.L-a.L)*t;
+        const hue=a.h+delta*t, c=a.c+(b.c-a.c)*t;
+        const x=(a.a+(b.a-a.a)*t)*(1-weight)+Math.cos(hue)*c*weight;
+        const y=(a.b+(b.b-a.b)*t)*(1-weight)+Math.sin(hue)*c*weight;
+        value=paletteRGB(L,x,y);
+        last=t;
+        return value;
+      }
+      pairs.set(key,at);
+      return at;
+    };
+  }
+  function paletteByte(x) {
+    return Math.round(255*Math.max(0,Math.min(1,x<=.0031308 ? 12.92*x : 1.055*x**(1/2.4)-.055)));
+  }
+  function paletteRGB(L,a,b) {
+    // When the arc leaves sRGB, reduce only chroma, keeping hue and lightness.
+    const dl=.3963377774*a+.2158037573*b;
+    const dm=-.1055613458*a-.0638541728*b;
+    const ds=-.0894841775*a-1.291485548*b;
+    let low=0, high=1, scale=1, r=L**3, g=r, blue=r;
+    for (let i=0;i<10;i++) {
+      const l=(L+dl*scale)**3, m=(L+dm*scale)**3, s=(L+ds*scale)**3;
+      const x=4.0767416621*l-3.3077115913*m+.2309699292*s;
+      const y=-1.2684380046*l+2.6097574011*m-.3413193965*s;
+      const z=-.0041960863*l-.7034186147*m+1.707614701*s;
+      if (Math.min(x,y,z)>=-1e-7 && Math.max(x,y,z)<=1.0000001) {
+        r=x; g=y; blue=z;
+        if (i===0) break;
+        low=scale;
+      } else high=scale;
+      scale=(low+high)*.5;
+    }
+    return (paletteByte(r)<<16)|(paletteByte(g)<<8)|paletteByte(blue);
+  }
+
   // Compile the end palette once. Reuse the current stylesheet while the
   // token order and contrast polarity stay compatible. Rebuild on layout
   // changes or a light/dark switch, where intermediate contrast matters.
-  function palettePlan(target) {
+  function palettePlan(target,arc) {
     const end=themeForColors(target), start=visualTheme();
     if (['background','panel','player','gradientEnd'].some(k=>
         (luminance(start[k])>.18)!==(luminance(end[k])>.18))) return null;
@@ -4782,7 +4850,7 @@
       if (a===b) continue;
       const x=parse(a),y=parse(b);
       if (!x.length || x.length!==y.length || x[3]!==y[3]) return null;
-      moves.push([i,pack(x),pack(y),x[3]]);
+      moves.push([i,arc(pack(x),pack(y)),x[3]]);
     }
     return {theme,cover,css,values:lastPaint.slice(),moves};
   }
@@ -4801,8 +4869,8 @@
     if (!colorOnly) root.setAttribute('data-ymc-active', active ? 'yes' : 'no');
     if (plan && active && plan.theme===theme && plan.cover===cover && plan.css===sheetCache.get(baseStyle)) {
       paintValues=plan.values.slice();
-      for (const [i,a,b,alpha] of plan.moves) {
-        const c=blendRGB(a,b,fraction);
+      for (const [i,at,alpha] of plan.moves) {
+        const c=at(fraction);
         paintValues[i]=alpha===undefined ? hexRGB(c) : 'rgba('+(c>>>16)+','+(c>>8&255)+','+(c&255)+','+alpha+')';
       }
     } else setSheet(baseStyle, active ? makeStyles(styledTheme, cover, portraitBackground, shadow ? paintToken : literal) : '');
@@ -4935,6 +5003,14 @@
     clearTimeout(persistTimer);
     if (immediate) persist();
     else persistTimer = setTimeout(persist, 220);
+    // Dragging the FPS control changes only the next paint deadline. Avoid
+    // rebuilding the stylesheet and synchronizing every slider on input.
+    if (shadow && historyKey==='smartTransitionFps') {
+      shadow.querySelector('[data-number="smartTransitionFps"]').value=theme.smartTransitionFps;
+      syncHistoryButtons();
+      syncSettingsTools?.();
+      return;
+    }
     apply();
     if (shadow) {
       syncControls(sync);
@@ -6135,7 +6211,7 @@
       b.frame=undefined;
       if (document.hidden || scrolling || !patternLayer.isConnected) { b.last=0; return; }
       const elapsed=now-b.last;
-      if (!b.last || elapsed>=(secondary ? 64 : now<editorBusyUntil || paletteTimer!==undefined ? 48 : 31)) {
+      if (!b.last || elapsed>=(secondary ? 64 : now<editorBusyUntil || paletteFrame!==undefined ? 48 : 31)) {
         b.elapsed+=b.last ? Math.min(100,elapsed) : 0;
         b.last=now;
         drawPatternBatch(b,now);
@@ -6828,6 +6904,9 @@
     const {canvas,ctx}=paletteSurface;
     const ratio=256/Math.max(1,innerWidth,innerHeight);
     const w=Math.max(1,Math.round(innerWidth*ratio)), h=Math.max(1,Math.round(innerHeight*ratio));
+    const paint=[w,h,t.mode,t.background,t.gradientEnd,t.gradientAngle].join('/');
+    if (paint===paletteSurface.paint) return true;
+    paletteSurface.paint=paint;
     if (canvas.width!==w || canvas.height!==h) {canvas.width=w;canvas.height=h;}
     if (t.mode==='solid') ctx.fillStyle=t.background;
     else {
@@ -6863,14 +6942,27 @@
     const duration = trackChange && !reducedMotion() && !document.hidden && isStyled() ? theme.smartTransition : 0;
     const from = dynamicColors || smartBaseColors();
     const fields = COLORS.filter(key => from[key] !== target[key]);
-    let start = performance.now(), suspendedAt, plan, commitAt=0;
-    const startedTheme=theme;
-    const separateGradient=smartOwnsBackdrop(theme) && !theme.customCss && !theme.addonEnabled &&
-      !(theme.motionEnabled && theme.motionBackground) &&
-      fields.some(key=>key==='background' || key==='gradientEnd');
-    function paintStep() {
-      const now = performance.now();
-      if ((scrolling || now<editorBusyUntil) && duration && !document.hidden && isStyled()) {
+    const arc=paletteArcs();
+    const paths=duration ? fields.map(key=>[key,arc(parseInt(from[key].slice(1),16),parseInt(target[key].slice(1),16))]) : [];
+    let start=performance.now(), suspendedAt, plan, commitAt=0;
+    let lastStep=start, nextPaint=0, interval=0;
+    const changesBackdrop=fields.some(key=>key==='background' || key==='gradientEnd');
+    function paintStep(now=performance.now()) {
+      // The background follows the display clock without a competing timeout.
+      // Keep inherited CSS writes on their own slower schedule.
+      now=Math.max(start,now);
+      // Read the limit live. The display supplies at most one frame per refresh.
+      // Keep time-based easing even after a rate change or a missed frame.
+      const period=1000/(secondary ? 15 : theme.smartTransitionFps);
+      if (interval!==period) {
+        if (interval) nextPaint=lastStep+period;
+        interval=period;
+      }
+      if (now+Math.min(.8,interval*.08)<nextPaint && now<start+duration) {
+        paletteFrame=requestAnimationFrame(paintStep);
+        return;
+      }
+      if (scrolling && duration && !document.hidden && isStyled()) {
         suspendedAt ??= now;
         paletteTimer=setTimeout(paintStep,145);
         return;
@@ -6883,26 +6975,27 @@
       const eased = (1-Math.cos(progress*Math.PI))/2;
       if (progress === 1 || document.hidden || !isStyled()) {
         dynamicColors = target;
-        paletteTimer = undefined;
+        paletteTimer=paletteFrame=undefined;
       } else {
-        if (plan===undefined && dynamicColors) plan=palettePlan(target);
+        if (plan===undefined && dynamicColors) plan=palettePlan(target,arc);
         dynamicColors = {...from};
-        for (const key of fields) dynamicColors[key] = mixHex(from[key],target[key],eased);
+        for (const [key,at] of paths) dynamicColors[key]=hexRGB(at(eased));
       }
       const finished=dynamicColors===target;
-      const smooth=!finished && separateGradient && startedTheme===theme && !lyricsStage &&
+      const smooth=!finished && changesBackdrop && !lyricsStage && smartOwnsBackdrop(theme) &&
+        !theme.customCss && !theme.addonEnabled && !(theme.motionEnabled && theme.motionBackground) &&
         paintPaletteSurface(visualTheme());
       if (!smooth) clearPaletteSurface();
       if (finished || now>=commitAt) {
         apply(true,0,finished ? null : plan,eased);
         // Inherited custom properties invalidate the whole playlist. Limit
         // those passes independently of the background and spectrum.
-        commitAt=now+(secondary ? 200 : smooth ? 132 : 85);
+        commitAt=now+(secondary ? 200 : smooth ? 146 : 96);
       }
       if (!finished) {
-        const cost=performance.now()-now;
-        const interval=secondary ? 67 : smooth ? 32 : 42;
-        paletteTimer=setTimeout(()=>{paletteFrame=requestAnimationFrame(paintStep)},Math.max(interval-cost-8,cost*3));
+        lastStep=now;
+        nextPaint=frameDeadline(now,nextPaint,interval);
+        paletteFrame=requestAnimationFrame(paintStep);
       }
     }
     paintStep();
@@ -7062,7 +7155,12 @@
   let spectrumPreferred, spectrumSource, spectrumRetryAt = 0, spectrumFailures = 0;
   let rejectedNative = new WeakSet();
   let spectrumSignal = 'idle', overlaySpectrum = false;
-  let lastSpectrumFrame = 0;
+  let lastSpectrumFrame = 0, nextSpectrumFrame = 0, spectrumInterval = 0;
+  // Retain sub-frame remainder on 75/90/144 Hz displays without drawing
+  // a burst of catch-up frames after a long task or a tab suspension.
+  function frameDeadline(now,deadline,interval) {
+    return (!deadline || now-deadline>=interval ? now : deadline)+interval;
+  }
   const spectrumSurfaces = new WeakMap();
   const spectrumLevels = new Float32Array(120);
   const spectrumPeaks = new Float32Array(120);
@@ -7681,15 +7779,22 @@
       spectrumSignal = 'idle';
       return;
     }
-    const busy=scrolling || now<editorBusyUntil || activeDialog==='editor' && editorTab==='library';
-    // Fast audio envelopes do not require a full-window repaint per vsync.
+    // A track change must not change the equalizer cadence. Throttle only
+    // auxiliary effects during editor work, never an active spectrum.
     const page=background && theme.spectrumPlacement==='page';
-    const limitMs = busy ? 64 : secondary ? 54 : paletteTimer!==undefined && page ? 48 : activeDialog==='editor' ? 32 :
-      page || overlay ? 31 : background || preview ? 15 : 28;
-    if (now - lastSpectrumFrame < limitMs) {
+    const busy=scrolling || !background && !overlay && (now<editorBusyUntil || activeDialog==='editor' && editorTab==='library');
+    const fps=busy ? 15 : secondary ? 18 : page || overlay || activeDialog==='editor' ? 30 :
+      background || preview ? 60 : 36;
+    const interval=1000/fps;
+    if (spectrumInterval!==interval) {
+      spectrumInterval=interval;
+      nextSpectrumFrame=lastSpectrumFrame+interval;
+    }
+    if (now+.8 < nextSpectrumFrame) {
       spectrumFrame = requestAnimationFrame(spectrumTick);
       return;
     }
+    nextSpectrumFrame=frameDeadline(now,nextSpectrumFrame,interval);
     if (now >= spectrumCheckAt) {
       spectrumCheckAt = now + (spectrumInput?.heard && !spectrumInput.media.paused ? 450 : 120);
       if (isStyled()) spectrumConnection = syncSpectrumInput(now,visual ? null : lyricView?.analyseMedia);
@@ -7876,6 +7981,22 @@
     #ymc-pick-surface{position:fixed;inset:0 var(--ymc-dock) 0 0;pointer-events:auto;cursor:crosshair;-webkit-app-region:no-drag;touch-action:none}
     #ymc-pick-outline{position:fixed;pointer-events:none;outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
     #ymc-editor[data-pick-filter] :is(#ymc-guide-offer,#ymc-shop-nav,[data-pick-omit]){display:none!important}
+    .pick-caption{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+    #ymc-pick-hint{margin:8px 0 2px}
+    #ymc-pick-related{font-size:12px;padding:5px 8px;margin-top:6px}
+    [data-pick-focus]{position:relative;isolation:isolate;border-radius:9px;
+      --pick-ink:color-mix(in oklab,var(--accent) 72%,var(--fg));
+      background:color-mix(in srgb,var(--accent) 8%,transparent);
+      box-shadow:0 0 14px color-mix(in srgb,var(--accent) 16%,transparent)}
+    [data-pick-focus]::after{content:"";position:absolute;inset:-3px;border-radius:12px;pointer-events:none;z-index:1;
+      padding:2px;background:linear-gradient(112deg,var(--pick-ink) 10%,var(--accent) 31%,
+        color-mix(in oklab,var(--fg) 83%,var(--accent)) 48%,var(--pick-ink) 65%,var(--accent) 92%) 0% 50% / 245% 100%;
+      mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
+    @media(prefers-reduced-motion:no-preference){
+      [data-pick-focus]::after{animation:ymc-setting-glint 1.65s ease-in-out 2 alternate}
+      @keyframes ymc-setting-glint{to{background-position:100% 50%}}
+    }
+    @media(forced-colors:active){[data-pick-focus]{outline:2px solid Highlight;outline-offset:2px}}
 
     #ymc-editor{position:fixed;inset:0 0 0 auto;width:var(--ymc-dock);pointer-events:auto;display:flex;flex-direction:column;-webkit-app-region:no-drag}
     .panel{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);border-left:1px solid var(--border);padding:0 clamp(10px,2vw,20px) 24px}
@@ -8031,6 +8152,8 @@
     .playlist-preview-controls [data-selected]{box-shadow:inset 0 0 0 1px var(--playlist-selected)}
     .playlist-preview-search{border-radius:var(--playlist-search-round);padding:5px 9px;background:var(--playlist-search);color:var(--playlist-search-ink);font-size:11px}
     .swatches{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
+    #ymc-smart-groups .range-value input{width:62px}
+    #ymc-smart-groups h4{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--border);font-size:13px}
     .smart-group+.smart-group{border-top:1px solid var(--border)}
     #ymc-contrast-issues{padding-inline-start:18px;margin-block:6px}
     #ymc-palette-variants .btn{padding:4px 7px;font-size:11px}
@@ -8235,7 +8358,9 @@
             <button id="ymc-compare" class="btn" aria-pressed="false" title="Сравнить свою тему со штатным оформлением">Оригинал</button>
           </div>
           <div id="ymc-settings-results" class="settings-results" hidden></div>
-          <p id="ymc-pick-hint" class="muted" role="status" hidden></p>
+          <div class="pick-caption"><p id="ymc-pick-hint" class="muted" role="status" hidden></p>
+            <button type="button" class="btn" id="ymc-pick-related" aria-expanded="false" hidden>Связанные настройки</button>
+          </div>
           <div id="ymc-preview-toolbar" class="preview-toolbar" hidden>
             <p id="ymc-preview-message" class="muted" role="status"></p>
             <button id="ymc-preview-apply" class="btn primary" type="button">Применить</button>
@@ -8315,8 +8440,11 @@
             }).map(([role, label]) => `<span data-role="${role}">${label}<code></code></span>`).join('')}</div>
             <details id="ymc-smart-groups" class="settings-more"><summary>Переход и отдельные цвета</summary>
               ${range('smartTransition', 'Длительность перехода')}
-              <p class="muted">Каждая включённая группа закрывает свои ручные настройки. Чтобы вернуть их, выключите группу или поставьте её силу на 0%. Ваши прежние значения сохраняются.</p>
-              <p class="muted">Автоцвет эквалайзера — один оттенок обложки с плавным изменением яркости. Для своих трёх цветов отключите группу «Эквалайзер» здесь и выберите цвета в карточке эквалайзера.</p>
+              ${range('smartTransitionFps', 'Частота кадров перехода')}
+              <p class="muted">15–500 FPS, по умолчанию 30. Предел задаёт частота экрана, в неактивном окне — 15 FPS. Чем выше частота, тем больше нагрузка. Эквалайзер работает независимо.</p>
+              <h4>Цвета по обложке</h4>
+              <p class="muted">Чтобы вернуть свои цвета, выключите нужную группу или поставьте её силу на 0%. Ручные настройки сохранятся.</p>
+              <p class="muted">Эквалайзер берёт один оттенок обложки и меняет его яркость. Для трёх своих цветов отключите группу «Эквалайзер».</p>
               ${Object.entries(SMART_GROUPS).map(([key, { label }]) => `<div class="smart-group">
                 ${check(key, label)}${whenAvailable(key + 'Amount', key, range(key + 'Amount', 'Сила · ' + label.toLowerCase()))}
               </div>`).join('')}
@@ -9405,7 +9533,7 @@
       lyricInk:!t.lyricCustomColors,lyricSungInk:!t.lyricCustomColors,lyricAccentInk:!t.lyricCustomColors,
       waveLyricInk:t.waveLyricsSame||!t.waveLyricCustomColors,waveLyricSungInk:t.waveLyricsSame||!t.waveLyricCustomColors,
       waveLyricAccentInk:t.waveLyricsSame||!t.waveLyricCustomColors,
-      smartTransition: !t.smartTheme, smartStrength: !t.smartTheme, smartPaletteStyle: !t.smartTheme,
+      smartTransition: !t.smartTheme, smartTransitionFps: !t.smartTheme, smartStrength: !t.smartTheme, smartPaletteStyle: !t.smartTheme,
       motionDuration: !t.motionEnabled, motionCurve: !t.motionEnabled,
       motionCards: !t.motionEnabled, motionCardScale: !t.motionEnabled || !t.motionCards,
       motionCardLift: !t.motionEnabled || !t.motionCards,
@@ -9634,15 +9762,35 @@
       pick.setAttribute('aria-pressed','false');
     };
     const openedForPick=new Set();
+    const related=$('ymc-pick-related');
+    let selection, highlighted;
+    function highlightSetting(control) {
+      highlighted?.removeAttribute('data-pick-focus');
+      highlighted=control?.closest('details.settings-more,.line,label,li[data-nav-key]') || null;
+      if (control?.matches('[data-prop^="wave"][data-prop$="Custom"]')) {
+        highlighted=control.closest('details.settings-more') || highlighted;
+      }
+      if (highlighted?.classList.contains('section-switch')) highlighted=highlighted.closest('.settings-heading');
+      highlighted?.setAttribute('data-pick-focus','');
+      return highlighted;
+    }
     function restorePickRows() {
+      highlightSetting(null);
       for (const row of shadow.querySelectorAll('[data-pick-omit]')) row.removeAttribute('data-pick-omit');
       for (const details of openedForPick) details.open=false;
       openedForPick.clear();
     }
-    const resetPick = () => { endPick(); restorePickRows(); pickedSections=null; clear.hidden=hint.hidden=true; render(); };
+    const resetPick = () => {
+      endPick();
+      restorePickRows();
+      pickedSections=selection=null;
+      related.hidden=clear.hidden=hint.hidden=true;
+      render();
+    };
     pick.onclick = () => {
       if (picking) return resetPick();
       picking = true;
+      related.hidden=true;
       surface.hidden = clear.hidden = hint.hidden = false;
       hint.textContent = 'Наведите прицел на элемент Яндекс Музыки и нажмите. Esc — отмена.';
       pick.setAttribute('aria-pressed','true');
@@ -9652,10 +9800,13 @@
       [NAV_AVATAR + ',' + NAV_ENTRY + ',[data-ymc-nav-cell]','home-sidebar'],
       ['[data-test-id="MAIN_PAGE_ENTRY_POINT_BUTTON"],[class*="MainPageEntryPointButton_root__"],[class*="NotificationsInitializer_notificationContainer__"]','home-badges'],
       ['[data-test-id="SYNC_LYRICS_LINE"]','full-lyrics'],[SELECTOR.fullscreen,'full-stage full-lyrics'],
-      [PORTRAIT,'home-portrait home-hero home-builder'],[SELECTOR.vibeArtist,'home-hero home-builder'],
-      ['[data-ymc-wave-clock]','home-clock home-builder'],[coverBlock,'home-track home-builder'],
-      [VIBE_TRANSPORT,'home-buttons home-visibility home-track home-builder'],[SELECTOR.vibeWheel,'home-wave home-builder'],
-      [SELECTOR.sidebar,'home-sidebar'],[SELECTOR.navigation,'playlists-navigation'],[SELECTOR.liked,'theme-heart'],
+      [PORTRAIT,'home-portrait home-hero home-builder','portraitEffect'],[SELECTOR.vibeArtist,'home-track home-hero home-builder','showArtistName'],
+      ['[data-ymc-wave-clock]','home-clock home-builder','waveClock'],[coverBlock,'home-track home-builder'],
+      [VIBE_TRANSPORT,'home-buttons home-visibility home-track home-builder','hideVibeControls'],[SELECTOR.vibeWheel,'home-wave home-builder','showVibeWheel'],
+      [SELECTOR.sidebar,'home-sidebar'],[SELECTOR.navigation,'playlists-navigation','navigationCustom'],[SELECTOR.liked,'theme-heart','likedCustom'],
+      [SELECTOR.playlistPlay,'playlists-buttons','playlistPrimary'],[SELECTOR.playlistSecondary,'playlists-buttons','playlistSecondary'],
+      [PLAYLIST_FILTER,'playlists-buttons','playlistFilter'],[SELECTOR.playlistCover,'playlists-details','playlistCoverCustom'],
+      [SELECTOR.playlistSearch,'playlists-details','playlistSearchCustom'],
       [VIBE_TRACK_NAME + ',' + VIBE_TIMECODE,'home-track'],[VIBE_HERO,'home-hero home-builder'],
       [SELECTOR.player,'player-buttons player-layout theme-bar theme-surfaces theme-spectrum'],
       [SELECTOR.vibe,'home-animation home-builder home-hero'],[PLAYLIST,'playlists-gradient playlists-buttons playlists-details'],
@@ -9673,7 +9824,7 @@
     function waveTarget(node) {
       if (!node.closest(VIBE_HERO+','+VIBE_TRANSPORT)) return;
       const offset=node.closest('.ymc-lyrics-offset');
-      if (offset) return {node:offset.querySelector('summary'),label:'Смещение текста',ids:['home-lyrics','full-lyrics'],
+      if (offset) return {node:offset.querySelector('summary'),label:'Смещение текста',focus:'waveOffsetButtonSame',ids:['home-lyrics','full-lyrics'],
         fields:{'home-lyrics':['waveOffsetButtonSame','waveLyricOffsetButton'],'full-lyrics':['lyricOffsetButton']}};
       if (node.closest('[data-ymc-wave-lyrics]')) return {node:node.closest('[data-ymc-wave-lyrics]'),label:'Текст трека',ids:textSections,fields:{'full-lyrics':sharedLyrics}};
       const button=node.closest('button,[role="button"]') || node.closest(VIBE_VISIBILITY.hideVibeVolume);
@@ -9685,22 +9836,47 @@
           if (key==='Like') ids.push('theme-heart');
           if (key==='Play') ids.push('theme-surfaces');
           if (key==='Lyrics') ids.push(...textSections);
+          const own=['Custom','Fill','Opacity','Blur','Round'].map(suffix=>'wave'+key+suffix);
+          const visibility=key==='Lyrics' ? 'hideWaveLyricsWithoutText' : 'hideVibe'+key;
+          const direct={'home-buttons':own,'home-visibility':[visibility]};
           const fields={
             'theme-surfaces':['glowIntensity'],
-            'home-buttons':['customVibeIcons',key==='Play' ? 'vibeTransport' : 'vibeIcon',
-              'customVibeButtons',key==='Play' ? 'vibePlayFill' : 'vibeFill','vibeHover','vibeButtonRound','vibeControlsOpacity',
-              ...['Custom','Fill','Opacity','Blur','Round'].map(suffix=>'wave'+key+suffix)],
-            'home-visibility':['hideVibeControls','hideVibe'+key]
+            'home-buttons':['customVibeIcons',['Play','Next','Previous'].includes(key) ? 'vibeTransport' : 'vibeIcon',
+              'customVibeButtons',key==='Play' ? 'vibePlayFill' : 'vibeFill','vibeHover','vibeButtonRound','vibeControlsOpacity',...own],
+            'home-visibility':['hideVibeControls',visibility]
           };
-          if (key==='Lyrics') fields['full-lyrics']=sharedLyrics;
-          return {node:button,label:waveButtonLabels[key],ids,fields};
+          if (key==='Lyrics') {
+            fields['full-lyrics']=sharedLyrics;
+            direct['home-lyrics']=['waveLyricsButton'];
+          }
+          return {node:button,label:waveButtonLabels[key],ids,fields,direct,focus:own[0]};
         }
       }
       for (const [part,shared] of trackParts) {
         const [label,selector,field]=HOME_BLOCKS[part];
         const target=node.closest(selector);
-        if (target) return {node:target,label,ids:['home-track','home-builder'],fields:{'home-track':[field,...shared]}};
+        if (target) return {node:target,label,focus:field,ids:['home-track','home-builder'],fields:{'home-track':[field,...shared]}};
       }
+    }
+    const barParts=Object.entries(BAR_VISIBILITY);
+    const barStyle=['barButtonsCustom','barButtonFill','barButtonText','barButtonHover','barButtonOpacity','barButtonRound'];
+    function playerTarget(node) {
+      if (!node.closest(SELECTOR.player)) return;
+      for (const [field,selector] of barParts) {
+        const part=node.closest(selector);
+        if (!part) continue;
+        const text=$('p-'+field).labels[0].textContent.replace(/^Скрыть /,'');
+        const fields={'player-buttons':[field,...barStyle]};
+        return {node:part,label:'Нижний плеер · '+text,focus:field,ids:['player-buttons','player-layout'],
+          fields,direct:{'player-buttons':[field]}};
+      }
+      const button=node.closest('button,[role=button]');
+      if (!button) return;
+      if (button.matches(SELECTOR.liked) || button.querySelector(SELECTOR.liked) || button.matches(VIBE_VISIBILITY.hideVibeLike)) {
+        return {node:button,label:'Нравится',ids:['theme-heart'],focus:'likedCustom'};
+      }
+      return {node:button,label:'Кнопки нижнего плеера',focus:'barButtonsCustom',
+        ids:['player-buttons'],fields:{'player-buttons':barStyle}};
     }
     function filterPickRows(fields={}) {
       restorePickRows();
@@ -9721,11 +9897,11 @@
     const pickTarget = event => {
       for (let node of document.elementsFromPoint(event.clientX,event.clientY)) {
         if (node === host || node === document.body || node === document.documentElement) continue;
-        const target=waveTarget(node);
+        const target=waveTarget(node) || playerTarget(node);
         if (target) return target;
         for (let parent = node; parent && parent !== document.body; parent = parent.parentElement) {
           const group = groups.find(([selector]) => parent.matches(selector));
-          if (group) return {node:parent, ids:group[1].split(' ')};
+          if (group) return {node:parent, ids:group[1].split(' '),focus:group[2]};
         }
       }
       return {node:null, ids:['theme-smart','theme-background','theme-pattern']};
@@ -9740,18 +9916,42 @@
       setText(hint, label || ids.map(id => $('ymc-'+id)?.dataset.sectionTitle).filter(Boolean).join(' · '));
     };
     surface.onpointerleave = () => { outline.hidden = true; };
-    surface.onclick = event => {
-      const {ids,label,fields} = pickTarget(event);
-      search.value='';
-      changed.setAttribute('aria-pressed','false');
-      pickedSections = new Set(ids.map(id=>'ymc-'+id));
-      filterPickRows(fields);
-      endPick(); render();
+    function displayPick(expanded) {
+      const {ids,label,fields,direct,focus}=selection;
+      const only=direct && !expanded;
+      pickedSections=new Set((only ? Object.keys(direct) : ids).map(id=>'ymc-'+id));
+      filterPickRows(only ? direct : fields);
+      render();
       if (pickedSections.has('ymc-home-sidebar')) syncSidebar(desktopNavbar(), Boolean(document.fullscreenElement));
       for (const section of shadow.querySelectorAll('[data-picked]')) setSettingsSection(section, true, true);
-      $('ymc-editor').querySelector('.panel').scrollTop = 0;
-      setText(hint,(label || 'Настройки выбранного элемента')+' · × — показать все');
+      related.hidden=!direct;
+      related.setAttribute('aria-expanded',String(expanded));
+      setText(related,expanded ? 'Только выбранное' : 'Связанные настройки');
+      setText(hint,label || 'Настройки выбранного элемента');
+      let control=focus && shadow.querySelector('[data-prop="'+focus+'"]');
+      if (selection.navKey) control=[...$('ymc-sidebar-items').children].find(row=>row.dataset.navKey===selection.navKey);
+      // If the field is locked behind a switch, guide the user to the
+      // visible prerequisite. Do not silently enable extra customization.
+      for (let parent=control?.parentElement;parent;parent=parent.parentElement) {
+        if (parent.inert && parent.dataset.enable) control=shadow.querySelector('[data-prop="'+parent.dataset.enable+'"]') || control;
+      }
+      const target=highlightSetting(control);
+      if (target?.getClientRects().length) scrollToSetting(target);
+      else editorPanel().scrollTop=0;
+    }
+    surface.onclick = event => {
+      const {node,...target}=pickTarget(event);
+      if (target.ids.includes('home-sidebar') && node) {
+        const nav=node.closest(SELECTOR.sidebar);
+        target.navKey=node.closest(NAV_AVATAR) ? 'profile-avatar' : nav && discoverNav(nav).find(item=>item.node.contains(node))?.key;
+      }
+      selection=target;
+      search.value='';
+      changed.setAttribute('aria-pressed','false');
+      endPick();
+      displayPick(false);
     };
+    related.onclick=()=>displayPick(related.getAttribute('aria-expanded')!=='true');
     window.addEventListener('keydown',e=>{ if (e.key==='Escape' && (picking || pickedSections)) {e.preventDefault();e.stopImmediatePropagation();resetPick();} },true);
     const resetButtons = [];
     const sections=shadow.querySelectorAll('[data-pane] section[id]');
@@ -9769,7 +9969,7 @@
         const name = control.dataset.find || labelText || control.getAttribute('aria-label') || control.textContent.trim();
         const context = `${PANES[mainPane(pane)][0]} · ${title}`;
         index.push({ section, control, pane, heading, name, context, key: settingKey(control),
-          searchable: normalizeSearch([name, context, settingAliases[section.id]].join(' ')) });
+          searchable: normalizeSearch([name, context, settingAliases[section.id], RANGES[settingKey(control)]?.[2]].join(' ')) });
       }
       if (!keys.length) continue;
       const button = document.createElement('button');
@@ -10140,6 +10340,12 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.15.8', notes:[
+      'Умная тема меняет оттенки по короткой дуге цветового круга. При переходе между яркими обложками промежуточные цвета остаются насыщенными.',
+      'Для перехода «Спектр» в разделе «Умная тема по обложке» можно выбрать от 15 до 500 FPS. По умолчанию 30 FPS.',
+      'Фоновый эквалайзер сохраняет частоту отрисовки при смене палитры.',
+      'Прицел выделяет выбранную настройку рамкой в цвет темы. Общие параметры кнопок «Моей волны» можно раскрыть через «Связанные настройки».'
+    ], steps:['ymc-theme-smart','ymc-home-buttons'] },
     { version:'0.15.7', notes:[
       'В разделе «Главная → Видимость кнопок» можно скрывать кнопку текста у треков без слов. Учитываются Яндекс Музыка, импортированные файлы и другие источники.',
       'Умная тема плавно меняет фон, реже пересчитывает цвета всего окна и сохраняет фильтр портрета между треками.',

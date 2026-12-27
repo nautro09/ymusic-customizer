@@ -5,6 +5,8 @@ const {chromium} = require('playwright');
 
 async function check(browser, platform) {
   const page = await browser.newPage({viewport:{width:1480,height:840}});
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(platform=>Object.defineProperty(navigator,'platform',{value:platform==='windows'?'Win32':'MacIntel'}),platform);
   const errors = [];
   page.on('pageerror', error=>errors.push(error.message));
   await page.goto(pathToFileURL(path.resolve(__dirname,'..',platform,'demo.html')).href);
@@ -49,6 +51,21 @@ async function check(browser, platform) {
     await pick(key==='Lyrics' ? '[data-ymc-wave-lyrics-button]' : '#'+key);
     const visible=await ui.locator('#ymc-home-buttons details:visible [data-prop$=Custom]').evaluateAll(nodes=>nodes.map(el=>el.dataset.prop));
     assert.deepEqual(visible,['wave'+key+'Custom']);
+    const focus=ui.locator('[data-pick-focus]');
+    assert.equal(await focus.count(),1);
+    assert(await focus.locator('#p-wave'+key+'Custom').isVisible());
+    assert(await ui.locator('#p-vibeControlsOpacity').isHidden());
+    assert(await ui.locator('#ymc-home-builder').isHidden());
+    assert(await ui.locator('#p-hideVibeControls').isHidden());
+    assert.equal(await focus.evaluate(el=>getComputedStyle(el,'::after').pointerEvents),'none');
+    assert.equal(await focus.evaluate(el=>getComputedStyle(el,'::after').maskComposite.split(',')[0]),'exclude');
+    if(key==='Lyrics') assert(await ui.locator('#p-hideWaveLyricsWithoutText').isVisible());
+    if (key==='Previous' && process.env.YMC_PICK_PREVIEW) {
+      await page.waitForTimeout(380);
+      await ui.locator('#ymc-editor').screenshot({path:process.env.YMC_PICK_PREVIEW+platform+'.png'});
+    }
+    await ui.locator('#ymc-pick-related').click();
+    assert(await focus.locator('#p-wave'+key+'Custom').isVisible());
     assert(await ui.locator('#p-vibeControlsOpacity').isVisible());
     assert(await ui.locator(key==='Lyrics' ? '#p-waveLyricsButton' : '#p-hideVibe'+key).isVisible(),key);
     assert.equal(await ui.locator('#ymc-theme-heart').isVisible(),key==='Like');
@@ -76,8 +93,18 @@ async function check(browser, platform) {
   await pick('#Time');
   assert(await ui.locator('#p-showWaveTrackArtist').isHidden());
   assert(await ui.locator('#p-showWaveTime').isVisible());
+  assert(await ui.locator('[data-pick-focus] #p-showWaveTime').isVisible());
+  await page.evaluate(()=>document.querySelector('[data-test-id=VIBE_PAGE]').remove());
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const queue=page.locator('[data-test-id=PLAYERBAR_DESKTOP_PLAY_QUEUE_BUTTON]');
+  const box=await queue.boundingBox();
+  await ui.locator('#ymc-pick-setting').click();
+  await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+  assert(await ui.locator('[data-pick-focus] #p-hideBarQueue').isVisible());
+  assert(await ui.locator('#p-hideBarArtist').isHidden());
+  assert.equal(await ui.locator('[data-pick-focus]').evaluate(el=>getComputedStyle(el,'::after').animationName),'none');
   await page.keyboard.press('Escape');
-  assert.equal(await ui.locator('[data-pick-omit],[data-picked]').count(),0);
+  assert.equal(await ui.locator('[data-pick-omit],[data-picked],[data-pick-focus]').count(),0);
   await page.evaluate(()=>YMusicCustomizer.update({lyricPauseDots:true}));
   await page.reload();
   await page.waitForFunction(()=>window.YMusicCustomizer);
