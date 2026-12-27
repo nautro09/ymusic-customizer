@@ -106,6 +106,7 @@
         scheduleBadges();
     }
     function save() {
+        if (!settings.enabled) trimFiles();
         syncQueue();
         localStorage.setItem(key, JSON.stringify(settings));
         changed();
@@ -301,6 +302,7 @@
             document.querySelectorAll('[data-ymc-version]').forEach(item => item.remove());
             document.querySelectorAll('[data-ymc-fckcensor-track]').forEach(el => el.removeAttribute('data-ymc-fckcensor-track'));
             for (const url of files.keys()) URL.revokeObjectURL(url);
+            files.clear();
             localStorage.removeItem(key);
             localStorage.removeItem(tasteKey);
             localStorage.removeItem(listsKey);

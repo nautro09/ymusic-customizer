@@ -1644,7 +1644,7 @@
     w.frame=undefined;
     if (document.hidden || w.outside || !w.canvas.isConnected || reducedMotion()) return;
     const elapsed=now-w.last;
-    if (elapsed >= (secondary || scrolling || now<editorBusyUntil ? 65 : activeDialog==='editor' ? 42 : 31)) {
+    if (elapsed >= (secondary || scrolling || now<editorBusyUntil ? 65 : activeDialog==='editor' || paletteTimer!==undefined ? 42 : 31)) {
       w.phase+=Math.min(100,elapsed)*.00115;
       w.last=now;
       drawFluidWave(w);
@@ -5689,7 +5689,16 @@
     }
   }
 
-  let themeCheckpoint;
+  let themeCheckpoint,presetFrame;
+  function applyPreset(settings,previous) {
+    const editor=$('ymc-editor');
+    editor.setAttribute('data-applying-preset','');
+    cancelAnimationFrame(presetFrame);
+    presetFrame=requestAnimationFrame(()=>{
+      presetFrame=requestAnimationFrame(()=>editor.removeAttribute('data-applying-preset'));
+    });
+    setTheme(settings,{previous});
+  }
   async function applyLibraryTheme(record) {
     if (!record) return;
     const settings = sanitizeTheme(record.settings);
@@ -5698,10 +5707,11 @@
     const previous = snapshot();
     if (sameTheme(settings, previous.settings) && previous.background === record.background) return;
     const checkpoint = { previous, applied: settings };
+    editorBusyUntil=Math.max(editorBusyUntil,performance.now()+240);
     await localStorageRequest('backgrounds', 'readwrite', store => store.put(checkpoint,'before-preset'));
     if (!await changeVibeMedia(record.background, false, { history: false, deferPaint:true })) return;
     themeCheckpoint = checkpoint;
-    setTheme(settings, { previous });
+    applyPreset(settings,previous);
     notice('Применена тема «' + record.name + '».');
   }
 
@@ -6124,7 +6134,7 @@
       b.frame=undefined;
       if (document.hidden || scrolling || !patternLayer.isConnected) { b.last=0; return; }
       const elapsed=now-b.last;
-      if (!b.last || elapsed>=(secondary ? 64 : now<editorBusyUntil ? 48 : 31)) {
+      if (!b.last || elapsed>=(secondary ? 64 : now<editorBusyUntil || paletteTimer!==undefined ? 48 : 31)) {
         b.elapsed+=b.last ? Math.min(100,elapsed) : 0;
         b.last=now;
         drawPatternBatch(b,now);
@@ -6146,11 +6156,18 @@
       state.batch.theme=t;
       return animatePatternBatch(state.batch);
     }
-    const elapsed=state.batch?.elapsed || 0;
-    releasePatternBatch(surface,state);
-    const b=state.batch={key,marks:state.marks,width:state.width,height:state.height,theme:t,
-      beat:state.beat,elapsed,last:0};
-    surface.setAttribute('data-batched','pending');
+    // Geometry changes release the batch in sizePattern. A colour change
+    // can reuse both buffers and the animation clock without showing SVG
+    // planes between tracks, even if an earlier recolour is still decoding.
+    const b=state.batch ??= {marks:state.marks,width:state.width,height:state.height,
+      beat:state.beat,elapsed:0,last:0,generation:0};
+    b.theme=t;
+    b.key=key;
+    const generation=++b.generation;
+    clearTimeout(b.timer);
+    if (b.url) URL.revokeObjectURL(b.url);
+    b.url=null;
+    if (!b.canvas) surface.setAttribute('data-batched','pending');
     // Keep the static SVG visible until the rasterized artwork is ready.
     b.timer=setTimeout(()=>{
       if (state.batch!==b || !surface.isConnected) return;
@@ -6166,26 +6183,31 @@
       });
       const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'">'+parts.join('')+'</svg>';
       const image=new Image();
-      const fail=()=>{if (state.batch===b) releasePatternBatch(surface,state);};
+      const current=()=>state.batch===b && generation===b.generation;
+      const fail=()=>{if (current()) releasePatternBatch(surface,state);};
       image.onerror=fail;
       image.onload=()=>{
-        if (state.batch!==b) return;
+        if (!current()) return;
         URL.revokeObjectURL(b.url);
         b.url=null;
         if (!surface.isConnected) return fail();
         try {
-          const sheet=b.sheet=document.createElement('canvas');
-          sheet.width=sheet.height=size;
-          sheet.getContext('2d').drawImage(image,0,0);
-          const canvas=b.canvas=document.createElement('canvas');
-          const ratio=Math.min(devicePixelRatio||1,1.5,Math.sqrt(2000000/(b.width*b.height)));
-          canvas.width=Math.max(1,Math.round(b.width*ratio));
-          canvas.height=Math.max(1,Math.round(b.height*ratio));
-          b.ctx=canvas.getContext('2d');
-          b.ctx.scale(canvas.width/b.width,canvas.height/b.height);
+          const sheet=b.sheet ??= document.createElement('canvas');
+          if (sheet.width!==size || sheet.height!==size) sheet.width=sheet.height=size;
+          const draw=sheet.getContext('2d');
+          draw.clearRect(0,0,size,size);
+          draw.drawImage(image,0,0);
+          if (!b.canvas) {
+            const canvas=b.canvas=document.createElement('canvas');
+            const ratio=Math.min(devicePixelRatio||1,1.5,Math.sqrt(1800000/(b.width*b.height)));
+            canvas.width=Math.max(1,Math.round(b.width*ratio));
+            canvas.height=Math.max(1,Math.round(b.height*ratio));
+            b.ctx=canvas.getContext('2d');
+            b.ctx.scale(canvas.width/b.width,canvas.height/b.height);
+            surface.append(canvas);
+            surface.setAttribute('data-batched','ready');
+          }
           drawPatternBatch(b,performance.now());
-          surface.append(canvas);
-          surface.setAttribute('data-batched','ready');
           animatePatternBatch(b);
         } catch { fail(); }
       };
@@ -7658,10 +7680,10 @@
       spectrumSignal = 'idle';
       return;
     }
-    const busy=scrolling || now<editorBusyUntil;
+    const busy=scrolling || now<editorBusyUntil || activeDialog==='editor' && editorTab==='library';
     // Fast audio envelopes do not require a full-window repaint per vsync.
     const page=background && theme.spectrumPlacement==='page';
-    const limitMs = busy ? 64 : secondary ? 54 : activeDialog==='editor' || paletteTimer!==undefined ? 32 :
+    const limitMs = busy ? 64 : secondary ? 54 : paletteTimer!==undefined && page ? 48 : activeDialog==='editor' ? 32 :
       page || overlay ? 31 : background || preview ? 15 : 28;
     if (now - lastSpectrumFrame < limitMs) {
       spectrumFrame = requestAnimationFrame(spectrumTick);
@@ -7839,6 +7861,9 @@
     #ymc-builder-warning:empty{display:none}
     @media(prefers-reduced-motion:no-preference){
       .btn,.widget,.section-switch input{transition:background-color .18s,border-color .18s,box-shadow .18s}
+      /* Avoid starting hundreds of per-control transitions while a preset
+         already changes the whole editor palette. */
+      #ymc-editor[data-applying-preset] :is(.btn,.widget,.section-switch input){transition:none}
       input[type=range]::-webkit-slider-thumb{transition:scale .16s ease-out}
       input[type=range]:active::-webkit-slider-thumb{scale:1.12}
       [data-pane]:not([hidden]),.guide-card,#ymc-builder-tools:not([hidden]){animation:ymc-panel-enter .22s cubic-bezier(.22,1,.36,1)}
@@ -10112,6 +10137,8 @@
   ];
   const RELEASES = [
     { version:'0.15.6', notes:[
+      'Умная тема плавно меняет фон, реже пересчитывает цвета всего окна и сохраняет фильтр портрета между треками.',
+      'Магазин тем переиспользует карточки при смене пресета. Кэш аудиофайлов F_ckCensor ограничен 128 МиБ.',
       'Анимированные узоры используют один холст. При отключении фона освобождается память, занятая отрисовкой.',
       'Эквалайзер на фоне и кольца требуют меньше ресурсов на экранах с высоким масштабом.',
       'Изменение громкости и плавные переходы между треками больше не вызывают полный обход интерфейса.'
@@ -14420,7 +14447,7 @@
       const current = snapshot();
       if (!await changeVibeMedia(previous.background, false, {history:false,deferPaint:true})) return;
       themeCheckpoint = undefined;
-      setTheme(previous.settings, {previous:current});
+      applyPreset(previous.settings,current);
       await localStorageRequest('backgrounds','readwrite',store => store.delete('before-preset'));
       notice('Предыдущая тема восстановлена.');
     });

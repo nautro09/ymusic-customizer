@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const os = require('node:os');
 const { chromium } = require('playwright');
 const { unpack } = require('../shared/plugins.cjs');
-const dir = path.resolve(__dirname, '../dist/plugins-local');
+const dir = path.resolve(__dirname, process.env.YMC_TEST_PLUGIN_DIR || '../dist/plugins-local');
 const read = file => fs.readFileSync(file, 'utf8');
 const fixture = { sources: [{
   tracksStorages: [{ tracks: { 10:'https://test.invalid/song', 11:'https://test.invalid/song',

@@ -94,7 +94,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
        await sleep(250);
        const {processInfo}=await main.send('SystemInfo.getProcessInfo');
        const cpu=type=>processInfo.filter(p=>p.type===type).reduce((sum,p)=>sum+p.cpuTime,0);
-       const next={cpu:cpu('renderer'),gpu:cpu('GPU'),Timestamp:(await cdp.send('Performance.getMetrics')).metrics.find(m=>m.name==='Timestamp').value};
+       const {metrics}=await cdp.send('Performance.getMetrics');
+       const next={cpu:cpu('renderer'),gpu:cpu('GPU'),Timestamp:metrics.find(m=>m.name==='Timestamp').value};
        peak=Math.max(peak,100*(next.cpu+next.gpu-end.cpu-end.gpu)/(next.Timestamp-end.Timestamp)/cores);
        end=next;
      }
@@ -142,7 +143,25 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    }));
    await page.waitForFunction(()=>!document.querySelector('[data-ymc-gradient]') &&
      document.querySelector('#ymusic-customizer-root').shadowRoot.getElementById('ymc-smart-status').textContent.includes('#132049'));
+   // Fast skips while the expensive effects are active. A palette-only
+   // change must not reallocate the animated background for each cover.
+   await page.evaluate(()=>benchUpdate({barSpectrum:true,patternEnabled:true,patternMotion:'both',
+     patternBeatEffect:'mixed',patternDensity:66}));
+   if (!process.argv[2]) {
+     await page.waitForSelector('[data-ymc-pattern][data-batched=ready] > canvas');
+     await page.evaluate(()=>window.firstSurface=document.querySelector('[data-ymc-pattern] > canvas'));
+   }
+   await run('combined',6400,()=>page.evaluate(()=>{
+     coverChange(0);
+     [2,3,1,2,0].forEach((index,i)=>setTimeout(()=>coverChange(index),[500,950,1270,2400,4300][i]));
+   }));
+   await page.waitForFunction(()=>!document.querySelector('[data-ymc-gradient]') &&
+     document.querySelector('#ymusic-customizer-root').shadowRoot.getElementById('ymc-smart-status').textContent.includes('#872d46'));
+   if (!process.argv[2]) {
+     assert.ok(await page.evaluate(()=>firstSurface.isConnected && document.querySelectorAll('[data-ymc-pattern] > canvas').length===1));
+   }
    await page.evaluate(()=>{
+     benchUpdate({barSpectrum:false,patternEnabled:false,patternMotion:'still',patternBeatEffect:'off'});
      hero.remove();
      YMusicCustomizer.open();
      const ui=document.querySelector('#ymusic-customizer-root').shadowRoot;
@@ -151,10 +170,15 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    });
    await run('manual',4200,()=>page.evaluate(()=>{
      const ui=document.querySelector('#ymusic-customizer-root').shadowRoot;
-     const apply=i=>ui.querySelectorAll('.store-card [data-store-apply]')[i].click();
+     window.applied=0;
+     const apply=i=>{
+       const btn=ui.querySelectorAll('.store-card [data-store-apply]')[i];
+       if (!btn.disabled) {btn.click();applied++;}
+     };
      apply(1);
      [2,0,1,2,0].forEach((i,j)=>setTimeout(()=>apply(i),(j+1)*700));
    }));
+   assert.equal(await page.evaluate(()=>applied),6);
    await page.evaluate(()=>{
      document.querySelector('#ymusic-customizer-root').shadowRoot.getElementById('ymc-close').click();
      navigator.mediaSession.metadata=null;

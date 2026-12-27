@@ -6,6 +6,40 @@
     const providers = new WeakSet();
     let connected = false;
 
+    // Limit both the number of open decoders and the amount of blob data
+    // retained after a queue change. At most two 64 MiB records must fit
+    // together (the active file and its successor).
+    const maxFileBytes = 64 * 1024 * 1024;
+    const maxCacheBytes = 2 * maxFileBytes;
+    const pendingFiles = [];
+    let preparing = 0;
+    async function prepareLimited(id,entry) {
+        if (preparing >= 2) await new Promise(resolve => pendingFiles.push(resolve));
+        else preparing++;
+        try {
+            if (reason(id) || database.replacements[id] !== entry) return;
+            return await prepare(id, entry);
+        } finally {
+            // Transfer the slot directly to the next waiter.
+            if (pendingFiles.length) pendingFiles.shift()();
+            else preparing--;
+        }
+    }
+
+    function trimFiles(keep) {
+        const media = host.media();
+        const current = (media?.currentSrc || media?.src || '').split(/[?#]/,1)[0];
+        let bytes = 0;
+        for (const record of files.values()) bytes += record.bytes;
+        for (const [url,record] of files) {
+            if (settings.enabled && bytes <= maxCacheBytes && files.size <= 8) break;
+            if (url === current || record === keep) continue;
+            files.delete(url);
+            bytes -= record.bytes;
+            URL.revokeObjectURL(url);
+        }
+    }
+
     function reason(id) {
         if (!active || !settings.enabled) return 'Плагин выключен';
         if (!database) return 'База ещё не загружена';
@@ -39,6 +73,7 @@
             const next = use ? replacement : stock;
             for (const key of Object.keys(info)) if (!Object.hasOwn(next, key)) delete info[key];
             Object.assign(info, next);
+            if (!files.has(file.url)) queued.delete(item);
         }
     }
 
@@ -47,16 +82,19 @@
             signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)]),
             credentials: 'omit', referrerPolicy: 'no-referrer'
         });
-        if (!response.ok || Number(response.headers.get('content-length')) > 64 * 1024 * 1024) throw Error();
-        const parts = [];
+        if (!response.ok || Number(response.headers.get('content-length')) > maxFileBytes) throw Error();
+        // Keep the size check for chunked responses. Let the browser own
+        // the stream instead of also holding a JS array of every chunk.
         let size = 0;
-        for await (const part of response.body) {
-            size += part.length;
-            if (size > 64 * 1024 * 1024) throw Error();
-            parts.push(part);
-        }
-        const blob = new Blob(parts, { type: 'audio/mpeg' });
-        if (!blob.size || blob.size > 64 * 1024 * 1024) throw Error();
+        const checked = response.body.pipeThrough(new TransformStream({
+            transform(chunk, controller) {
+                size += chunk.byteLength;
+                if (size > maxFileBytes) throw Error();
+                controller.enqueue(chunk);
+            }
+        }));
+        const blob = await new Response(checked, {headers:{'Content-Type':'audio/mpeg'}}).blob();
+        if (!blob.size || blob.size > maxFileBytes) throw Error();
         const url = URL.createObjectURL(blob);
         try {
             await new Promise((resolve, reject) => {
@@ -66,6 +104,7 @@
                     clearTimeout(timer);
                     probe.onloadedmetadata = probe.onerror = null;
                     probe.removeAttribute('src');
+                    probe.load();
                     ok ? resolve() : reject(Error());
                 }
                 probe.onloadedmetadata = () => finish(true);
@@ -74,15 +113,10 @@
                 probe.src = url;
             });
             if (reason(id) || database.replacements[id] !== entry) throw Error();
-            const file = { id, url, key: entry.url, lyrics: lyricsOf(id) };
+            const file = { id, url, bytes:blob.size, key: entry.url, lyrics: lyricsOf(id) };
             files.set(url, file);
             failures.delete(id);
-            for (const [old, record] of files) {
-                if (files.size <= 12) break;
-                if (recording(record.id) === record) continue;
-                files.delete(old);
-                URL.revokeObjectURL(old);
-            }
+            trimFiles(file);
             syncQueue();
             return file;
         } catch (error) {
@@ -101,14 +135,16 @@
         let file = [...files.values()].find(item => item.id === id && item.key === entry.url);
         if (!file) {
             if (!requests.has(id)) {
-                requests.set(id, prepare(id, entry).catch(() => {
+                requests.set(id, prepareLimited(id, entry).catch(() => {
                     if (!reason(id)) failures.set(id, 'Аудиофайл замены недоступен');
                 }).finally(() => requests.delete(id)));
             }
             file = await requests.get(id);
         }
         scheduleBadges();
-        if (!file || reason(id) || database.replacements[id] !== entry) return null;
+        if (!file || !files.has(file.url) || reason(id) || database.replacements[id] !== entry) return null;
+        files.delete(file.url);
+        files.set(file.url, file);
         const info = { ...base, trackId: id, realId: id, quality: base?.quality || quality || 'nq',
             codec: 'mp3', bitrate: 320, transport: 'raw', gain: false, urls: [file.url], url: file.url };
         delete info.key;
