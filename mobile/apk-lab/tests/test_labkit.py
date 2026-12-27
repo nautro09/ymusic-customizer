@@ -105,8 +105,10 @@ class CustomizerTest(unittest.TestCase):
         self.activity.write_text("    invoke-super {p0}, Lr91;->onPostResume()V\n", encoding="utf-8")
         (self.stage / "smali/gu0.smali").write_text(
             ".method public final dispatchDraw(Landroid/graphics/Canvas;)V\n"
-            "    .locals 6\n    return-void\n.end method\n", encoding="utf-8")
-        (self.stage / "smali/nak.smali").write_text(".implements Ltn7;\n", encoding="utf-8")
+            "    .locals 6\n    invoke-virtual {p0, v0}, Lgu0;->v(Z)V\n    return-void\n.end method\n", encoding="utf-8")
+        (self.stage / "smali/nak.smali").write_text(
+            ".implements Ltn7;\n.method public final j(Lq85;Ldqh;)V\n    .locals 1\n"
+            "    invoke-virtual {v0, p1, p2}, Lofp;->a1(Lq85;Ldqh;)V\n.end method\n", encoding="utf-8")
         (self.stage / "smali/inm.smali").write_text(
             ".method public final p0(JFLkotlin/jvm/functions/Function1;Ldqh;)V\n"
             "    .locals 8\n    return-void\n.end method\n"
@@ -116,6 +118,17 @@ class CustomizerTest(unittest.TestCase):
         self.background.write_text(
             ".method public final M0(JJJFLavd;Lmy6;I)V\n    .locals 12\n", encoding="utf-8")
         (self.stage / "smali_classes4").mkdir()
+        (self.stage / "smali_classes3/bg8.smali").write_text(
+            "    const v9, 0x3f63d70a    # 0.89f\n", encoding="utf-8")
+        (self.stage / "smali_classes4/l40.smali").write_text(
+            "    invoke-static {v3, v11}, Lsiv;->A(FF)Lzz20;\n"
+            "    invoke-static {v2, v3}, Ll310;->n(Ls1o;F)Ls1o;\n"
+            "    invoke-static {v2, v4}, Lg09;->d0(Ls1o;Lkotlin/jvm/functions/Function1;)Ls1o;\n"
+            "    .line 238\n    move-result-object v1\n"
+            "    iget-wide v2, v2, Lj91;->c:J\n", encoding="utf-8")
+        (self.stage / "smali_classes4/jva.smali").write_text(
+            "    invoke-static {v0, v9, v2, v6, v1}, Ljva;->h(Ls1o;ZLtdm;Lio7;I)V\n",
+            encoding="utf-8")
         for name, reg in (("ckv",0),("gkv",7)):
             (self.stage / f"smali_classes3/{name}.smali").write_text(
                 f"    sget-wide v{reg}, Lsv6;->f:J\n", encoding="utf-8")
@@ -156,6 +169,11 @@ class CustomizerTest(unittest.TestCase):
         self.assertLess(items.index(":ymc_footer"), items.index("new-instance v1, Lp20;"))
         self.assertIn("PlayerState;->clean()", items)
         self.assertFalse((self.stage / "smali_classes4/gdf.smali").exists())
+        layout = (self.stage / "smali_classes7/l40.smali").read_text()
+        self.assertEqual(layout.count("SmartTheme;->lyricsHeight(FFF)F"), 2)
+        self.assertIn("0x3f7ae148", (self.stage / "smali_classes3/bg8.smali").read_text())
+        self.assertIn("instance-of v9, v9, Luam;", items)
+        self.assertNotIn("Ljva;->h(", (self.stage / "smali_classes7/jva.smali").read_text())
         for name, count in (("s23",3),("ne3",1),("rk70",1),("pn20",1),("ckv",1),("gkv",1)):
             consumer = (self.stage / f"smali_classes7/{name}.smali").read_text()
             self.assertEqual(consumer.count("SmartTheme;->waveInk(J)J"), count)
@@ -185,9 +203,17 @@ class CustomizerTest(unittest.TestCase):
         self.assertIn("SmartTheme;->modeSwitch", (self.stage / "smali/il00.smali").read_text())
         self.assertEqual(self.background.read_text().count("SmartTheme;->surface(JJ)J"), 1)
         self.assertEqual(self.activity.read_text().count("SmartTheme;->attach("), 1)
-        self.assertEqual((self.stage / "smali/gu0.smali").read_text().count("WaveUi;->update("), 1)
+        owner = (self.stage / "smali/gu0.smali").read_text()
+        self.assertEqual(owner.count("WaveUi;->update("), 1)
+        before, after = owner.split("WaveUi;->update(")
+        self.assertIn("Lgu0;->v(Z)V", before)
+        self.assertIn("Lgu0;->v(Z)V", after)
         self.assertEqual((self.stage / "smali/nak.smali").read_text().count("final ymcHide(Z)V"), 1)
         node = (self.stage / "smali/nak.smali").read_text()
+        self.assertEqual(node.count("final ymcCompact(Z)V"), 1)
+        self.assertEqual(node.count("Lq85;->r()V"), 1)
+        self.assertEqual(node.count("Lq85;->k()V"), 1)
+        self.assertEqual(items.count("WaveUi;->lyricsMode(Z)V"), 1)
         self.assertEqual(node.count("final ymcLeft()I"), 1)
         self.assertEqual(node.count("final ymcMove(I)V"), 1)
         self.assertEqual(node.count("final ymcBlock()Ljava/lang/Object;"), 1)

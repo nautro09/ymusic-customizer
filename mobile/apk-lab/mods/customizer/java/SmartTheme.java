@@ -67,6 +67,11 @@ public final class SmartTheme {
         publish();
     }
 
+    public static float lyricsHeight(float width,float available,float spacing) {
+        // Reserve the header, track information, seek bar, transport and insets.
+        return Math.max(Math.min(width,240f),available-416f-spacing);
+    }
+
     public static void metadata(MediaMetadata data) {
         int id = generation.incrementAndGet();
         synchronized (worker) {

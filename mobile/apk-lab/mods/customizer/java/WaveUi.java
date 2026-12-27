@@ -19,6 +19,7 @@ public final class WaveUi {
         int ymcTop();
         int ymcLeft();
         Object ymcBlock();
+        void ymcCompact(boolean compact);
         void ymcMove(int offset);
         void ymcShift(int offset);
         void ymcCollapse(boolean hidden);
@@ -26,6 +27,7 @@ public final class WaveUi {
     }
 
     private static final WeakHashMap<View,Long> scanned=new WeakHashMap<>();
+    private static final WeakHashMap<View,Boolean> playerOwners=new WeakHashMap<>();
     private static boolean wheel,logo,rewind,hints,tickets,ads,lumen,enabled;
     static volatile float waveOffset;
     private static int tabsOpacity=100;
@@ -96,9 +98,12 @@ public final class WaveUi {
 
     public static void update(View owner,Node root) {
         Long previous=scanned.get(owner);
-        if (!enabled && previous==null && tabsOpacity==100) return;
+
         long now=SystemClock.uptimeMillis();
         if (previous!=null && previous!=0 && now-Math.abs(previous)<180) {
+            // LazyColumn can create new controls during any layout pass. Apply
+            // their placement before this frame, even during the scan cooldown.
+            if(playerOwners.containsKey(owner)) playerRows(root);
             if(previous>0) {
                 owner.postInvalidateDelayed(185-(now-previous));
                 scanned.put(owner,-previous);
@@ -115,7 +120,7 @@ public final class WaveUi {
         if(!content && !wave && !player && !nav) return;
         if(tabsOpacity!=100) applyTabs(owner.getRootView());
         boolean active=nav ? visibleTabs!=15 || !order.equals("0123") :
-                wave ? enabled : player ? tickets || playerControls : ads || lumen;
+                wave ? enabled : player || ads || lumen;
         if(!active && previous==null) return;
         scanned.put(owner,now);
         if(nav) navigation(root);
@@ -123,7 +128,11 @@ public final class WaveUi {
             View tabs=owner.getRootView().findViewById(0x7f0a00d5);
             slots(root,owner.getHeight()-(tabs==null ? 0 : tabs.getHeight()));
         }
-        else if(player) { concert(root); playerRows(root); }
+        else if(player) {
+            playerOwners.put(owner,Boolean.TRUE);
+            concert(root);
+            playerRows(root);
+        }
         else banner(root,owner.getWidth(),owner.getResources().getDisplayMetrics().density,false);
         if(!active) scanned.remove(owner);
     }
@@ -174,10 +183,130 @@ public final class WaveUi {
         return mask;
     }
 
+    private static boolean showingLyrics;
+
+    public static void lyricsMode(boolean show) {
+        if(showingLyrics==show) return;
+        showingLyrics=show;
+        scanned.replaceAll((view,time) -> 0L);
+    }
+    private static final WeakHashMap<Node,Transport> transports=new WeakHashMap<>();
+
+    private static final class Transport {
+        boolean lyrics;
+        int bottom;
+        android.animation.ValueAnimator animation;
+    }
+
+    private static Node child(Node n,int index) {
+        return n!=null && n.o().size()>index ? n.o().get(index) : null;
+    }
+
+    // Follow the measured track row, including avatars and variable font sizes.
+    // The lyrics action stays a native Compose button with its original hit area.
+    private static boolean dock(Node parent,Node main,Node buttons,List<Node> actions,int mask,int space) {
+        Node column=child(main,0),controls=child(column,1),track=child(controls,1);
+        Node row=child(track,0);
+        Node end=row==null ? null : child(row,row.o().size()-1);
+        Node share=child(end,0);
+        if(share==null || end.o().size()!=2 || actions.size()!=3 || main.ymcHeight()==0) return false;
+        Node toggle=actions.get(1);
+        boolean active=parent.ymcHeight()>parent.ymcWidth()
+                && (mask&2)!=0 && share.ymcWidth()>0 && toggle.ymcWidth()>0;
+        Transport state=transports.get(parent);
+        if(state==null) {
+            state=new Transport();
+            transports.put(parent,state);
+        }
+        int base=main.ymcTop()+main.ymcHeight();
+        int remaining=showingLyrics ? 0 : mask&5;
+        int free=Math.max(0,buttons.ymcTop()+buttons.ymcHeight()-base);
+        // Only lyrics need the entire height. In cover mode share the
+        // released space between artwork, transport and the bottom inset.
+        int down=remaining==0 ? (showingLyrics ? free+space : (free+space)*2/5) : space/2;
+        boolean lyrics=showingLyrics;
+        int target=base+down;
+        share.ymcHide(active);
+        toggle.ymcCompact(active);
+        // The native lyrics pill is wider than Share. Align its full touch
+        // area with the start of the action group and keep More clear of it.
+        Node more=child(end,1);
+        int gutter=Math.max(0,(parent.ymcWidth()-row.ymcWidth())/2);
+        int extra=Math.max(0,toggle.ymcWidth()-share.ymcWidth());
+        int shift=Math.min(gutter, (extra+1)/2);
+        more.ymcMove(active ? shift : 0);
+        if(!active) {
+            if(state.animation!=null) state.animation.cancel();
+            transports.remove(parent);
+            controls.ymcShift(0);
+            for(Node action:actions) action.ymcShift(0);
+            return false;
+        }
+        Node strip=child(buttons,0);
+        int center=parent.ymcWidth()/2-row.ymcWidth()/2+end.ymcLeft()+share.ymcWidth()/2+shift;
+        Node last=actions.get(2);
+        int inset=(strip.ymcWidth()-last.ymcLeft()-last.ymcWidth())/2;
+        toggle.ymcMove(center-buttons.ymcLeft()-strip.ymcLeft()-inset-toggle.ymcLeft()-toggle.ymcWidth()/2);
+        int y=main.ymcTop()+column.ymcTop()+controls.ymcTop()+track.ymcTop()+row.ymcTop()
+                +end.ymcTop()+share.ymcTop()+share.ymcHeight()/2-buttons.ymcTop()
+                -strip.ymcTop()-toggle.ymcTop()-toggle.ymcHeight()/2;
+        buttons.ymcHide(false);
+        toggle.ymcHide(false);
+        // Keep the side actions on their own baseline only when requested.
+        int rank=0,count=Integer.bitCount(remaining);
+        for(int i=0;i<3;i+=2) {
+            Node action=actions.get(i);
+            boolean visible=(remaining&(1<<i))!=0;
+            action.ymcHide(!visible);
+            if(visible) {
+                int width=strip.ymcWidth()-2*inset;
+                int x=Math.round(width*(rank++ + .5f)/count);
+                action.ymcMove(x-action.ymcWidth()/2-action.ymcLeft());
+            }
+            action.ymcShift(visible ? space-y-down : 0);
+        }
+        if(state.lyrics!=lyrics && state.bottom!=0 && state.bottom!=target) {
+            int from=state.bottom-base;
+            if(state.animation!=null && state.animation.isRunning()) {
+                from=(Integer)state.animation.getAnimatedValue();
+                state.animation.cancel();
+            }
+
+            android.animation.ValueAnimator motion=android.animation.ValueAnimator.ofInt(from,down);
+            motion.setDuration(330);
+            motion.setInterpolator(new android.view.animation.PathInterpolator(.2f,0f,0f,1f));
+            motion.addUpdateListener(a -> {
+                int dy=(Integer)a.getAnimatedValue();
+                position(main,controls,buttons,lyrics,y,dy);
+            });
+            motion.addListener(new android.animation.AnimatorListenerAdapter() {
+                public void onAnimationEnd(android.animation.Animator a) {
+                    motion.removeAllUpdateListeners();
+                    motion.removeAllListeners();
+                }
+            });
+            state.animation=motion;
+            motion.start();
+        }
+        state.bottom=target;
+        state.lyrics=lyrics;
+        if(state.animation==null || !state.animation.isRunning())
+            position(main,controls,buttons,lyrics,y,down);
+        return true;
+    }
+
+    private static void position(Node main,Node controls,Node buttons,boolean lyrics,int y,int dy) {
+        // Center the artwork in the space above the lowered track row.
+        int artwork=lyrics ? dy : dy*2/5;
+        main.ymcShift(artwork);
+        controls.ymcShift(dy-artwork);
+        buttons.ymcShift(y+dy);
+    }
+
     private static void playerRows(Node parent) {
         List<Node> children=parent.o();
         Node buttons=null,wave=null,main=null;
-        if(children.size()>=3) {
+        if(children.size()>=2) {
             for(Node c:children) {
                 Object type=c.ymcBlock();
                 if(type!=null) type=type.toString();
@@ -200,9 +329,12 @@ public final class WaveUi {
             List<Node> actions=buttons.o().size()==1 ? buttons.o().get(0).o() : null;
             boolean known=actions!=null && !actions.isEmpty() && actions.size()<=3;
             int mask=known ? actionMask(actions) : visibleActions;
+            if(known && main!=null && dock(parent,main,buttons,actions,mask,space)) return;
             boolean empty=mask==0;
             buttons.ymcHide(empty);
-            buttons.ymcShift(empty ? 0 : space);
+            Transport motion=transports.get(parent);
+            if(motion==null || motion.animation==null || !motion.animation.isRunning())
+                buttons.ymcShift(empty ? 0 : space);
             if(!empty && known) {
                 Node first=actions.get(0),last=actions.get(actions.size()-1);
                 int left=first.ymcLeft();
@@ -212,8 +344,10 @@ public final class WaveUi {
             if(cleanPlayer && empty && main!=null) space+=Math.max(0,buttons.ymcTop()+buttons.ymcHeight()
                     -main.ymcTop()-main.ymcHeight());
         }
-        if(main!=null && main!=buttons && main!=wave && main.ymcHeight()>parent.ymcWidth()/2)
-            main.ymcShift(space/2);
+        if(main!=null && main!=buttons && main!=wave && main.ymcHeight()>parent.ymcWidth()/2) {
+            Transport state=transports.get(parent);
+            if(state==null || state.animation==null || !state.animation.isRunning()) main.ymcShift(space/2);
+        }
     }
 
     // The mini-player and expanded player share this layout. Collapse only
@@ -282,10 +416,15 @@ public final class WaveUi {
                 || ((type&2)!=0 && lumen) || ((type&4)!=0 && ads);
     }
 
+    // The Russian accessibility label uses either a short or a full year.
+    private static final java.util.regex.Pattern RECAP_RU =
+            java.util.regex.Pattern.compile("распаковка[ \u202f]+(?:20)?[0-9]{2}");
+
     private static void branding(Node n) {
         String desc=label(n,false);
         boolean recap=desc.endsWith(" in rewind") || desc.startsWith("итоги года")
-                || desc.startsWith("итоги 20") || desc.startsWith("мой 20");
+                || desc.startsWith("итоги 20") || desc.startsWith("мой 20")
+                || (desc.startsWith("распаковка") && RECAP_RU.matcher(desc).matches());
         n.ymcHide((rewind && recap) || logo && (desc.equals("yandex music") || desc.equals("яндекс музыка")
                 || desc.equals("яндекс.музыка")));
         for(Node child:n.o()) branding(child);

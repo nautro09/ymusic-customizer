@@ -50,10 +50,17 @@ def apply(stage, ctx) -> None:
     ctx.write_bytes(dst, ctx.path(src).read_bytes())
     anchor = "    iget-object v5, p0, Lgdf;->a:Ljava/util/List;"
     ctx.replace(dst, anchor, anchor + """
+    iget-object v9, p0, Lgdf;->b:Lp420;
+    invoke-interface {v9}, Lp420;->getValue()Ljava/lang/Object;
+    move-result-object v9
+    instance-of v9, v9, Luam;
+    invoke-static {v9}, Lcom/ymusic/lab/WaveUi;->lyricsMode(Z)V
+    if-nez v9, :ymc_controls
     invoke-static {}, Lcom/ymusic/lab/PlayerState;->clean()Z
     move-result v1
     if-eqz v1, :ymc_items
-    invoke-static {v5}, Lcom/ymusic/lab/PlayerState;->controls(Ljava/util/List;)Ljava/util/List;
+    :ymc_controls
+    invoke-static {v5, v9}, Lcom/ymusic/lab/PlayerState;->controls(Ljava/util/List;Z)Ljava/util/List;
     move-result-object v5
     :ymc_items""", count=1)
     anchor = "    iget-boolean v9, p0, Lgdf;->k:Z"
@@ -115,7 +122,59 @@ def apply(stage, ctx) -> None:
                 f"\n    move-result-wide v{reg}", count=count)
         ctx.delete(src)
 
-    # Observe the snapshot in both branches of the Compose theme provider.
+    # Give synchronized lyrics the full height above the playback controls.
+    # Keep the native track row, seek bar, transport and lyrics toggle together.
+    for name in ("l40", "jva"):
+        src = f"smali_classes4/{name}.smali"
+        dst = f"smali_classes7/{name}.smali"
+        if ctx.exists(dst):
+            raise ModError(f"Duplicate player layout {name}")
+        ctx.write_bytes(dst, ctx.path(src).read_bytes())
+        ctx.delete(src)
+    cover = "smali_classes7/l40.smali"
+    size = "    invoke-static {v3, v11}, Lsiv;->A(FF)Lzz20;"
+    ctx.replace(cover, size, """    instance-of v2, v1, Lvcf;
+    if-eqz v2, :ymc_text_size
+    invoke-interface {v1}, Lxcf;->d()F
+    move-result v11
+    invoke-static {v10}, Lzcf;->b(Lycf;)F
+    move-result v2
+    invoke-static {v3, v11, v2}, Lcom/ymusic/lab/SmartTheme;->lyricsHeight(FFF)F
+    move-result v11
+    :ymc_text_size
+""" + size, count=1)
+    height = "    invoke-static {v2, v3}, Ll310;->n(Ls1o;F)Ls1o;"
+    ctx.replace(cover, height, """    invoke-static {v2, v3}, Ll310;->s(Ls1o;F)Ls1o;
+    move-result-object v2
+    instance-of v6, v1, Lvcf;
+    if-eqz v6, :ymc_text_height
+    invoke-interface {v1}, Lxcf;->d()F
+    move-result v11
+    invoke-static {v10}, Lzcf;->b(Lycf;)F
+    move-result v6
+    invoke-static {v3, v11, v6}, Lcom/ymusic/lab/SmartTheme;->lyricsHeight(FFF)F
+    move-result v3
+    :ymc_text_height
+    invoke-static {v2, v3}, Ll310;->f(Ls1o;F)Ls1o;""", count=1)
+    # Preserve the native spring but keep the paused artwork close to full size.
+    ctx.replace("smali_classes3/bg8.smali",
+                "    const v9, 0x3f63d70a    # 0.89f",
+                "    const v9, 0x3f7ae148    # 0.98f", count=1)
+    # Drop the paused-cover scale and card fill only in the lyrics branch.
+    scale = "    invoke-static {v2, v4}, Lg09;->d0(Ls1o;Lkotlin/jvm/functions/Function1;)Ls1o;"
+    result = "    move-result-object v1"
+    source = ctx.read_text(cover)
+    if source.count(scale) != 1:
+        raise ModError("Unexpected lyrics scale modifier")
+    gap, found, _ = source.split(scale, 1)[1].partition(result)
+    if not found or any(line.strip() and not line.strip().startswith(".line ")
+                        for line in gap.splitlines()):
+        raise ModError("Unexpected lyrics scale result")
+    ctx.replace(cover, scale + gap + result, "    move-object v1, v2", count=1)
+    ctx.replace(cover, "    iget-wide v2, v2, Lj91;->c:J", "    const-wide/16 v2, 0x0", count=1)
+    lyrics = "smali_classes7/jva.smali"
+    call = "    invoke-static {v0, v9, v2, v6, v1}, Ljva;->h(Ls1o;ZLtdm;Lio7;I)V"
+    ctx.replace(lyrics, call, "", count=1)
     provider = "smali/a0w.smali"
     for field in ("r", "s"):
         read = f"    sget-object v0, Lg09;->{field}:Ln91;"
@@ -224,7 +283,19 @@ def apply(stage, ctx) -> None:
     call = "Lcom/ymusic/lab/SmartTheme;->drawing(Landroid/view/View;)V"
     changed = body.replace(".locals 6", ".locals 6\n    invoke-static {p0}, " + call)
     changed = changed.replace("    return-void", "    const/4 v0, 0x0\n    invoke-static {v0}, " + call + "\n    return-void")
-    ctx.replace(owner, draw + body, draw + changed, count=1)
+
+    # Compose creates lazy player items inside measureAndLayout. Inspect the
+    # resulting tree before drawing, then flush any pending placement changes.
+    # v(Z) returns immediately when there is no pending layout work.
+    layout = "    invoke-virtual {p0, v0}, Lgu0;->v(Z)V"
+    if changed.count(layout) != 1:
+        raise ModError("Unexpected Compose dispatchDraw layout pass")
+    ready = changed.replace(layout, layout + """
+    invoke-virtual {p0}, Lgu0;->getRoot()Lnak;
+    move-result-object v1
+    invoke-static {p0, v1}, Lcom/ymusic/lab/WaveUi;->update(Landroid/view/View;Lcom/ymusic/lab/WaveUi$Node;)V
+    invoke-virtual {p0, v0}, Lgu0;->v(Z)V""")
+    ctx.replace(owner, draw + body, draw + ready, count=1)
 
     # LayoutNode and MeasurePassDelegate in 24026621. Leave measurements
     # intact, skip placement so hidden controls cannot intercept touches.
@@ -235,6 +306,7 @@ def apply(stage, ctx) -> None:
 
 .field public ymcOffset:I
 .field public ymcDx:I
+.field public ymcSmall:Z
 .field public ymcCollapsed:Z
 .field public ymcHidden:Z""", count=1)
     methods = """
@@ -333,6 +405,12 @@ def apply(stage, ctx) -> None:
     return v0
 .end method
 
+.method public final ymcCompact(Z)V
+    .locals 0
+    iput-boolean p1, p0, Lnak;->ymcSmall:Z
+    return-void
+.end method
+
 .method public final ymcMove(I)V
     .locals 1
     iget v0, p0, Lnak;->ymcDx:I
@@ -387,6 +465,40 @@ def apply(stage, ctx) -> None:
 .end method
 """
     ctx.write_bytes(node, (ctx.read_text(node) + methods).encode())
+    # Scale the active glyph and border around their centre, without shrinking touch bounds.
+    draw = "    invoke-virtual {v0, p1, p2}, Lofp;->a1(Lq85;Ldqh;)V"
+    head = ".method public final j(Lq85;Ldqh;)V\n    .locals 1"
+    ctx.replace(node, head, head[:-1]+"5", count=1)
+    ctx.replace(node, draw, """
+    iget-boolean v1, p0, Lnak;->ymcHidden:Z
+    if-nez v1, :ymc_drawn
+    iget-boolean v1, p0, Lnak;->ymcSmall:Z
+    if-eqz v1, :ymc_render
+    invoke-interface {p1}, Lq85;->r()V
+    invoke-virtual {p0}, Lnak;->ymcWidth()I
+    move-result v2
+    invoke-virtual {p0}, Lnak;->ymcHeight()I
+    move-result v3
+    invoke-virtual {p0}, Lnak;->ymcLeft()I
+    move-result v4
+    add-int/2addr v2, v4
+    add-int/2addr v2, v4
+    iget v4, p0, Lnak;->ymcDx:I
+    add-int/2addr v2, v4
+    add-int/2addr v2, v4
+    int-to-float v2, v2
+    int-to-float v3, v3
+    const/high16 v4, 0x3e000000
+    mul-float/2addr v2, v4
+    mul-float/2addr v3, v4
+    invoke-interface {p1, v2, v3}, Lq85;->i(FF)V
+    const/high16 v4, 0x3f400000
+    invoke-interface {p1, v4, v4}, Lq85;->a(FF)V
+    :ymc_render
+""" + draw + """
+    if-eqz v1, :ymc_drawn
+    invoke-interface {p1}, Lq85;->k()V
+    :ymc_drawn""", count=1)
     place = ".method public final p0(JFLkotlin/jvm/functions/Function1;Ldqh;)V\n    .locals 8"
     ctx.replace("smali/inm.smali", place, place + """
     iget-object v0, p0, Linm;->f:Lrak;
@@ -414,10 +526,6 @@ def apply(stage, ctx) -> None:
     ushr-long/2addr v0, v2
     or-long/2addr p1, v0
     :ymc_original""", count=1)
-    ctx.replace(owner, "    invoke-static {p0}, " + call, """    invoke-virtual {p0}, Lgu0;->getRoot()Lnak;
-    move-result-object v0
-    invoke-static {p0, v0}, Lcom/ymusic/lab/WaveUi;->update(Landroid/view/View;Lcom/ymusic/lab/WaveUi$Node;)V
-    invoke-static {p0}, """ + call, count=1)
     # A promo row contributes no height to the lazy list. Keep the measured
     # size (arr.c) available for restoring it and for subsequent classification.
     measure = ".method public final F(J)Larr;"

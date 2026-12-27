@@ -35,7 +35,7 @@
 .end method
 
 # The cover and transport are registered separately, before these optional blocks.
-.method public static controls(Ljava/util/List;)Ljava/util/List;
+.method public static controls(Ljava/util/List;Z)Ljava/util/List;
     .locals 5
     new-instance v0, Ljava/util/ArrayList;
     const/4 v1, 0x2
@@ -55,6 +55,7 @@
     invoke-virtual {v4, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v4
     if-nez v4, :keep
+    if-nez p1, :next
     const-string v4, "LOCAL_PLAYER_WAVE_BUTTON"
     invoke-virtual {v4, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v4
