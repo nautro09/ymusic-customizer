@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.15.4 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.5 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.15.4';
+  const version = '0.15.5';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -1174,6 +1174,17 @@
           filter:url(#ymc-native-wave-tint) !important;
         }
       ` : ''}
+      ${windowsWave ? `
+        ${ACTIVE} canvas[data-ymc-win-wave] {position:absolute!important;visibility:hidden!important;pointer-events:none}
+        ${ACTIVE} [data-ymc-wave-recovered] {mix-blend-mode:normal!important}
+        ${ACTIVE} [data-ymc-wave-recovered] > :is([class*="VibeWidgetAnimation_fallback__"],[class*="VibeWidgetAnimation_image__"]) {display:none!important}
+        ${ACTIVE} [data-ymc-wave-recovered] > canvas:not([data-ymc-win-wave]) {
+          position:absolute!important;opacity:0!important;pointer-events:none
+        }
+        ${ACTIVE} [data-ymc-wave-recovered] > canvas[data-ymc-win-wave] {
+          display:block!important;position:relative!important;visibility:visible!important;
+          width:100%!important;height:auto!important;aspect-ratio:1;pointer-events:none
+        }` : ''}
       ${scoped('[data-ymc-fluid-host]')} { isolation:isolate; position:relative; }
       ${ACTIVE} [data-ymc-fluid-host] > :is(${widgets}) {visibility:hidden!important}
       ${scoped('[data-ymc-fluid-wave]')} {
@@ -1651,12 +1662,210 @@
     return fluidWave.canvas;
   }
 
+  // On Windows the client can mount VibeWidgetFallbackAnimation (a single
+  // image), or its OffscreenCanvas can stop presenting while playback runs.
+  // Never replace a live widget, modify global client settings or ship a
+  // second shader. Use the same local worker factory as the installed app.
+  const windowsWave = !mac && /^Win/i.test(window.navigator?.platform || '');
+  let waveRuntime, winWave;
+  async function clientWaveEngine() {
+    const chunks=window.webpackChunk_N_E;
+    if (!waveRuntime && Array.isArray(chunks) && chunks.push!==Array.prototype.push) {
+      chunks.push([['ymc-wave-runtime-'+version],{},runtime=>{waveRuntime=runtime;}]);
+    }
+    const runtime=waveRuntime;
+    if (!runtime?.m) return;
+    // The fallback-only route can omit the animation chunk altogether.
+    const locate=()=>runtime.m[54683] ? '54683' : Object.keys(runtime.m).find(id=>{
+      const factory=runtime.m[id];
+      if (typeof factory!=='function') return false;
+      const src=Function.prototype.toString.call(factory);
+      return src.includes('vibe-animation-worker-init') && src.includes('updateAudioFrequencies');
+    });
+    let id=locate();
+    if (!id && runtime.e && runtime.u && /(^|\/)4683[.-]/.test(runtime.u(4683))) {
+      await runtime.e(4683);
+      id=locate();
+    }
+    if (!id) return;
+    const api=runtime(id);
+    return Object.values(api).find(x=>typeof x==='function' &&
+      ['enable','disable','applySettings','updateLayout','playAnimation','idleAnimation','updateAudioFrequencies','destroy']
+        .every(method=>typeof x.prototype?.[method]==='function'));
+  }
+
+  function waveRunning(w) {
+    const media=currentMedia();
+    if (media && !media.paused && !media.ended) return true;
+    return w.model?.sonataState?.isPlaying ?? (navigator.mediaSession?.playbackState==='playing' ||
+      Boolean(w.host.closest(VIBE_HERO)?.querySelector('[data-test-id="PAUSE_BUTTON"]')));
+  }
+
+  // Read only a thumbnail at heartbeat frequency. Do not access the source
+  // rendering context: the real canvas belongs to the client's worker.
+  function waveSampleFrame(w,node) {
+    if (!w.probe) {
+      const probe=document.createElement('canvas');
+      probe.width=probe.height=24;
+      w.probe=probe.getContext('2d',{willReadFrequently:true});
+    }
+    if (!node.width || !node.height) return new Uint8ClampedArray(0);
+    try {
+      w.probe.clearRect(0,0,24,24);
+      w.probe.drawImage(node,0,0,24,24);
+      return w.probe.getImageData(0,0,24,24).data;
+    } catch { return null; }
+  }
+
+  function waveChanged(a,b) {
+    if (!a || !b || a.length!==b.length) return false;
+    let changes=0;
+    for (let i=0;i<a.length;i++) if (Math.abs(a[i]-b[i])>2 && ++changes>=4) return true;
+    return false;
+  }
+
+  function releaseWinWave(w=winWave) {
+    if (!w) return;
+    clearTimeout(w.verify);
+    w.host.removeAttribute('data-ymc-wave-recovered');
+    w.canvas?.remove();
+    try { w.engine?.destroy(); } catch {}
+    w.engine=w.canvas=null;
+    w.live=false;
+    if (winWave===w) winWave=undefined;
+  }
+
+  function waveFailure(w) {
+    if (winWave!==w) return;
+    releaseWinWave(w);
+    w.failed=true;
+    winWave=w;
+    const status=$('ymc-wave-recovery-status');
+    if (status) {
+      status.hidden=false;
+      setText(status,'Клиент не запустил анимацию. Проверьте аппаратное ускорение и облегчённый режим Яндекс Музыки.');
+    }
+  }
+
+  function updateWinWave(w) {
+    if (!w.engine) return;
+    const playing=waveRunning(w);
+    if (w.playing!==playing) {
+      if (playing) w.engine.playAnimation({});
+      else w.engine.idleAnimation();
+      w.playing=playing;
+    }
+  }
+
+  async function startWinWave(w) {
+    w.starting=true;
+    try {
+      const Engine=await clientWaveEngine();
+      if (winWave!==w || !w.host.isConnected) return;
+      if (!Engine) return waveFailure(w);
+      const canvas=document.createElement('canvas');
+      canvas.setAttribute('aria-hidden','true');
+      canvas.dataset.ymcWinWave='';
+      canvas.width=canvas.height=650;
+      w.canvas=canvas;
+      w.host.append(canvas);
+      const error=()=>{if (w.canvas===canvas) waveFailure(w);};
+      const useV3=w.model?.experiments?.checkExperiment?.('WebNextShaderV3','on') ?? true;
+      w.engine=new Engine({
+        offscreenCanvas:canvas.transferControlToOffscreen(),state:'DEFAULT',
+        isShaderV3Enabled:useV3,shaderOptions:{transparent:true},
+        onMessage:e=>{if (e.data?.type==='vibe-animation-worker-error') error();},onError:error
+      });
+      w.engine.applySettings({customColors:{
+        top:{h:50,s:1,l:.5},middle:{h:330,s:1,l:.5},bottom:{h:300,s:1,l:.5}
+      }});
+      w.engine.updateLayout(Boolean(w.model?.settings?.isMobile));
+      w.engine.enable();
+      updateWinWave(w);
+      syncSpectrumAnimation(true);
+      // Keep the original frame on screen until the client has produced
+      // two different frames. A GPU error must never leave a blank widget.
+      let first,attempt=0;
+      const check=()=>{
+        if (winWave!==w || w.canvas!==canvas) return;
+        if (!canvas.isConnected) return releaseWinWave(w);
+        if (!document.hidden) {
+          const frame=waveSampleFrame(w,canvas);
+          if (frame?.some((v,i)=>i%4===3 && v>8)) {
+            if (waveChanged(frame,first)) {
+              w.host.setAttribute('data-ymc-wave-recovered','');
+              w.live=true;
+              return;
+            }
+            first=frame;
+          }
+          if (++attempt>=16) return error();
+        }
+        w.verify=setTimeout(check,240);
+      };
+      w.verify=setTimeout(check,160);
+    } catch { waveFailure(w); }
+  }
+
+  function syncWinWave(hero) {
+    if (!windowsWave) return;
+    const host=hero && theme.vibeAnimation && theme.waveStyle!=='rings' && !reducedMotion() &&
+      !hero.closest('[class*="VibePage_bigCardPanel_opened__"]') && hero.querySelector(SELECTOR.vibeAnimation);
+    const stock=host && host.querySelector('canvas:not([data-ymc-win-wave])');
+    const still=host && host.querySelector('[class*="VibeWidgetAnimation_fallback__"],[class*="VibeWidgetAnimation_image__"]');
+    if (winWave && (host!==winWave.host || stock!==winWave.stock || still!==winWave.still ||
+        winWave.canvas && !winWave.canvas.isConnected)) {
+      releaseWinWave();
+      const status=$('ymc-wave-recovery-status');
+      if (status) status.hidden=true;
+    }
+    if (!host || !stock && !still || document.hidden) return;
+    const w=winWave ??= {host,stock,still,model:playerRootModel(host),next:0,unchanged:0};
+    if (w.failed) return;
+    try {
+      updateWinWave(w);
+      if (stock) {
+        const now=performance.now();
+        if (now<w.next || scrolling || now<editorBusyUntil) return;
+        if (!waveRunning(w)) {w.unchanged=0;w.previous=null;return;}
+        const frame=waveSampleFrame(w,stock);
+        if (!frame) return;
+        const moving=waveChanged(w.previous,frame);
+        w.next=now+(moving || w.live ? 3500 : 650);
+        if (moving) {
+          if (w.starting) releaseWinWave(w);
+          w.unchanged=0;
+        } else if (w.previous) w.unchanged++;
+        w.previous=frame;
+        if (w.unchanged<3) return;
+      }
+      if (!w.starting) startWinWave(w);
+    } catch { waveFailure(w); }
+  }
+
+  function feedWinWave(w,bins,rate,now) {
+    if (!w?.engine || !w.playing || now<(w.audioAt || 0)) return;
+    w.audioAt=now+38;
+    const band=(lo,hi)=>{
+      if (!bins) return 0;
+      const step=bins.length*2/rate;
+      const start=Math.floor(lo*step),end=Math.min(bins.length,Math.ceil(hi*step));
+      let sum=0;
+      for (let i=start;i<end;i++) sum+=Math.max(0,Math.min(1,(bins[i]+88)/65));
+      return sum/Math.max(1,end-start);
+    };
+    try {w.engine.updateAudioFrequencies({low:band(0,250),middle:band(500,2000),high:band(2000,4000)});}
+    catch {waveFailure(w);}
+  }
+
   function syncWaveMount(fullscreen, checkBlocks = true) {
     const hero = !fullscreen && isStyled() ? [...document.querySelectorAll(VIBE_HERO)]
       .find(node => node.getClientRects().length && !node.closest('[aria-hidden="true"]')) : null;
     const block=!hero && !fullscreen && isStyled() && theme.vibeAnimation
       ? document.querySelector('[class*="VibeBlock_root__"]') : null;
-    const surface = syncFluidWave(hero || (block?.getClientRects().length ? block : null));
+    const waveHost=hero || (block?.getClientRects().length ? block : null);
+    syncWinWave(waveHost);
+    const surface = syncFluidWave(waveHost);
     const waveCanvas = theme.waveBeat ? surface : null;
     if (waveCanvas !== waveBeatCanvas) {
       paintWaveBeat(0);
@@ -7088,7 +7297,7 @@
     const preview = previewSession?.kind === 'pattern' && activeDialog === 'editor' && editorTab === 'theme' &&
       !sample.hidden && !sample.closest('.settings-content')?.inert && patternReacts(editorTheme());
     return [beatPortrait?.isConnected, patternLayer?.isConnected && patternReacts(theme),
-      waveBeatCanvas?.isConnected, preview, particleLayer?.isConnected && theme.particleBeat > 0];
+      waveBeatCanvas?.isConnected, preview, particleLayer?.isConnected && theme.particleBeat > 0, Boolean(winWave?.engine && winWave.playing)];
   }
 
   function paintAudioEffects([portrait, pattern, wave, preview, particles], t, input, bins, dt, now) {
@@ -7177,6 +7386,7 @@
       }
       normalizeVisualBins(input, bins, dt);
     }
+    if (winWave?.engine) feedWinWave(winWave,bins,input?.analyser?.context.sampleRate || 48000,now);
     const drawSpectrum = background || overlay;
     if (drawSpectrum) updateSpectrumLevels(t, bins, input?.analyser?.context.sampleRate || 48000, dt);
     const fading = drawSpectrum && spectrumLevels.subarray(0, t.spectrumBands).some(level => level > .004);
@@ -8017,6 +8227,7 @@
           <section id="ymc-home-animation"><h3>Анимация «Моей волны»</h3>
             ${check('vibeAnimation', 'Показывать анимацию «Моей волны»')}
             ${whenAvailable('waveStyle', 'vibeAnimation', `
+              <p class="muted" id="ymc-wave-recovery-status" hidden></p>
               <label>Вид анимации<select data-prop="waveStyle"><option value="native">Штатная</option>
                 <option value="custom">Кастомная · цвета темы</option><option value="rings">Кольца</option></select></label>
 
@@ -9575,6 +9786,11 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.15.5', notes:[
+      'В Windows Customizer проверяет, движется ли «Моя волна», и повторно запускает анимацию Яндекс Музыки, если клиент показывает заставку или застыл.',
+      'Восстановление работает для штатной и кастомной волны. В macOS используется исходная анимация без дополнительной проверки.',
+      'В архиве Windows запуск установки переименован в INSTALL.bat.'
+    ], steps:[] },
     { version:'0.15.4', notes:[
       'Кольца теперь выбираются отдельно. Штатная волна работает без перекраски, а кастомная использует ту же анимацию с цветами темы.',
       'Кольца сохраняют пропорции при изменении окна. В Windows цвет верхней полосы совпадает с панелью Customizer.',
@@ -14003,7 +14219,15 @@
       }
       refresh();
     });
+    if (windowsWave) document.addEventListener('click',event=>{
+      if (winWave?.engine && event.target.closest?.('[data-test-id="LIKE_BUTTON"]')?.getAttribute('aria-pressed')==='false')
+        winWave.engine.likeAnimation?.();
+    },true);
     document.addEventListener('visibilitychange', () => {
+      if (winWave?.engine) {
+        try {if (document.hidden) winWave.engine.disable(); else winWave.engine.enable();}
+        catch {waveFailure(winWave);}
+      }
       if (document.hidden) {
         stopPaletteTransition(true);
         if (fluidWave) {
@@ -14014,6 +14238,7 @@
       refresh();
     });
     window.addEventListener('pagehide', event => {
+      releaseWinWave();
       syncFluidWave(null);
       resetLyricAnalysis();
       if (!event.persisted && (playbackSettings.pitch || playbackSettings.speed!==100)) {
@@ -14116,6 +14341,7 @@
         const media = currentMedia();
         return {
           version, renderer: location.protocol,
+          waveRenderer:fluidWave ? 'rings' : winWave?.live ? 'native-recovered' : winWave?.failed ? 'native-unavailable' : winWave?.starting ? 'starting' : 'client',
           nativePlayer: Boolean(nativePlayer()), expandedGrid: Boolean(wideLayout?.hasAttribute('data-ymc-wide')),
           audioCapture: Boolean(media && (media.captureStream || playerAudioNodes.has(media))),
           spectrumState: spectrumSignal, spectrumInput: spectrumInput ? (spectrumInput.stream ? 'captureStream' : 'native') : null,
