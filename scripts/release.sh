@@ -67,15 +67,20 @@ fi
 python3 scripts/embed-update-key.py "$stage/windows/scripts/update.cjs"
 (
   cd "$stage/windows"
-  python3 -m zipfile -c "$stage/artifacts/YMusic-Customizer-Windows.zip" README.md LICENSE docs licenses mod scripts УСТАНОВИТЬ.bat ОТКРЫТЬ.bat УДАЛИТЬ.bat
+  python3 -m zipfile -c "$stage/artifacts/YMusic-Customizer-Windows.zip" INSTALL.bat OPEN.bat UNINSTALL.bat README.md LICENSE docs licenses mod scripts
 )
 python3 - "$stage/artifacts" "$version" "$notes" <<'PY'
 import hashlib
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 root, version, notes = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+with zipfile.ZipFile(root / "YMusic-Customizer-Windows.zip") as archive:
+    for name in archive.namelist():
+        if not name.isascii():
+            raise SystemExit(f"Non-ASCII Windows archive path: {name}")
 files = {"darwin": "macOS", "win32": "Windows"}
 manifest = {
     "version": version,

@@ -26,7 +26,7 @@ function Install-Loader([string]$MusicHome, [string]$Loader, [string]$PendingLoa
         try {
             Invoke-WebRequest -Uri $url -UseBasicParsing -OutFile $setup -TimeoutSec 60
         } catch {
-            throw ('Не удалось скачать ymusic_mod с GitHub. Проверьте подключение и запустите УСТАНОВИТЬ.bat ещё раз. ' + $_.Exception.Message)
+            throw ('Не удалось скачать ymusic_mod с GitHub. Проверьте подключение и запустите INSTALL.bat ещё раз. ' + $_.Exception.Message)
         }
         if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne $expectedHash) {
             throw 'Контрольная сумма ymusic_mod не совпала. Скачанный установщик не запущен.'

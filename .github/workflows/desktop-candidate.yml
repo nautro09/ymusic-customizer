@@ -42,7 +42,7 @@ jobs:
           cmp "verified/YMusic Customizer.app/Contents/Resources/update.cjs" windows/scripts/update.cjs
           node --check windows/scripts/update.cjs
           cd windows
-          python3 -m zipfile -c ../artifacts/YMusic-Customizer-Windows.zip README.md LICENSE docs licenses mod scripts УСТАНОВИТЬ.bat ОТКРЫТЬ.bat УДАЛИТЬ.bat
+          python3 -m zipfile -c ../artifacts/YMusic-Customizer-Windows.zip INSTALL.bat OPEN.bat UNINSTALL.bat README.md LICENSE docs licenses mod scripts
           cd ../artifacts
           for file in *.zip; do python3 -m zipfile -t "$file"; done
           shasum -a 256 *.zip
