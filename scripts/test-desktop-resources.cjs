@@ -20,7 +20,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      Object.defineProperty(navigator,'platform',{value:'Win32'});
      localStorage.setItem('ymc:last-version',version);
      localStorage.setItem('ymc:guide:seen',version);
-     window.stats={scans:0,paints:0};
+     window.stats={scans:0,paints:0,tokens:0};
+     const set=CSSStyleDeclaration.prototype.setProperty;
+     CSSStyleDeclaration.prototype.setProperty=function(name,...args) {
+       if (name.startsWith('--ymc-paint-')) stats.tokens++;
+       return set.call(this,name,...args);
+     };
      for(const key of ['querySelectorAll','querySelector']) {
        const query=document[key];
        document[key]=function(...args){stats.scans++;return query.apply(this,args)};
@@ -44,6 +49,18 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      const rss=require('node:child_process').execFileSync('ps',['-o','rss=','-p',ids.join(',')],{encoding:'utf8'});
      return Math.round(rss.trim().split(/\s+/).reduce((a,b)=>a+Number(b),0)/1024);
    }
+   // The final working set alone misses peaks in the middle of a fade.
+   function monitorWindows(info,duration) {
+     if (process.platform!=='win32') return;
+     const ids=info.filter(p=>p.type==='renderer'||p.type==='GPU').map(p=>p.id);
+     const command='$end=[datetime]::UtcNow.AddMilliseconds('+duration+');do { '+
+       '(Get-Process -Id '+ids.join(',')+' -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum; '+
+       'Start-Sleep -Milliseconds 150 } while ([datetime]::UtcNow -lt $end)';
+     return new Promise((resolve,reject)=>{
+       require('node:child_process').execFile('powershell.exe',['-NoProfile','-NonInteractive','-Command',command],
+         (err,out)=>err ? reject(err) : resolve(Math.round(Math.max(...out.trim().split(/\s+/).map(Number))/1048576)));
+     });
+   }
    await page.goto(pathToFileURL(path.resolve('windows/demo.html')).href);
    await page.evaluate(()=>{
      const list=document.createElement('div');
@@ -55,6 +72,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      hero.className='VibePage_root__bench';
      hero.style.cssText='position:fixed;inset:30px 20px 85px 245px;pointer-events:none';
      hero.innerHTML='<div class="VibeWidgetAnimation_root__bench VibePage_vibeAnimation__bench"></div>';
+     window.originalTheme=YMusicCustomizer.getTheme();
      window.benchUpdate=data=>YMusicCustomizer.update(data);
    });
    const sample=async()=>{
@@ -65,14 +83,25 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    };
    const mb=bytes=>+(bytes/1048576).toFixed(1);
    console.log('version',version,'platform',process.platform,'logical CPUs',cores,'browser',browser.version());
-   async function run(label,duration=3600) {
+   async function run(label,duration=3600,begin) {
      await sleep(900);
      await cdp.send('HeapProfiler.collectGarbage');
      const start=await sample();
-     await sleep(duration);
-     const end=await sample(),elapsed=end.Timestamp-start.Timestamp;
+     const memory=begin && monitorWindows(start.processInfo,duration);
+     let peak=0,end=start;
+     if (begin) await begin();
+     while ((end.Timestamp-start.Timestamp)*1000 < duration) {
+       await sleep(250);
+       const {processInfo}=await main.send('SystemInfo.getProcessInfo');
+       const cpu=type=>processInfo.filter(p=>p.type===type).reduce((sum,p)=>sum+p.cpuTime,0);
+       const next={cpu:cpu('renderer'),gpu:cpu('GPU'),Timestamp:(await cdp.send('Performance.getMetrics')).metrics.find(m=>m.name==='Timestamp').value};
+       peak=Math.max(peak,100*(next.cpu+next.gpu-end.cpu-end.gpu)/(next.Timestamp-end.Timestamp)/cores);
+       end=next;
+     }
+     end=await sample();
+     const elapsed=end.Timestamp-start.Timestamp;
      const diff=key=>end[key]-start[key];
-     const report={machineCPU:+(100*(diff('cpu')+diff('gpu'))/elapsed/cores).toFixed(2),rendererCPU:+(100*diff('cpu')/elapsed).toFixed(1),gpuProcessCPU:+(100*diff('gpu')/elapsed).toFixed(1),
+     const report={peakRSSMiB:await memory,peak250ms:+peak.toFixed(2),tokens:diff('tokens'),machineCPU:+(100*(diff('cpu')+diff('gpu'))/elapsed/cores).toFixed(2),rendererCPU:+(100*diff('cpu')/elapsed).toFixed(1),gpuProcessCPU:+(100*diff('gpu')/elapsed).toFixed(1),
        taskMsSec:Math.round(1000*diff('TaskDuration')/elapsed),scans:diff('scans'),paints:diff('paints'),styles:diff('RecalcStyleCount'),
        rendererAndGpuRSSMiB:rssMiB(end.processInfo)};
      const canvases=await page.evaluate(()=>[...document.querySelectorAll('canvas')].reduce((n,c)=>n+c.width*c.height,0));
@@ -82,8 +111,57 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
      console.log(label,JSON.stringify({...report,canvasMiB:mb(canvases*4),heapMiB:mb(heap.usedSize),nodes}));
      return report;
    }
-   await run('idle');
+   if (!process.env.YMC_ONLY_TRANSITIONS) await run('idle');
    await page.locator('#test-audio').click();
+   // Include a portrait aura and high contrast switches. MediaSession events
+   // use generated colour swatches, not network resources or user tracks.
+   await page.evaluate(()=>{
+     hero.insertAdjacentHTML('beforeend','<div data-test-id="VIBE_ARTIST_COVER"><img width="260" height="320"/></div>');
+     const art=hero.querySelector('img');
+     art.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="260" height="320"><circle cx="130" cy="145" r="115" fill="#ddd"/></svg>');
+     document.querySelector('main').append(hero);
+     const swatches=['#872d46','#168acf','#e6e5e3','#132049'].map(color=>{
+       const c=document.createElement('canvas');c.width=c.height=480;
+       const ctx=c.getContext('2d');
+       ctx.fillStyle=color;ctx.fillRect(0,0,480,480);
+       ctx.fillStyle='#fe9922';ctx.fillRect(160,160,160,160);
+       return new MediaMetadata({title:color,artwork:[{src:c.toDataURL()}]});
+     });
+     window.coverChange=i=>{
+       navigator.mediaSession.metadata=swatches[i];
+       document.querySelector('audio').dispatchEvent(new Event('loadeddata'));
+     };
+     benchUpdate({smartTheme:true,smartTransition:1450,portraitEffect:'both',portraitSpread:26,smartPortrait:true});
+     coverChange(0);
+   });
+   await sleep(1750);
+   await run('smart',6200,()=>page.evaluate(()=>{
+     coverChange(1);
+     setTimeout(()=>coverChange(2),2000);
+     setTimeout(()=>coverChange(3),4000);
+   }));
+   await page.waitForFunction(()=>!document.querySelector('[data-ymc-gradient]') &&
+     document.querySelector('#ymusic-customizer-root').shadowRoot.getElementById('ymc-smart-status').textContent.includes('#132049'));
+   await page.evaluate(()=>{
+     hero.remove();
+     YMusicCustomizer.open();
+     const ui=document.querySelector('#ymusic-customizer-root').shadowRoot;
+     ui.getElementById('ymc-open-store').click();
+     ui.querySelector('[data-store-group=presets]').click();
+   });
+   await run('manual',4200,()=>page.evaluate(()=>{
+     const ui=document.querySelector('#ymusic-customizer-root').shadowRoot;
+     const apply=i=>ui.querySelectorAll('.store-card [data-store-apply]')[i].click();
+     apply(1);
+     [2,0,1,2,0].forEach((i,j)=>setTimeout(()=>apply(i),(j+1)*700));
+   }));
+   await page.evaluate(()=>{
+     document.querySelector('#ymusic-customizer-root').shadowRoot.getElementById('ymc-close').click();
+     navigator.mediaSession.metadata=null;
+     benchUpdate(window.originalTheme);
+     hero.querySelector('[data-test-id=VIBE_ARTIST_COVER]').remove();
+   });
+   if (process.env.YMC_ONLY_TRANSITIONS) {assert.deepEqual(errors,[]);return;}
    await page.evaluate(()=>benchUpdate({smartTheme:true,barSpectrum:true,spectrumPlacement:'page'}));
    await page.waitForFunction(()=>YMusicCustomizer.diagnostics().spectrumState==='live');
    await run('spectrum');

@@ -293,8 +293,17 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     assert.ok(Math.abs((await pattern.boundingBox()).width - (await editor.boundingBox()).x) <= 1);
     await ui.locator('[data-prop=patternMotion]').selectOption('both');
     assert.equal(await ink.evaluate(el => getComputedStyle(el).animationName), 'ymc-pattern-travel');
+    const animatedCanvas=pattern.locator(':scope > canvas');
+    await animatedCanvas.waitFor();
+    const beforeTravel=await animatedCanvas.evaluate(c=>c.toDataURL());
+    await page.waitForFunction(before=>{
+      const c=document.querySelector('[data-ymc-pattern] > canvas');
+      return c && c.toDataURL()!==before;
+    },beforeTravel);
+    await animatedCanvas.evaluate(c=>window.oldPattern=c);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await ink.evaluate(el => getComputedStyle(el).animationName), 'none');
+    await page.waitForFunction(()=>!oldPattern.isConnected && !oldPattern.width && !oldPattern.height);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await ui.locator('[data-prop=patternScope]').selectOption('wave');
     assert.equal(await pattern.count(), 0, 'wave-only pattern stays off other pages');
@@ -938,7 +947,7 @@ async function platformSmoke(browser, platform, navigatorPlatform) {
     await ui.locator('#p-portraitBeatSensitivity').fill('95');
     await ui.locator('#p-portraitBeatStrength').fill('95');
     await update({
-      motionEnabled: true, motionAura: true, patternStyle: 'grid', patternBeatEffect: 'bend',
+      motionEnabled: true, motionAura: true, patternStyle: 'grid', patternMotion:'still', patternBeatEffect: 'bend',
       patternBeatStrength: 160, patternBeatSensitivity: 95, waveStyle: 'rings', waveBeat: 140
     });
     assert.equal(await portrait.evaluate(el => getComputedStyle(el).animationName), 'none');

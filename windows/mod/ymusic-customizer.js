@@ -825,6 +825,29 @@
     return (t.portraitColorSource === 'background' && backgroundColor) || t.accent;
   }
 
+  // Keep the filter graph stable across track colours. Only the flood
+  // nodes need to change, not the morphology, blur or an SVG data URL.
+  const smartPortraitFilter=t=>t.smartTheme && t.portraitEffect!=='off' && t.portraitIntensity>0;
+  let portraitTintFilter, portraitTintShape;
+  function syncPortraitTint(t,background) {
+    if (!smartPortraitFilter(t)) {
+      portraitTintFilter?.remove();
+      portraitTintFilter=null;
+      return;
+    }
+    const key=[t.portraitEffect,t.portraitSpread,t.portraitOutline,t.portraitIntensity].join('/');
+    const color=portraitEffectColor(t,background);
+    if (!portraitTintFilter?.isConnected || portraitTintShape!==key) {
+      portraitTintFilter?.remove();
+      const defs=waveFilter.firstElementChild;
+      defs.insertAdjacentHTML('beforeend',portraitFilterMarkup('ymc-portrait-smart',t,color));
+      portraitTintFilter=defs.lastElementChild;
+      portraitTintShape=key;
+    } else for (const flood of portraitTintFilter.querySelectorAll('feFlood')) {
+      if (flood.getAttribute('flood-color')!==color) flood.setAttribute('flood-color',color);
+    }
+  }
+
   function portraitFilter(t, color) {
     if (t.portraitEffect === 'off' || t.portraitIntensity === 0) return 'none';
     const svg = `<svg xmlns="http://www.w3.org/2000/svg">${portraitFilterMarkup('portrait', t, color)}</svg>`;
@@ -1586,7 +1609,7 @@
       const strength = .045+tone*.06;
       // Build a ribbon between two deformed loops. Fade its outer edges
       // and vary its thickness independently along the circumference.
-      // All fourteen contours of a band share the same harmonics.
+      // Contours in the same band share the same harmonics.
       for (const point of points) {
         const {a}=point;
         point.width=10+7*sin(3*a-t*.8+offset);
@@ -1594,9 +1617,9 @@
         point.s=(12+6*pulse)*sin(2*a+t+offset);
         point.c=(12+6*pulse)*cos(2*a+t+offset);
       }
-      for (let layer=0; layer<7; layer++) {
-        const f=layer/6, shiftSin=sin(f*.23), shiftCos=cos(f*.23);
-        ctx.globalAlpha=strength*(.5+f);
+      for (let layer=0; layer<5; layer++) {
+        const f=layer/4, shiftSin=sin(f*.23), shiftCos=cos(f*.23);
+        ctx.globalAlpha=1-(1-strength*(.5+f))**1.4;
         ctx.beginPath();
         for (let edge=-1;edge<=1;edge+=2) {
           const thickness=edge*(1-.92*f);
@@ -1633,7 +1656,7 @@
     if (!width || !height || w!==fluidWave) return;
     // Keep a 5:4 surface even during a dock drag. Quantise backing sizes
     // to avoid reallocating the canvas on every pixel of a resize.
-    const size = Math.min(1024,Math.max(256,Math.ceil(Math.min(height,width*.8)*(devicePixelRatio||1)/64)*64));
+    const size = Math.min(768,Math.max(256,Math.ceil(Math.min(height,width*.8)*(devicePixelRatio||1)/64)*64));
     if (w.canvas.height===size) return;
     w.canvas.width=size*1.25;
     w.canvas.height=size;
@@ -3151,7 +3174,8 @@
     const useCustomizerPalette = !(t.addonEnabled && t.addonPalette);
     const replacement = t.likedCustom ? likedMask(t) : '';
     const portraitColor = portraitEffectColor(t, portraitBackground);
-    const portrait = portraitFilter(t, portraitColor);
+    const portrait = paint===paintToken && smartPortraitFilter(t)
+      ? 'url(#ymc-portrait-smart)' : portraitFilter(t, portraitColor);
     const portraitRule = portrait === 'none' ? 'none' : paint(portrait);
     const pulsePortrait = t.motionEnabled && t.motionAura && hasPortraitAura(t) && !hasBeatAura(t);
     const hiddenElements = [
@@ -4835,6 +4859,7 @@
       }
     }
     paintCustomWave(styledTheme);
+    syncPortraitTint(styledTheme,portraitBackground);
     if (beatPortrait && hasBeatAura(styledTheme)) syncPortraitFilter(styledTheme, portraitEffectColor(styledTheme, portraitBackground));
     // Recolour the SVG pattern once at the destination, instead of
     // invalidating every tile on every intermediate palette.
@@ -4897,7 +4922,13 @@
       smartDestination = undefined;
       syncSmartPreview(null);
     } else if (smartPalette) {
-      animateSmartTheme(smartTarget(smartPalette));
+      // A settings change already applies the entire theme below.
+      const target=smartTarget(smartPalette);
+      if (!smartDestination || COLORS.some(key=>smartDestination[key]!==target[key])) {
+        stopPaletteTransition();
+        smartDestination=dynamicColors=target;
+        syncSmartPreview(target);
+      }
     }
     if (!theme.enabled) compareNative = false;
     clearTimeout(persistTimer);
@@ -4956,7 +4987,7 @@
         if (!await writeDiscord(next.discord)) throw Error('Не удалось восстановить параметры Discord.');
       } else {
         const restoreMedia = !sameBackground(next.background, current.background);
-        if (restoreMedia && !await changeVibeMedia(next.background, false, { history: false })) return;
+        if (restoreMedia && !await changeVibeMedia(next.background, false, { history: false, deferPaint:true })) return;
         setTheme(next.settings, { history: false });
       }
       from.pop();
@@ -5222,15 +5253,16 @@
   const libraryId = () => [...crypto.getRandomValues(new Uint32Array(4))].join('-');
   let libraryThemes = [], libraryFiles = [], libraryBusy = false;
   let libraryGroup = 'presets', libraryThemeId = '', libraryFileId = '';
-  const themeLibrary = () => [
-    ...Object.entries(PRESETS).map(([name, values], index) => ({
+  // Presets are immutable. Normalise once, not for each selection,
+  // focus change or button state update in the store.
+  let builtInThemes;
+  const presetLibrary = () => builtInThemes ??= Object.entries(PRESETS).map(([name, values], index) => ({
       id: 'preset-' + index, name,
       settings: sanitizeTheme({ ...BAR_LAYOUT_PROFILES[values.barLayout], navigationFill: values.panel, navigationText: values.text, ...values, name }),
       background: null,
       builtIn: true, category: PRESET_CATEGORIES[name] || 'Другие'
-    })),
-    ...libraryThemes
-  ];
+    }));
+  const themeLibrary=()=>presetLibrary().concat(libraryThemes);
 
   async function refreshLibrary() {
     [libraryThemes, libraryFiles] = await Promise.all([
@@ -5255,7 +5287,7 @@
   }
 
   function renderThemeStore() {
-    const presets = themeLibrary().filter(item => item.builtIn);
+    const presets = presetLibrary();
     const groups = { presets, saved: libraryThemes, files: libraryFiles };
     const names = { presets: 'Пресеты', saved: 'Мои темы', files: 'Файлы' };
     for (const button of shadow.querySelectorAll('[data-store-group]')) {
@@ -5331,7 +5363,7 @@
     $('ymc-store-search').value = '';
     if (group === 'presets') $('ymc-store-category').value = 'all';
     if (group === 'files' && !selectedFile()) libraryFileId = libraryFiles[0]?.id ?? '';
-    if (group === 'presets') libraryThemeId = themeLibrary().find(item => item.builtIn)?.id ?? '';
+    if (group === 'presets') libraryThemeId = presetLibrary()[0]?.id ?? '';
     if (group === 'saved' && !libraryThemes.some(item => item.id === libraryThemeId)) libraryThemeId = libraryThemes[0]?.id ?? '';
     renderThemeStore();
   }
@@ -5667,7 +5699,7 @@
     if (sameTheme(settings, previous.settings) && previous.background === record.background) return;
     const checkpoint = { previous, applied: settings };
     await localStorageRequest('backgrounds', 'readwrite', store => store.put(checkpoint,'before-preset'));
-    if (!await changeVibeMedia(record.background, false, { history: false })) return;
+    if (!await changeVibeMedia(record.background, false, { history: false, deferPaint:true })) return;
     themeCheckpoint = checkpoint;
     setTheme(settings, { previous });
     notice('Применена тема «' + record.name + '».');
@@ -5771,7 +5803,7 @@
     }
   }
 
-  async function changeVibeMedia(file, activate = true, { history = true } = {}) {
+  async function changeVibeMedia(file, activate = true, { history = true, deferPaint=false } = {}) {
     if (vibeBusy) return false;
     if ((file ?? null) === snapshot().background && !vibeError) {
       if (file && activate && !theme.appMediaEnabled) update({ appMediaEnabled: true }, { history });
@@ -5802,9 +5834,11 @@
     } finally {
       vibeBusy = false;
       syncVibeControls();
-      apply();
-      syncControls(false);
-      refresh();
+      if (!deferPaint || vibeError) {
+        apply();
+        syncControls(false);
+        refresh();
+      }
     }
   }
 
@@ -6747,9 +6781,48 @@
       animatePatternBatch(patternStates.get(patternLayer)?.batch);
     },135);
   }
+  // Paint only the smooth gradient between document-wide colour commits.
+  // Never snapshot the player, playlist, text or a high-DPI window.
+  let paletteSurface;
+  function clearPaletteSurface() {
+    if (!paletteSurface) return;
+    const {canvas}=paletteSurface;
+    canvas.remove();
+    canvas.width=canvas.height=0;
+    paletteSurface=null;
+  }
+
+  function paintPaletteSurface(t) {
+    if (!paletteSurface) {
+      const canvas=document.createElement('canvas');
+      canvas.dataset.ymcGradient='';
+      canvas.setAttribute('aria-hidden','true');
+      const ctx=canvas.getContext('2d',{alpha:false});
+      if (!ctx) return false;
+      paletteSurface={canvas,ctx};
+      document.body.prepend(canvas);
+    }
+    const {canvas,ctx}=paletteSurface;
+    const ratio=256/Math.max(1,innerWidth,innerHeight);
+    const w=Math.max(1,Math.round(innerWidth*ratio)), h=Math.max(1,Math.round(innerHeight*ratio));
+    if (canvas.width!==w || canvas.height!==h) {canvas.width=w;canvas.height=h;}
+    if (t.mode==='solid') ctx.fillStyle=t.background;
+    else {
+      const rad=t.gradientAngle*Math.PI/180;
+      const dx=Math.sin(rad),dy=-Math.cos(rad);
+      const half=(Math.abs(dx)*w+Math.abs(dy)*h)/2;
+      const gradient=ctx.createLinearGradient(w/2-dx*half,h/2-dy*half,w/2+dx*half,h/2+dy*half);
+      gradient.addColorStop(0,t.background);
+      gradient.addColorStop(1,t.gradientEnd);
+      ctx.fillStyle=gradient;
+    }
+    ctx.fillRect(0,0,w,h);
+    return true;
+  }
   let paletteTimer, paletteFrame;
   function stopPaletteTransition(finish = false) {
     clearTimeout(paletteTimer);
+    clearPaletteSurface();
     cancelAnimationFrame(paletteFrame);
     paletteFrame=undefined;
     paletteTimer = undefined;
@@ -6767,7 +6840,11 @@
     const duration = trackChange && !reducedMotion() && !document.hidden && isStyled() ? theme.smartTransition : 0;
     const from = dynamicColors || smartBaseColors();
     const fields = COLORS.filter(key => from[key] !== target[key]);
-    let start = performance.now(), suspendedAt, plan;
+    let start = performance.now(), suspendedAt, plan, commitAt=0;
+    const startedTheme=theme;
+    const separateGradient=smartOwnsBackdrop(theme) && !theme.customCss && !theme.addonEnabled &&
+      !(theme.motionEnabled && theme.motionBackground) &&
+      fields.some(key=>key==='background' || key==='gradientEnd');
     function paintStep() {
       const now = performance.now();
       if ((scrolling || now<editorBusyUntil) && duration && !document.hidden && isStyled()) {
@@ -6789,12 +6866,20 @@
         dynamicColors = {...from};
         for (const key of fields) dynamicColors[key] = mixHex(from[key],target[key],eased);
       }
-      apply(true,0,dynamicColors===target ? null : plan,eased);
-      if (dynamicColors !== target) {
-        const cost = performance.now()-now;
-        // Budget headroom for style recalculation after JavaScript returns.
-        const interval=secondary ? 100 : activeDialog==='editor' ? 54 : activeHero || lyricsStage ? 32 : 42;
-        paletteTimer=setTimeout(()=>{paletteFrame=requestAnimationFrame(paintStep)},Math.max(interval-cost-8,cost*4));
+      const finished=dynamicColors===target;
+      const smooth=!finished && separateGradient && startedTheme===theme && !lyricsStage &&
+        paintPaletteSurface(visualTheme());
+      if (!smooth) clearPaletteSurface();
+      if (finished || now>=commitAt) {
+        apply(true,0,finished ? null : plan,eased);
+        // Inherited custom properties invalidate the whole playlist. Limit
+        // those passes independently of the background and spectrum.
+        commitAt=now+(secondary ? 200 : smooth ? 132 : 85);
+      }
+      if (!finished) {
+        const cost=performance.now()-now;
+        const interval=secondary ? 67 : smooth ? 32 : 42;
+        paletteTimer=setTimeout(()=>{paletteFrame=requestAnimationFrame(paintStep)},Math.max(interval-cost-8,cost*3));
       }
     }
     paintStep();
@@ -6830,6 +6915,7 @@
     } finally {
       clearTimeout(deadline);
       signal.removeEventListener('abort', cancel);
+      image.removeAttribute('src');
     }
   }
 
@@ -7434,8 +7520,13 @@
         ribbon.lineTo(width, base);
         ribbon.lineTo(0, base);
         ribbon.closePath();
+        // Only the crest needs a halo. Blurring the whole translucent
+        // area under it duplicates the full-width shadow pass.
+        const blur=draw.shadowBlur;
+        draw.shadowBlur=0;
         draw.globalAlpha = .42;
         draw.fill(ribbon);
+        draw.shadowBlur=blur;
         draw.globalAlpha = .97;
       }
       draw.stroke(crest);
@@ -9344,10 +9435,13 @@
       }
       const value = t[key];
       if (el.dataset.number) {
-        if (el !== shadow.activeElement || el.disabled || resetDraft) el.value = value / (key === 'contrastLevel' ? 10 : 1);
-      } else if (el.type === 'checkbox') el.checked = value;
-      else if (el.value !== String(value)) el.value = value;
-      el.disabled = Boolean(unavailable[key] || locked);
+        const numeric=value/(key==='contrastLevel' ? 10 : 1);
+        if ((el!==shadow.activeElement || el.disabled || resetDraft) && el.valueAsNumber!==numeric) el.value=numeric;
+      } else if (el.type==='checkbox') {
+        if (el.checked!==value) el.checked=value;
+      } else if (el.value!==String(value)) el.value=value;
+      const disabled=Boolean(unavailable[key] || locked);
+      if (el.disabled!==disabled) el.disabled=disabled;
     }
     if (suggestedPalette) showPaletteSuggestion(false);
     $('ymc-addon-clear').disabled = !t.addonSheets.length;
@@ -13894,7 +13988,7 @@
     waveFilter = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     waveFilter.setAttribute('aria-hidden', 'true');
     waveFilter.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
-    waveFilter.innerHTML = '<defs><filter id="ymc-native-wave-tint" color-interpolation-filters="sRGB">' +
+    waveFilter.innerHTML = '<defs><filter id="ymc-native-wave-tint" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">' +
       '<feColorMatrix type="matrix"/></filter></defs>';
     waveMatrix = waveFilter.querySelector('feColorMatrix');
     patternLayer = document.createElement('div');
@@ -14299,7 +14393,13 @@
       if (!id) return;
       if (libraryGroup === 'files') libraryFileId = id;
       else libraryThemeId = id;
-      renderThemeStore();
+      const prior=$('ymc-store-cards').querySelector('[data-store-card][aria-pressed=true]');
+      const picked=card || action.parentElement.querySelector('[data-store-card]');
+      if (prior!==picked) {
+        prior?.setAttribute('aria-pressed','false');
+        picked?.setAttribute('aria-pressed','true');
+      }
+      syncLibraryButtons();
       if (action && libraryGroup !== 'files') runLibrary(() => applyLibraryTheme(selectedTheme()));
       if (action && libraryGroup === 'files') $('ymc-library-target').focus();
     });
@@ -14318,7 +14418,7 @@
       if (!themeCheckpoint) return;
       const { previous } = themeCheckpoint;
       const current = snapshot();
-      if (!await changeVibeMedia(previous.background, false, {history:false})) return;
+      if (!await changeVibeMedia(previous.background, false, {history:false,deferPaint:true})) return;
       themeCheckpoint = undefined;
       setTheme(previous.settings, {previous:current});
       await localStorageRequest('backgrounds','readwrite',store => store.delete('before-preset'));
@@ -14627,7 +14727,8 @@
       html[data-ymc-editor-open] [class*="TitleBar_closeButton"]:hover [class*="TitleBar_icon"] {color:white!important}`}
       html[data-ymc-editor-open] { --ymc-reserved-width:var(--ymc-dock); }
       html[data-ymc-editor-open] ${SELECTOR.layout} { width:calc(100% - var(--ymc-dock)) !important; min-width:0 !important; }
-      body:has(> [data-ymc-app-backdrop],> [data-ymc-pattern],> [data-ymc-page-spectrum]) { isolation:isolate; }
+      body:has(> [data-ymc-app-backdrop],> [data-ymc-pattern],> [data-ymc-page-spectrum],> [data-ymc-gradient]) { isolation:isolate; }
+      body > canvas[data-ymc-gradient] {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-4}
       html body:has(> [data-ymc-app-backdrop]) { background-image:none !important; }
       html[data-ymc-active="yes"]:has([data-ymc-app-backdrop]) ${SELECTOR.layout} { background:transparent !important; }
       [data-ymc-app-backdrop] { position:fixed; inset:0 var(--ymc-reserved-width) 0 0; z-index:-3; pointer-events:none; overflow:hidden; }

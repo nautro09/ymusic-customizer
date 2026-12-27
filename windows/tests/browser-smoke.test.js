@@ -65,7 +65,7 @@ async function run() {
     await ui.locator('#ymc-update-summary').click();
     await ui.locator('#ymc-release-open').click();
     await ui.locator('#ymc-whats-new').waitFor();
-    assert.match(await ui.locator('#ymc-release-notes').textContent(), /В Windows Customizer проверяет/);
+    assert.match(await ui.locator('#ymc-release-notes').textContent(), /Анимированные узоры используют один холст/);
     assert.equal(await ui.locator('#ymc-release-guide').isHidden(), true);
     await ui.locator('#ymc-release-close').click();
     await ui.locator('#ymc-release-open').click();
