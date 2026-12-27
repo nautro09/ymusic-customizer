@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.15.6 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.7 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.15.6';
+  const version = '0.15.7';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -96,7 +96,7 @@
     wordSync: false, lyricPredict: true, lyricLookahead: false, lyricAttribution: false, lyricNotice: false, lyricPauseDots: false, lyricPauseDefaults: 2, lyricPauseSync: true, lyricSkipSync: true,
     lyricSources:lyricSourceOrder.join(','),
     lyricOffsetButton:true, waveLyricOffsetButton:true, waveOffsetButtonSame:true,
-    waveLyricsButton: true, waveLyricsSame: true, waveLyricSide: 'right', lyricSide:'right', fullscreenCover:'auto',
+    waveLyricsButton: true, hideWaveLyricsWithoutText: false, waveLyricsSame: true, waveLyricSide: 'right', lyricSide:'right', fullscreenCover:'auto',
     lyricFont:'system', waveLyricFont:'system', lyricSize:100, waveLyricSize:84, lyricWeight:780,waveLyricWeight:750,
     lyricContextOpacity:30,waveLyricContextOpacity:30,lyricTopBlur:2,lyricBottomBlur:2, waveLyricTopBlur:2,waveLyricBottomBlur:2,
     lyricAlign:'start', waveLyricAlign:'start', lyricWidth:100, waveLyricWidth:100,
@@ -445,7 +445,7 @@
     // Imported 0.7.0 themes retain an effect after the old animation and contour are replaced.
     if (['mist', 'ribbons', 'orbits'].includes(value.waveStyle)) safe.waveStyle = 'custom';
     if (value.portraitEffect === 'ribbon') safe.portraitEffect = 'bloom';
-    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'lyricAccentOutline', 'lyricPredict', 'lyricLookahead', 'lyricAttribution', 'lyricNotice', 'lyricPauseDots', 'lyricPauseSync', 'lyricSkipSync', 'waveLyricsButton', 'waveLyricsSame', 'lyricOffsetButton', 'waveLyricOffsetButton', 'waveOffsetButtonSame', 'lyricCustomColors','waveLyricCustomColors', ...Object.keys(DEFAULT).filter(key => /^full[A-Z]/.test(key)), 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
+    for (const key of [...TOGGLES, 'fullscreenTheme', 'fullscreenGlass', 'wordSync', 'lyricDepth', 'lyricHold', 'lyricKeywords', 'lyricAccentOutline', 'lyricPredict', 'lyricLookahead', 'lyricAttribution', 'lyricNotice', 'lyricPauseDots', 'lyricPauseSync', 'lyricSkipSync', 'waveLyricsButton', 'hideWaveLyricsWithoutText', 'waveLyricsSame', 'lyricOffsetButton', 'waveLyricOffsetButton', 'waveOffsetButtonSame', 'lyricCustomColors','waveLyricCustomColors', ...Object.keys(DEFAULT).filter(key => /^full[A-Z]/.test(key)), 'normalizeEffects', 'hideCornerPromo', 'hideNavAvatar']) {
       if (typeof value[key] === 'boolean') safe[key] = value[key];
     }
     for (const key of ['hideVibePrevious','hideVibeNext']) {
@@ -2952,6 +2952,7 @@
     [data-ymc-wave-lyrics-button]:is(:hover,[aria-expanded=true]),.ymc-lyrics-offset:is(:hover,[open]) summary{background:color-mix(in srgb,currentColor 20%,transparent)}
     [data-ymc-wave-lyrics-button] svg,.ymc-lyrics-offset svg{inline-size:23px;block-size:23px;pointer-events:none}
     [data-ymc-wave-lyrics-button]:disabled{opacity:.42;cursor:default}
+    [data-ymc-wave-lyrics-button][hidden],[data-ymc-wave-floating][hidden]{display:none!important}
     :where([data-ymc-wave-controls]){position:relative}
     [data-ymc-wave-controls]{z-index:7}
     label[data-ymc-wave-controls]{display:inline-block}
@@ -8530,6 +8531,8 @@
             }).join('')}
           </section>
           <section id="ymc-home-visibility"><h3>Видимость кнопок</h3>
+            ${check('hideWaveLyricsWithoutText', 'Скрывать кнопку текста, если у трека нет слов')}
+            <p class="muted">Если в Яндекс Музыке нет текста, Customizer заранее проверит импортированные файлы и другие источники. Для поиска им передаются данные о треке.</p>
             ${check('hideVibeControls', 'Скрыть все кнопки «Моей волны»')}
             ${whenAvailable('hideVibePlay', 'hideVibeControls', `
               ${check('hideVibePlay', 'Скрыть воспроизведение и паузу')}
@@ -9363,6 +9366,7 @@
       sidebarEdgeCustom: !t.sidebarEdgeHint, sidebarEdgeColor: !t.sidebarEdgeHint || !t.sidebarEdgeCustom,
       vibeAdaptiveCoverSize: !t.vibeAdaptiveCover, vibeHideCoverWithPortrait: !t.showVibePortrait,
       vibeTrackOpacity: t.hideVibeTrack,
+      hideWaveLyricsWithoutText: !t.waveLyricsButton,
       hideVibePlay: t.hideVibeControls, hideVibePrevious: t.hideVibeControls, hideVibeNext: t.hideVibeControls,
       hideVibeLike: t.hideVibeControls, hideVibeDislike: t.hideVibeControls, hideVibeRepeat:t.hideVibeControls,
       hideVibeVolume: t.hideVibeControls, hideVibeMenu: t.hideVibeControls,
@@ -10091,7 +10095,7 @@
     ['layout', 'ymc-home-buttons', 'Оформление кнопок «Моей волны»',
       'Раскройте нужную кнопку для отдельной настройки подложки, прозрачности и размытия. При включённой группе умных цветов ручной цвет заблокирован. Цвет запуска, паузы и переключения треков теперь следует настройкам транспорта. На светлом фоне умная тема приглушает штатную анимацию, чтобы она не мешала тексту и кнопкам. Своими подложками можно настроить обычные кнопки, кнопку запуска и наведение, а затем изменить непрозрачность и скругление.', 'layout'],
     ['layout', 'ymc-home-visibility', 'Видимость кнопок',
-      'Скройте весь ряд или отдельные кнопки воспроизведения, переключения, лайка, дизлайка, громкости и меню. Снимите нужную галочку, чтобы вернуть элемент. Нижний плеер настраивается отдельно.'],
+      'Скройте весь ряд или отдельные кнопки воспроизведения, переключения, лайка, дизлайка, громкости и меню. Кнопку текста можно скрывать только у треков без слов. Включите саму кнопку в разделе «Текст трека».'],
     ['layout', 'ymc-home-sidebar', 'Панель навигации',
       'Включите отдельное оформление главной страницы или используйте общую панель. Выберите край окна, выравнивание и размер значков. В узком окне горизонтальная панель прокручивается колесом. Значок внутри панели переключает подписи. Стрелки в списке меняют порядок. Кнопка у профиля сворачивает панель. Наведите на полоску у края или нажмите на неё, чтобы вернуть панель. Цвет полоски можно настроить, а саму полоску скрыть.'],
     ['layout', 'ymc-home-animation', 'Анимация «Моей волны»',
@@ -10136,13 +10140,14 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
-    { version:'0.15.6', notes:[
+    { version:'0.15.7', notes:[
+      'В разделе «Главная → Видимость кнопок» можно скрывать кнопку текста у треков без слов. Учитываются Яндекс Музыка, импортированные файлы и другие источники.',
       'Умная тема плавно меняет фон, реже пересчитывает цвета всего окна и сохраняет фильтр портрета между треками.',
       'Магазин тем переиспользует карточки при смене пресета. Кэш аудиофайлов F_ckCensor ограничен 128 МиБ.',
       'Анимированные узоры используют один холст. При отключении фона освобождается память, занятая отрисовкой.',
       'Эквалайзер на фоне и кольца требуют меньше ресурсов на экранах с высоким масштабом.',
       'Изменение громкости и плавные переходы между треками больше не вызывают полный обход интерфейса.'
-    ], steps:[] },
+    ], steps:['ymc-home-visibility'] },
     { version:'0.15.5', notes:[
       'В Windows Customizer проверяет, движется ли «Моя волна», и повторно запускает анимацию Яндекс Музыки, если клиент показывает заставку или застыл.',
       'Восстановление работает для штатной и кастомной волны. В macOS используется исходная анимация без дополнительной проверки.',
@@ -12837,6 +12842,26 @@
 
   let waveLyrics, waveLyricsButton, waveLyricsOpen=false, waveLyricsRequest, waveLyricsAttempt, waveLyricsHero, waveLyricScrollAt=-Infinity;
   let waveArt=[], waveArtHero, waveArtExit;
+  let waveProbeKey='', waveProbeTimer;
+  // Only check a settled track. The normal resolver owns cancellation, the
+  // per-track cache and source priority. Stop probing on the first real row.
+  function waveProbeReady(key) {
+    if (waveProbeKey!==key) {
+      clearTimeout(waveProbeTimer);
+      waveProbeKey=key;
+      waveProbeTimer=key ? setTimeout(()=>{
+        waveProbeTimer=undefined;
+        refresh(false);
+      },350) : undefined;
+    }
+    return Boolean(key && waveProbeTimer===undefined);
+  }
+  const hasWaveText=lines=>Boolean(lines?.some(row=>meaningfulLyric(row.text)));
+  function cachedWaveText(key) {
+    const results=lyricResultCache.get(key);
+    if (results) for (const result of results.values()) if (hasWaveText(result.lines)) return true;
+    return false;
+  }
   function writeLyricRows(element,lines) {
     const fragment=document.createDocumentFragment();
     const plain=!usableWaveLines(lines);
@@ -12898,6 +12923,7 @@
       waveLyricsHero=hero;
     }
     if (!hero || !theme.waveLyricsButton) {
+      waveProbeReady('');
       waveLyricsButton?.remove();
       waveLyricsButton=null;
       waveLyrics?.parentElement?.remove();
@@ -12938,19 +12964,39 @@
     if (waveLyricsButton.parentElement!==bar) bar.append(waveLyricsButton);
     const lyrics=clientModel?.fullscreenPlayer?.syncLyrics;
     const entity=discordPlayerState?.entityMeta;
-    const id=entity?.id;
+    // MediaSession can advance before the client's player model.
+    const id=track.trackId ? (String(entity?.id)===track.trackId ? entity.id : null) :
+      entity?.title===track.title ? entity?.id : null;
     const canLoad=Boolean(lyrics && id!=null && entity.isSyncLyricsAvailable);
     const nativeLines=canLoad && String(lyrics.currentTrackId)===String(id) && lyrics.isResolved ? lyrics.lines : null;
     const resolvedNative=!canLoad || Boolean(nativeLines) || waveLyricsAttempt===id && waveLyricsRequest!==id;
-    ensureTimedLyrics(track,waveLyricsOpen,usableWaveLines(nativeLines) ? 'ready' : resolvedNative ? 'missing' : 'pending',()=>nativeLines.map(row=>row.text).join('\n'));
+    const trackKey=timedLyricKey(track);
+    const autoHide=theme.hideWaveLyricsWithoutText && !homeDraft;
+    const nativeText=hasWaveText(nativeLines);
+    const cached=autoHide && cachedWaveText(trackKey);
+    const probe=waveProbeReady(autoHide && !waveLyricsOpen && !nativeText && !cached ? trackKey : '');
+    ensureTimedLyrics(track,waveLyricsOpen || probe && resolvedNative && !lyricsLookupComplete,
+      nativeText ? 'ready' : resolvedNative ? 'missing' : 'pending',()=>nativeLines.map(row=>row.text).join('\n'));
     const lines=timedLines.length ? externalLyricRows(track.recording ? null : nativeLines) :
       track.recording ? plainRecordingRows(nativeLines) : nativeLines;
-    const hasLines=Boolean(timedLines.length || track.recording && lines?.length) || usableWaveLines(lines);
-    const notice=theme.lyricNotice && waveLyricsOpen && !hasLines && lyricsLookupComplete && resolvedNative;
+    const hasLines=lines===nativeLines ? nativeText : hasWaveText(lines);
+    // An availability flag is only a hint. Empty native responses, including
+    // instrumental markers, still need the same fallback search as a click.
+    // Keep the previous layout while a new track is being checked. Do not
+    // collapse the controls between a native miss and a successful fallback.
+    const checking=autoHide && !hasLines && !cached && !nativeText && Boolean(trackKey || canLoad) &&
+      (!resolvedNative || Boolean(trackKey) && !lyricsLookupComplete);
+    const hide=autoHide && !hasLines && !cached && !nativeText && (!checking || waveLyricsButton.hidden);
+    if (waveLyricsButton.hidden!==hide) {
+      waveLyricsButton.hidden=hide;
+      if (theme.homeLayout) syncHomeLayout(hero);
+    }
+    if (bar.hasAttribute('data-ymc-wave-floating')) bar.toggleAttribute('hidden',hide);
+    const notice=!hide && theme.lyricNotice && waveLyricsOpen && !hasLines && lyricsLookupComplete && resolvedNative;
     const visible=waveLyricsOpen && (hasLines || notice);
-    waveLyricsButton.disabled=!canLoad && !timedLyricKey(track);
+    waveLyricsButton.disabled=!canLoad && !trackKey;
     waveLyricsButton.setAttribute('aria-expanded',String(visible));
-    waveLyricsButton.setAttribute('aria-busy',String(waveLyricsOpen && canLoad && waveLyricsRequest===id));
+    waveLyricsButton.setAttribute('aria-busy',String(checking || waveLyricsOpen && canLoad && waveLyricsRequest===id));
     if (!waveLyrics) {
       const column=document.createElement('div');
       column.dataset.ymcWaveLyricsColumn='';
@@ -12973,7 +13019,7 @@
     const padding=Math.round(waveLyrics.clientHeight*.42)+'px';
     if (waveLyrics.style.getPropertyValue('--ymc-wave-words-padding')!==padding) waveLyrics.style.setProperty('--ymc-wave-words-padding',padding);
     moveWaveArt(hero,visible);
-    if (!waveLyricsOpen) return;
+    if (!waveLyricsOpen && !probe) return;
 
     if (canLoad && !nativeLines && waveLyricsRequest==null && waveLyricsAttempt!==id) {
       waveLyricsAttempt=waveLyricsRequest=id;
