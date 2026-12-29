@@ -146,7 +146,8 @@ Customizer собирает палитру из обложки текущего 
 
 ## Мобильные версии
 
-Разработка для Android и iOS временно приостановлена. Для Android доступна [предварительная сборка Android Preview 01](https://github.com/nautro09/ymusic-customizer/releases/tag/android-preview-1) с локальным редактором и тестовыми адаптациями плагинов.
+Для Android доступны [инструкции по сборке](mobile/android/README.md) и [руководство по Customizer](mobile/android/mods/customizer/README.md).
+Новая версия для [iOS](mobile/ios/README.md) запланирована. История предыдущей реализации описана в [мобильном разделе](mobile/README.md).
 
 ## Обновления
 

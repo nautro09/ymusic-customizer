@@ -1,0 +1,10 @@
+<component name="libraryTable">
+  <library name="v0.15.1">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/dist/v0.15.1/YMusic-Customizer-macOS.zip!/" />
+      <root url="jar://$PROJECT_DIR$/dist/v0.15.1/YMusic-Customizer-Windows.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>

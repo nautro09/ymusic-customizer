@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="YMusic-Customizer-Windows">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/build/release-0.15.1/previous/YMusic-Customizer-Windows.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>

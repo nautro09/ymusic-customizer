@@ -1,0 +1,7 @@
+{
+  "id":"fckcensor","name":"F_ckCensor","version":"2.1",
+  "description":"v2 catalog with automatic track matching, local exceptions and uncensored stream substitution.",
+  "core":false,"default":true,"order":60,
+  "applies_to":{"versionName":"2026.12.2 #177rur","versionCode":24026621},
+  "hook":"hook.py","files":"files","docs":"README.md"
+}

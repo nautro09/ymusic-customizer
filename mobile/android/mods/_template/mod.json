@@ -1,0 +1,12 @@
+{
+  "id": "my_mod",
+  "name": "My mod",
+  "description": "Short description of what this mod changes.",
+  "version": "0.1",
+  "core": false,
+  "default": false,
+  "order": 100,
+  "hook": "hook.py",
+  "files": "files",
+  "docs": "README.md"
+}
