@@ -64,6 +64,9 @@ public final class Customizer extends FrameLayout {
     private Updates.Release updateRelease;
     private Updates.Control updateControl;
     private boolean updateChecking;
+    private static final String AUTO_CHECK="autoCheckUpdates";
+    private static boolean startupChecked;
+    private static java.lang.ref.WeakReference<Customizer> automaticOwner=new java.lang.ref.WeakReference<>(null);
     private boolean updateChecked;
     private boolean updateDownloading;
     private boolean updateReady;
@@ -302,6 +305,7 @@ public final class Customizer extends FrameLayout {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        post(this::checkOnLaunch);
         if (android.os.SystemClock.uptimeMillis()<reopenUntil) {
             reopenUntil=0;
             post(() -> { if (isAttachedToWindow()) open(); });
@@ -341,7 +345,20 @@ public final class Customizer extends FrameLayout {
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) continuePendingInstall();
+        if (hasFocus) {
+            continuePendingInstall();
+            checkOnLaunch();
+        }
+    }
+
+    private void checkOnLaunch() {
+        if(startupChecked || !isAttachedToWindow() || !hasWindowFocus())return;
+        startupChecked=true;
+        if(!settings.getBoolean(AUTO_CHECK,true)){
+            android.util.Log.i("YmcUpdates","Startup check disabled");
+            return;
+        }
+        checkUpdates(false);
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -434,7 +451,7 @@ public final class Customizer extends FrameLayout {
         screen = new Dialog(getContext(), dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         screen.setOnDismissListener(d -> {
             if (updateDialog != null) updateDialog.dismiss();
-            cancelUpdateWork();
+            if(!updateChecking || automaticOwner.get()!=this)cancelUpdateWork();
             updatePendingInstall=false;
             updateSummary=null; updateAction=null;
             SpectrumView.adjusting(false);
@@ -455,7 +472,7 @@ public final class Customizer extends FrameLayout {
         window.getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
             if (focused) continuePendingInstall();
         });
-        if (!updateChecked && !updateChecking) checkUpdates(false);
+
     }
 
     private void bars(Window window) {
@@ -1419,6 +1436,14 @@ public final class Customizer extends FrameLayout {
         updateSummary=text("",14,MUTED,false);
         updateSummary.setLineSpacing(0,1.15f);
         add(panel,updateSummary,6);
+        add(panel,toggle("Проверять при запуске",settings.getBoolean(AUTO_CHECK,true),(v,on)->{
+            settings.edit().putBoolean(AUTO_CHECK,on).apply();
+            Customizer owner=automaticOwner.get();
+            if(!on && owner!=null && owner.updateChecking){
+                owner.cancelUpdateWork();
+                owner.syncUpdatePanel();
+            }
+        }),10);
         updateAction=action("Проверить обновления",DARK,color(),v->onUpdateAction());
         add(panel,updateAction,12);
         syncUpdatePanel();
@@ -1437,6 +1462,9 @@ public final class Customizer extends FrameLayout {
         if(updateChecking || updateDownloading || updateDialog!=null)return;
         final Updates.Control control=new Updates.Control();
         updateControl=control;
+        if(!announce)automaticOwner=new java.lang.ref.WeakReference<>(this);
+        else if(automaticOwner.get()==this)automaticOwner.clear();
+        android.util.Log.i("YmcUpdates",announce?"Manual check":"Startup check");
         updateChecking=true;
         updateChecked=false;
         updateError=null;
@@ -1450,6 +1478,7 @@ public final class Customizer extends FrameLayout {
                     updateControl=null;
                     updateChecking=false;
                     updateChecked=true;
+                    android.util.Log.i("YmcUpdates",found==null?"Up to date":"Update available");
                     updateError=null;
                     if(found==null) {
                         if(announce && screen!=null)
@@ -1464,7 +1493,7 @@ public final class Customizer extends FrameLayout {
                             updateDone=0;
                             updateTotal=found.size;
                         }
-                        if(screen!=null && screen.isShowing() && (prompt==null || !prompt.isShowing()))showUpdateDialog();
+                        if((announce || settings.getBoolean(AUTO_CHECK,true)) && (prompt==null || !prompt.isShowing()))showUpdateDialog();
                     }
                     syncUpdatePanel();
                 });
@@ -1574,7 +1603,9 @@ public final class Customizer extends FrameLayout {
     }
 
     private void showUpdateDialog() {
-        if(updateRelease==null || screen==null || !screen.isShowing())return;
+        if(updateRelease==null || !isAttachedToWindow())return;
+        if(screen==null ? !hasWindowFocus() : !screen.isShowing())return;
+        updateMode();
         if(updateDialog!=null)return;
         Context context=getContext();
         Dialog dialog=new Dialog(context,dark ? android.R.style.Theme_Material_Dialog_NoActionBar
@@ -1806,7 +1837,7 @@ public final class Customizer extends FrameLayout {
     }
 
     private void continuePendingInstall() {
-        if(!updatePendingInstall || screen==null || !screen.isShowing())return;
+        if(!updatePendingInstall || updateDialog==null || !updateDialog.isShowing())return;
         updatePendingInstall=false;
         if(Build.VERSION.SDK_INT>=26 && !getContext().getPackageManager().canRequestPackageInstalls())return;
         openSystemInstaller();

@@ -93,32 +93,61 @@ final class LyricSources {
         }
         return best==0?new long[0]:second==0?new long[]{best}:new long[]{best,second};
     }
-    static LyricSheet paxsenix(String body)throws Exception{
+    private static double paxTime(JSONObject item,String field){
+        if(item==null || item.isNull(field))return -1;
+        String raw=item.optString(field).trim();
+        if(raw.contains(":") || raw.endsWith("s"))return LyricSheet.seconds(raw);
+        double ms=item.optDouble(field,-1);
+        return ms>=0 && ms<86400000 ? ms/1000. : -1;
+    }
+
+    static LyricSheet paxsenix(String body,int duration)throws Exception{
         Object json=new JSONTokener(body).nextValue();
         JSONArray rows=json instanceof JSONArray?(JSONArray)json:((JSONObject)json).getJSONArray("content");
         LyricSheet out=new LyricSheet(NAMES[5]);
+        StringBuilder plain=new StringBuilder();
+        double previous=-1;
+        int count=0;
         for(int i=0;i<rows.length()&&i<3000;i++){
             JSONObject r=rows.optJSONObject(i);
-            if(r==null||r.optLong("timestamp",-1)<0)continue;
-            double start=r.getLong("timestamp")/1000.;
-            LyricTiming.Line line=new LyricTiming.Line(start,-1);
+            if(r==null||r.isNull("text"))continue;
+            double start=paxTime(r,"timestamp");
             JSONArray parts=r.optJSONArray("text");
-            if(parts==null)line.split(r.optString("text",""));
-            else{
+            if(parts!=null && start<=previous){
+                double first=paxTime(parts.optJSONObject(0),"timestamp");
+                if(first>previous)start=first;
+            }
+            LyricTiming.Line line=new LyricTiming.Line(start,-1);
+            if(parts==null){
+                String text=r.optString("text","").trim();
+                if(text.isEmpty())continue;
+                plain.append(text).append('\n');
+                if(text.contains("\n")){count+=2;continue;}
+                line.split(text);
+            }else{
                 LyricSheet.Tokens tokens=new LyricSheet.Tokens();
                 for(int j=0;j<parts.length();j++){
                     JSONObject part=parts.optJSONObject(j);
-                    if(part==null)continue;
+                    if(part==null||part.isNull("text"))continue;
                     String text=part.optString("text","").trim();
                     if(text.isEmpty())continue;
-                    double at=part.optDouble("timestamp",start*1000)/1000.;
-                    double len=part.optDouble("duration",0)/1000.;
+                    double at=paxTime(part,"timestamp"),len=paxTime(part,"duration");
                     tokens.feed(line,(part.optBoolean("part")?"":" ")+text,at,len>0?at+len:-1);
                 }
+                for(LyricTiming.Word w:line.words)plain.append(w.text).append(' ');
+                plain.append('\n');
             }
-            if(line.units>0)out.lines.add(line);
+            if(line.units<=0)continue;
+            count++;
+            if(start<0)continue;
+            previous=start;
+            out.lines.add(line);
         }
-        out.finish();return out;
+        // finish merges simultaneous cues. Never promote one surviving cue to a synced song.
+        out.finish();
+        if(out.lines.size()<2 || out.lines.size()*2<count)
+            return LyricSheet.plain(NAMES[5],plain.toString(),duration);
+        return out;
     }
     static LyricSheet lookup(int id,String name,String artist,int duration)throws Exception{
         String title=Uri.encode(name),who=Uri.encode(artist),raw=null;

@@ -278,8 +278,8 @@ public final class Lyrics {
                                     try{
                                         LyricSheet s=source==4?LyricSheet.parse(LyricSources.NAMES[4],
                                             LyricSources.catalogGet("https://api.zarz.moe/apple-music/lyrics?id="+track+"&format=elrc",1500000)):
-                                            LyricSources.paxsenix(LyricSources.catalogGet("https://lyrics.paxsenix.org/apple-music/lyrics?id="+track,1500000));
-                                        Log.i("YmcLyrics","Catalogue "+source+" rank="+s.rank);
+                                            LyricSources.paxsenix(LyricSources.catalogGet("https://lyrics.paxsenix.org/apple-music/lyrics?id="+track,1500000),seconds);
+                                        Log.i("YmcLyrics","Catalogue "+source+" rank="+s.rank+" lines="+s.lines.size());
                                         ui.post(()->accept(request,source,s));
                                         if(s.rank==3)break;
                                     }catch(Exception e){
