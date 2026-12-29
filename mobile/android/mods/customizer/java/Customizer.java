@@ -3,15 +3,25 @@ package com.ymusic.lab;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.*;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.animation.ValueAnimator;
 import android.util.AttributeSet;
 import android.view.*;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** A single settings screen scoped to the My Vibe fragment. */
 public final class Customizer extends FrameLayout {
@@ -45,6 +55,33 @@ public final class Customizer extends FrameLayout {
     private static final String SHORTCUT="ymc.fallback";
     private static final String SETTINGS_ENTRY="ymc.settings";
     private TextView settingsAction;
+    private static final ExecutorService UPDATE_WORKER = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "ymc-updates");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final Handler updateHandler = new Handler(Looper.getMainLooper());
+    private Updates.Release updateRelease;
+    private Updates.Control updateControl;
+    private boolean updateChecking;
+    private boolean updateChecked;
+    private boolean updateDownloading;
+    private boolean updateReady;
+    private String updateError;
+    private long updateDone;
+    private long updateTotal;
+    private boolean updatePendingInstall;
+    private Dialog updateDialog;
+    private TextView updatePrimary, updateSecondary;
+    private TextSwitcher updateHeadline;
+    private ScrollView updateNotes;
+    private boolean updatePermission;
+    private String updateStage;
+    private ValueAnimator progressAnimation;
+    private ProgressBar updateDialogBar;
+    private TextView updateDialogStatus;
+    private TextView updateSummary;
+    private TextView updateAction;
 
     static void installSettingsEntry(android.app.Activity activity){
         if(!"ru.yandex.music.settings.SettingsActivity".equals(activity.getClass().getName()))return;
@@ -295,9 +332,16 @@ public final class Customizer extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() {
         if (SmartTheme.menu.get()==this) SmartTheme.menu.clear();
+        cancelUpdateWork();
+        if (updateDialog != null) updateDialog.dismiss();
         if (prompt != null) prompt.dismiss();
         if (screen != null) screen.dismiss();
         super.onDetachedFromWindow();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) continuePendingInstall();
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -389,6 +433,10 @@ public final class Customizer extends FrameLayout {
         if (SmartTheme.cover==null && settingsAction==null) captureWave();
         screen = new Dialog(getContext(), dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         screen.setOnDismissListener(d -> {
+            if (updateDialog != null) updateDialog.dismiss();
+            cancelUpdateWork();
+            updatePendingInstall=false;
+            updateSummary=null; updateAction=null;
             SpectrumView.adjusting(false);
             query=null; screen=null; page=null; held=null; pendingRender=false;
             content=null; viewport=null; rendered=-1; wave=null; preview=null; sampleView=null; previewButton=null;
@@ -404,6 +452,10 @@ public final class Customizer extends FrameLayout {
         screen.show();
         window.setLayout(-1, -1);
         bars(window);
+        window.getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+            if (focused) continuePendingInstall();
+        });
+        if (!updateChecked && !updateChecking) checkUpdates(false);
     }
 
     private void bars(Window window) {
@@ -498,6 +550,7 @@ public final class Customizer extends FrameLayout {
         int scrollY = rendered==tab && viewport!=null ? viewport.getScrollY() : 0;
         int previous = rendered;
         rendered = tab;
+        updateSummary=null; updateAction=null;
         page = new SettingsPage();
         page.setFitsSystemWindows(true);
         LinearLayout header = group(false);
@@ -1230,6 +1283,7 @@ public final class Customizer extends FrameLayout {
             (v,on) -> settings.edit().putBoolean("remember",on).putInt("tab",tab).apply()),8);
         add(panel,toggle("Виброотклик кнопок", settings.getBoolean("haptic",true),
             (v,on) -> settings.edit().putBoolean("haptic",on).apply()),0);
+        updatePanel();
         LinearLayout reset = card();
         add(reset,text("Сброс оформления",18,WHITE,true),0);
         add(reset,text("Вернуть исходный цвет и вид кнопки. Настройки модов сохранятся.",14,MUTED,false),8);
@@ -1356,6 +1410,406 @@ public final class Customizer extends FrameLayout {
                 add(item,footer,6);
             }
         }
+    }
+
+    private void updatePanel() {
+        LinearLayout panel=card();
+        panel.setContentDescription("Обновления, GitHub Releases, APK");
+        add(panel,text("Обновления",19,WHITE,true),0);
+        updateSummary=text("",14,MUTED,false);
+        updateSummary.setLineSpacing(0,1.15f);
+        add(panel,updateSummary,6);
+        updateAction=action("Проверить обновления",DARK,color(),v->onUpdateAction());
+        add(panel,updateAction,12);
+        syncUpdatePanel();
+    }
+
+    private void onUpdateAction() {
+        if(updateChecking || updateDownloading)return;
+        if(updateRelease!=null && updateError==null) {
+            showUpdateDialog();
+            return;
+        }
+        checkUpdates(true);
+    }
+
+    private void checkUpdates(boolean announce) {
+        if(updateChecking || updateDownloading || updateDialog!=null)return;
+        final Updates.Control control=new Updates.Control();
+        updateControl=control;
+        updateChecking=true;
+        updateChecked=false;
+        updateError=null;
+        final Context appContext=getContext().getApplicationContext();
+        syncUpdatePanel();
+        UPDATE_WORKER.execute(() -> {
+            try {
+                final Updates.Release found=Updates.check(appContext,control,announce);
+                updateHandler.post(() -> {
+                    if(updateControl!=control)return;
+                    updateControl=null;
+                    updateChecking=false;
+                    updateChecked=true;
+                    updateError=null;
+                    if(found==null) {
+                        if(announce && screen!=null)
+                            Toast.makeText(getContext(),"Установлена последняя версия",Toast.LENGTH_SHORT).show();
+                        updateRelease=null;
+                        updateReady=false;
+                    } else {
+                        if(updateRelease==null || !updateRelease.digest.equals(found.digest)
+                                || !updateRelease.version.equals(found.version)) {
+                            updateRelease=found;
+                            updateReady=false;
+                            updateDone=0;
+                            updateTotal=found.size;
+                        }
+                        if(screen!=null && screen.isShowing() && (prompt==null || !prompt.isShowing()))showUpdateDialog();
+                    }
+                    syncUpdatePanel();
+                });
+            } catch (Updates.CancelledException cancelled) {
+                updateHandler.post(() -> {
+                    if(updateControl!=control)return;
+                    updateControl=null;
+                    updateChecking=false;
+                    syncUpdatePanel();
+                });
+            } catch (Exception failure) {
+                updateHandler.post(() -> {
+                    if(updateControl!=control)return;
+                    updateControl=null;
+                    updateChecking=false;
+                    updateRelease=null;
+                    updateReady=false;
+                    updateChecked=false;
+                    updateError=Updates.describe(failure);
+                    if(announce)Toast.makeText(getContext(),updateError,Toast.LENGTH_LONG).show();
+                    syncUpdatePanel();
+                });
+            }
+        });
+    }
+
+    private void startUpdateDownload() {
+        final Updates.Release release=updateRelease;
+        if(release==null || updateDownloading)return;
+        final Updates.Control control=new Updates.Control();
+        updateControl=control;
+        updateDownloading=true;
+        updateReady=false;
+        updateError=null;
+        updateDone=0;
+        updateTotal=release.size;
+        final Context appContext=getContext().getApplicationContext();
+        syncUpdateDialog();
+        syncUpdatePanel();
+        UPDATE_WORKER.execute(() -> {
+            try {
+                Updates.download(appContext,release,control,(done,total) -> updateHandler.post(() -> {
+                    if(updateControl!=control)return;
+                    updateDone=done;
+                    if(total>0)updateTotal=total;
+                    syncUpdateDialog();
+                    syncUpdatePanel();
+                }));
+                updateHandler.post(() -> {
+                    if(updateControl!=control)return;
+                    updateControl=null;
+                    updateDownloading=false;
+                    updateReady=true;
+                    updateDone=release.size;
+                    updateTotal=release.size;
+                    updateError=null;
+                    syncUpdateDialog();
+                    syncUpdatePanel();
+                });
+            } catch (Updates.CancelledException cancelled) {
+                updateHandler.post(() -> {
+                    if(updateControl!=control)return;
+                    updateControl=null;
+                    updateDownloading=false;
+                    updateDone=0;
+                    syncUpdateDialog();
+                    syncUpdatePanel();
+                });
+            } catch (Exception failure) {
+                updateHandler.post(() -> {
+                    if(updateControl!=control)return;
+                    updateControl=null;
+                    updateDownloading=false;
+                    updateError=Updates.describe(failure);
+                    syncUpdateDialog();
+                    syncUpdatePanel();
+                });
+            }
+        });
+    }
+
+    private void cancelUpdateDownload() {
+        Updates.Control current=updateControl;
+        updateControl=null;
+        if(current!=null)current.cancel();
+        updateDownloading=false;
+        updateReady=false;
+        updateDone=0;
+        updateError=null;
+        syncUpdatePanel();
+    }
+
+    private void cancelUpdateWork() {
+        Updates.Control current=updateControl;
+        updateControl=null;
+        if(current!=null)current.cancel();
+        if(updateChecking) {
+            updateChecking=false;
+            updateChecked=false;
+        }
+        if(updateDownloading) {
+            updateDownloading=false;
+            updateReady=false;
+            updateDone=0;
+            updateError=null;
+        }
+    }
+
+    private void showUpdateDialog() {
+        if(updateRelease==null || screen==null || !screen.isShowing())return;
+        if(updateDialog!=null)return;
+        Context context=getContext();
+        Dialog dialog=new Dialog(context,dark ? android.R.style.Theme_Material_Dialog_NoActionBar
+            : android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+        updateDialog=dialog;
+        Window window=dialog.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setDimAmount(.58f);
+        window.setWindowAnimations(0);
+        LinearLayout body=group(true);
+        body.setPadding(dp(20),dp(20),dp(20),dp(18));
+        body.setBackground(shape(CARD,28));
+
+        LinearLayout header=group(false);
+        expand(header,text("Customizer",16,WHITE,true));
+        TextView badge=text("v"+updateRelease.version,13,ink(),true);
+        badge.setPadding(dp(12),dp(6),dp(12),dp(6));
+        badge.setBackground(shape((color()&0xffffff)|0x23000000,18));
+        header.addView(badge);
+        add(body,header,0);
+
+        updateHeadline=new TextSwitcher(context);
+        updateHeadline.setFactory(() -> text("",23,WHITE,true));
+        android.view.animation.Animation enter=new android.view.animation.AlphaAnimation(0,1);
+        enter.setDuration(190);
+        updateHeadline.setInAnimation(enter);
+        android.view.animation.Animation exit=new android.view.animation.AlphaAnimation(1,0);
+        exit.setDuration(110);
+        updateHeadline.setOutAnimation(exit);
+        add(body,updateHeadline,14);
+
+        String notes=Updates.formatNotes(updateRelease.notes);
+        updateNotes=new ScrollView(context) {
+            @Override protected void onMeasure(int width, int height) {
+                int limit=Math.min(dp(248),getResources().getDisplayMetrics().heightPixels/4);
+                if(MeasureSpec.getMode(height)!=MeasureSpec.UNSPECIFIED)
+                    limit=Math.min(limit,MeasureSpec.getSize(height));
+                super.onMeasure(width,MeasureSpec.makeMeasureSpec(limit,MeasureSpec.AT_MOST));
+            }
+        };
+        updateNotes.setBackground(shape(BG,18));
+        TextView changes=text(notes.isEmpty()?"Описание для этой версии пока не добавлено.":notes,15,WHITE,false);
+        changes.setLineSpacing(dp(2),1.12f);
+        changes.setPadding(dp(15),dp(14),dp(15),dp(14));
+        updateNotes.addView(changes);
+        LinearLayout.LayoutParams notesParams=new LinearLayout.LayoutParams(-1,-2,1);
+        notesParams.topMargin=dp(12);
+        body.addView(updateNotes,notesParams);
+
+        updateDialogStatus=text("",14,MUTED,false);
+        updateDialogStatus.setLineSpacing(0,1.12f);
+        add(body,updateDialogStatus,14);
+        updateDialogBar=new ProgressBar(context,null,android.R.attr.progressBarStyleHorizontal);
+        updateDialogBar.setMax(1000);
+        Drawable track=shape(dark?0xff39393e:0xffe6e6ec,4);
+        ClipDrawable fill=new ClipDrawable(shape(ink(),4),Gravity.LEFT,ClipDrawable.HORIZONTAL);
+        LayerDrawable layers=new LayerDrawable(new Drawable[]{track,fill});
+        layers.setId(0,android.R.id.background);
+        layers.setId(1,android.R.id.progress);
+        updateDialogBar.setProgressDrawable(layers);
+        LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,dp(8));
+        bar.topMargin=dp(10);
+        body.addView(updateDialogBar,bar);
+
+        updatePrimary=action("",DARK,color(),v -> {
+            if(updatePermission)requestInstallPermission();
+            else if(updateReady)openSystemInstaller();
+            else if(!updateDownloading)startUpdateDownload();
+        });
+        updateSecondary=action("",WHITE,BG,v -> dialog.dismiss());
+        add(body,updatePrimary,18);
+        add(body,updateSecondary,8);
+        dialog.setContentView(body);
+        dialog.setOnDismissListener(d -> {
+            if(updateDialog!=dialog)return;
+            updateDialog=null;
+            updatePermission=false;
+            updatePendingInstall=false;
+            updateStage=null;
+            if(progressAnimation!=null)progressAnimation.cancel();
+            progressAnimation=null;
+            updateHeadline=null;
+            updateNotes=null;
+            updatePrimary=updateSecondary=updateDialogStatus=null;
+            updateDialogBar=null;
+            if(updateDownloading)cancelUpdateDownload();
+            else syncUpdatePanel();
+        });
+        syncUpdateDialog();
+        dialog.show();
+        window.getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+            if(focused && updateDialog==dialog)continuePendingInstall();
+        });
+        window.setLayout(Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(32)),-2);
+        body.setAlpha(0f);
+        body.setTranslationY(dp(24));
+        body.animate().translationY(0).alpha(1).setDuration(280)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.7f)).start();
+    }
+
+    private void syncUpdateDialog() {
+        if(updateDialog==null || updateRelease==null)return;
+        boolean verifying=updateDownloading && updateTotal>0 && updateDone>=updateTotal;
+        String stage=updatePermission?"Разрешить установку":updateDownloading?
+            (verifying?"Проверяем файл":"Загрузка обновления"):updateReady?"Всё готово к установке":
+            updateError!=null?"Ошибка загрузки":"Что нового";
+        if(!stage.equals(updateStage)) {
+            if(updateStage!=null) {
+                android.transition.AutoTransition transition=new android.transition.AutoTransition();
+                transition.setOrdering(android.transition.TransitionSet.ORDERING_TOGETHER);
+                transition.setDuration(210);
+                transition.excludeTarget(updateHeadline,true);
+                transition.excludeTarget(updateDialogBar,true);
+                android.transition.TransitionManager.beginDelayedTransition((ViewGroup)updatePrimary.getParent(),transition);
+            }
+            if(updateStage==null)updateHeadline.setCurrentText(stage);
+            else updateHeadline.setText(stage);
+            updateStage=stage;
+            updateNotes.setVisibility(updatePermission?GONE:VISIBLE);
+            updatePrimary.setVisibility(updateDownloading?GONE:VISIBLE);
+            updatePrimary.setText(updatePermission?"Открыть настройки":updateReady?"Установить":
+                updateError!=null?"Повторить загрузку":"Скачать · "+formatSize(updateRelease.size));
+            updateSecondary.setText(updateDownloading || updatePermission?"Отмена":"Позже");
+            updateDialogBar.setVisibility(updateDownloading || updateReady && !updatePermission?VISIBLE:GONE);
+        }
+        updateDialogStatus.setTextColor(updateError!=null?RED:MUTED);
+        updateDialogStatus.setText(updatePermission?
+            "В настройках Android разрешите установку из этого приложения. Вернитесь сюда, чтобы продолжить.":
+            updateDownloading?progressText():updateError!=null?updateError:updateReady?
+            "Подпись и целостность APK проверены":"Установлена версия "+Updates.currentVersion(getContext()));
+        int target=updateReady?1000:updateTotal>0?(int)Math.min(1000,updateDone*1000/updateTotal):0;
+        if(progressAnimation!=null)progressAnimation.cancel();
+        if(target==0)updateDialogBar.setProgress(0);
+        else if(updateDialogBar.getProgress()!=target) {
+            ProgressBar bar=updateDialogBar;
+            progressAnimation=ValueAnimator.ofInt(bar.getProgress(),target);
+            progressAnimation.setDuration(145);
+            progressAnimation.setInterpolator(new android.view.animation.LinearInterpolator());
+            progressAnimation.addUpdateListener(a -> bar.setProgress((int)a.getAnimatedValue()));
+            progressAnimation.start();
+        }
+    }
+
+    private void syncUpdatePanel() {
+        if(updateSummary==null || updateAction==null)return;
+        String message;
+        int tint=MUTED;
+        if(updateError!=null) {
+            message=updateError;
+            tint=RED;
+        } else if(updateDownloading) {
+            message="Скачивание версии "+(updateRelease==null?"":updateRelease.version)+"… "+progressText();
+        } else if(updateChecking) {
+            message="Проверяем GitHub Releases…";
+        } else if(updateRelease!=null) {
+            if(updateReady)message="Версия "+updateRelease.version+" загружена и проверена.";
+            else message="Доступна версия "+updateRelease.version+". Установлена "+Updates.currentVersion(getContext())+".";
+        } else if(updateChecked) {
+            message="Установлена последняя версия · "+Updates.currentVersion(getContext());
+        } else {
+            message="Версия "+Updates.currentVersion(getContext())+" · GitHub Releases";
+        }
+        updateSummary.setText(message);
+        updateSummary.setTextColor(tint);
+        boolean busy=updateChecking || updateDownloading;
+        updateAction.setEnabled(!busy);
+        updateAction.setAlpha(busy?.55f:1f);
+        String label;
+        if(updateChecking)label="Проверка…";
+        else if(updateError!=null)label="Проверить ещё раз";
+        else if(updateDownloading)label="Загрузка… "+(updateTotal>0?Math.round(updateDone*100.0/updateTotal)+"%":"");
+        else if(updateRelease!=null)label=updateReady?"Установить версию "+updateRelease.version:"Что нового в "+updateRelease.version;
+        else label="Проверить обновления";
+        updateAction.setText(label);
+    }
+
+    private static String formatSize(long bytes) {
+        if(bytes<=0)return "0 МБ";
+        double mb=bytes/(1024.0*1024.0);
+        if(mb>=100)return String.format(Locale.ROOT,"%.0f МБ",mb);
+        if(mb>=10)return String.format(Locale.ROOT,"%.1f МБ",mb).replace('.',',');
+        return String.format(Locale.ROOT,"%.2f МБ",mb).replace('.',',');
+    }
+
+    private String progressText() {
+        if(updateTotal>0) {
+            int percent=(int)Math.max(0,Math.min(100,Math.round(updateDone*100.0/updateTotal)));
+            return percent+"% · "+formatSize(updateDone)+" из "+formatSize(updateTotal);
+        }
+        return formatSize(updateDone);
+    }
+
+    private void openSystemInstaller() {
+        final Context context=getContext();
+        if(!UpdateProvider.file(context).isFile()) {
+            updateReady=false;
+            updateError="Файл обновления не найден. Скачайте его снова.";
+            syncUpdatePanel();
+            syncUpdateDialog();
+            return;
+        }
+        if(Build.VERSION.SDK_INT>=26 && !context.getPackageManager().canRequestPackageInstalls()) {
+            updatePermission=true;
+            if(updateDialog==null)showUpdateDialog();
+            else syncUpdateDialog();
+            return;
+        }
+        try {
+            Intent intent=new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(UpdateProvider.uri(),UpdateProvider.TYPE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            if(updateDialog!=null)updateDialog.dismiss();
+        } catch (RuntimeException failure) {
+            Toast.makeText(context,"Не удалось открыть установщик Android",Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void requestInstallPermission() {
+        try {
+            Intent intent=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:"+getContext().getPackageName()));
+            getContext().startActivity(intent);
+            updatePendingInstall=true;
+        } catch (RuntimeException failure) {
+            updatePendingInstall=false;
+            Toast.makeText(getContext(),"Не удалось открыть настройки Android",Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void continuePendingInstall() {
+        if(!updatePendingInstall || screen==null || !screen.isShowing())return;
+        updatePendingInstall=false;
+        if(Build.VERSION.SDK_INT>=26 && !getContext().getPackageManager().canRequestPackageInstalls())return;
+        openSystemInstaller();
     }
 
     private void confirm(String message, String positive, Runnable apply) {

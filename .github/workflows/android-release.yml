@@ -1,0 +1,178 @@
+name: Publish Android APK
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read Android version
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('mobile/android/mods/customizer/files/res/values/ymc_update.xml').getroot()
+          print(next(item.text.strip() for item in root.findall('string') if item.get('name') == 'ymc_update_version'))
+          PY
+          )
+          [[ "$version" =~ ^[0-9]{1,4}(\.[0-9]{1,4}){1,3}$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check published Android versions
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" > "$RUNNER_TEMP/releases.json"
+          python - <<'PY'
+          import json, os, pathlib, re
+          def parts(version):
+              return (tuple(map(int, version.split('.'))) + (0, 0, 0))[:4]
+          catalog = json.loads((pathlib.Path(os.environ['RUNNER_TEMP']) / 'releases.json').read_text())
+          pattern = re.compile(r'YMusic-Customizer-Android-([0-9]{1,4}(?:\.[0-9]{1,4}){1,3})\.apk')
+          versions = [parts(match[1]) for release in catalog if not release['draft'] and not release['prerelease']
+                      for asset in release['assets'] if asset['state'] == 'uploaded'
+                      if (match := pattern.fullmatch(asset['name']))]
+          publish = not versions or parts(os.environ['VERSION']) > max(versions)
+          if not publish:
+              print('Android version already published or superseded. Skipping publication.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print(f'publish={str(publish).lower()}', file=output)
+          PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          sdkmanager="$(command -v sdkmanager || true)"
+          if [[ -z "$sdkmanager" ]]; then
+            sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            if [[ -n "$sdk" && -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]]; then
+              sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            fi
+          fi
+          if [[ -z "$sdkmanager" ]]; then
+            echo 'sdkmanager not found in the Android SDK.' >&2
+            exit 1
+          fi
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" >/dev/null
+
+      - name: Run Android lab unit tests
+        run: |
+          set -euo pipefail
+          python -m compileall -q mobile/android/lab.py mobile/android/labkit mobile/android/mods mobile/android/tests
+          python -m unittest discover -s mobile/android/tests -v
+
+      - name: Download pinned source APK
+        if: steps.published.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python mobile/android/fetch_source.py
+
+      - name: Prepare release signing key
+        if: steps.published.outputs.publish == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.YMC_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" ]]; then
+            echo 'Configure YMC_ANDROID_KEYSTORE_BASE64 with the base64 encoded release keystore.' >&2
+            exit 1
+          fi
+          keystore="$RUNNER_TEMP/ymc-release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$keystore"
+          chmod 600 "$keystore"
+          test -s "$keystore"
+
+      - name: Build and verify signed APK
+        if: steps.published.outputs.publish == 'true'
+        env:
+          KS_ALIAS: ${{ vars.YMC_ANDROID_KS_ALIAS || 'androiddebugkey' }}
+          KS_PASS: ${{ secrets.YMC_ANDROID_KS_PASS }}
+          KEY_PASS: ${{ secrets.YMC_ANDROID_KEY_PASS || secrets.YMC_ANDROID_KS_PASS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KS_PASS" || -z "$KEY_PASS" ]]; then
+            echo 'Configure YMC_ANDROID_KS_PASS and optional YMC_ANDROID_KEY_PASS.' >&2
+            exit 1
+          fi
+          mkdir -p dist
+          python mobile/android/lab.py build \
+            --mods customizer,mornye,fckcensor \
+            --keystore "$RUNNER_TEMP/ymc-release.keystore" \
+            --ks-alias "$KS_ALIAS" \
+            --ks-pass "$KS_PASS" \
+            --key-pass "$KEY_PASS" \
+            -o "dist/YMusic-Customizer-Android-${{ steps.version.outputs.version }}.apk"
+
+          apk="dist/YMusic-Customizer-Android-${{ steps.version.outputs.version }}.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" |
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 76f7c422d1346b5bfcd6a7425a0eedd202a93457ffae5ad623fbb6694f0029a1'
+
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ymc-release.keystore"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.published.outputs.publish == 'true'
+        with:
+          name: android-apk
+          path: dist/YMusic-Customizer-Android-*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish APK next to desktop release assets
+        if: steps.published.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          asset="YMusic-Customizer-Android-${VERSION}.apk"
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" --jq '
+            [.[] | select(.draft == false and .prerelease == false)
+                 | select(([.assets[].name] | index("YMusic-Customizer-Windows.zip")) != null
+                       and ([.assets[].name] | index("YMusic-Customizer-macOS.zip")) != null
+                       and ([.assets[].name] | index("update.json")) != null
+                       and ([.assets[].name] | index("update.sig")) != null)]
+            | sort_by(.published_at) | last | .tag_name')
+          if [[ -z "$release" ]]; then
+            echo 'No published release with desktop artifacts was found.' >&2
+            exit 1
+          fi
+          echo "Publishing $asset to $release"
+          gh release upload "$release" "dist/$asset"
+          expected=$(sha256sum "dist/$asset" | cut -d' ' -f1)
+          remote=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$release" \
+            --jq ".assets[] | select(.name == \"$asset\") | .digest")
+          if [[ "$remote" != "sha256:$expected" ]]; then
+            echo "Published asset digest mismatch: $remote != sha256:$expected" >&2
+            exit 1
+          fi

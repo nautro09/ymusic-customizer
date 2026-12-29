@@ -173,10 +173,20 @@ class CustomizerTest(unittest.TestCase):
         (self.stage / "AndroidManifest.xml").write_text(
             '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
             '    <uses-permission android:name="com.yandex.permission.READ_CREDENTIALS"/>\n'
+            '    <uses-permission android:name="android.permission.INTERNET"/>\n'
             '    <permission android:icon="@drawable/passport_icon_yandex_big" '
             'android:label="@string/passport_permission_read_credentials" '
             'android:name="com.yandex.permission.READ_CREDENTIALS" '
-            'android:protectionLevel="signature"/>\n</manifest>')
+            'android:protectionLevel="signature"/>\n'
+            '    <application>\n'
+            '        <provider android:authorities="ru.yandex.music.musicfileprovider" '
+            'android:exported="false" android:grantUriPermissions="true" '
+            'android:name="com.yandex.music.shared.utils.file.SharedFileProvider">\n'
+            '            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" '
+            'android:resource="@xml/music_file_paths"/>\n'
+            '        </provider>\n'
+            '    </application>\n'
+            '</manifest>')
         self.target = self.stage / "smali_classes3/s170.smali"
         self.destination = self.stage / "smali_classes7/s170.smali"
         self.target.parent.mkdir(parents=True)
@@ -274,6 +284,18 @@ class CustomizerTest(unittest.TestCase):
         manifest = ElementTree.parse(self.stage / "AndroidManifest.xml")
         self.assertIsNone(manifest.find("permission"))
         self.assertIsNotNone(manifest.find("uses-permission"))
+        android_ns = "{http://schemas.android.com/apk/res/android}"
+        permissions = [item.get(android_ns + "name")
+                       for item in manifest.findall("uses-permission")]
+        self.assertIn("android.permission.INTERNET", permissions)
+        self.assertIn("android.permission.REQUEST_INSTALL_PACKAGES", permissions)
+        update_provider = next(
+            item for item in manifest.findall(".//provider")
+            if item.get(android_ns + "name") == "com.ymusic.lab.UpdateProvider")
+        self.assertEqual(update_provider.get(android_ns + "authorities"),
+                         "ru.yandex.music.ymc.update")
+        self.assertEqual(update_provider.get(android_ns + "exported"), "false")
+        self.assertEqual(update_provider.get(android_ns + "grantUriPermissions"), "true")
         menu = (self.stage / "smali_classes7/n730.smali").read_text()
         audio = (self.stage / "smali_classes7/d5a.smali").read_text()
         self.assertEqual(audio.count("SpectrumView;->audio"), 1)
@@ -364,7 +386,9 @@ class CustomizerTest(unittest.TestCase):
         compile_views.assert_called_once()
         self.assertEqual(compile_views.call_args.kwargs["target"], "smali_classes7")
         self.assertEqual(set(compile_views.call_args.kwargs["required"]), {
-            "com/ymusic/lab/Customizer.smali"
+            "com/ymusic/lab/Customizer.smali",
+            "com/ymusic/lab/Updates.smali",
+            "com/ymusic/lab/UpdateProvider.smali",
         })
         with self.assertRaises(ModError):
             apply_mods(self.stage, [self.mod])
@@ -381,7 +405,7 @@ class CustomizerTest(unittest.TestCase):
         files = {path.relative_to(self.mod.files_dir).as_posix()
                  for path in self.mod.files_dir.rglob("*") if path.is_file()}
         self.assertEqual(files, {"res/layout/ymc_customizer.xml", "res/drawable/ymc_sliders.xml",
-                                 "res/values/ymc_lyrics.xml",
+                                 "res/values/ymc_lyrics.xml", "res/values/ymc_update.xml",
                                  "smali_classes7/com/ymusic/lab/SourceAction.smali",
                                  "smali_classes7/com/ymusic/lab/PaletteState.smali",
                                  "smali_classes7/com/ymusic/lab/PlayerState.smali",

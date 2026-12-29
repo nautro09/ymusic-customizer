@@ -16,6 +16,18 @@ SET_CONTENT = (
 WRAP = """
     invoke-static {v0}, Lcom/ymusic/lab/Customizer;->wrap(Landroid/view/View;)Landroid/view/View;
     move-result-object v0"""
+INTERNET = '    <uses-permission android:name="android.permission.INTERNET"/>'
+INSTALL_PERMISSION = (
+    '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>'
+)
+SHARED_PROVIDER = """        <provider android:authorities="ru.yandex.music.musicfileprovider" android:exported="false" android:grantUriPermissions="true" android:name="com.yandex.music.shared.utils.file.SharedFileProvider">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/music_file_paths"/>
+        </provider>"""
+UPDATE_PROVIDER = (
+    '        <provider android:authorities="ru.yandex.music.ymc.update" '
+    'android:exported="false" android:grantUriPermissions="true" '
+    'android:name="com.ymusic.lab.UpdateProvider"/>'
+)
 
 
 def apply(stage, ctx) -> None:
@@ -26,6 +38,17 @@ def apply(stage, ctx) -> None:
                 'android:label="@string/passport_permission_read_credentials" '
                 'android:name="com.yandex.permission.READ_CREDENTIALS" '
                 'android:protectionLevel="signature"/>', "", count=1)
+    # The in-app updater downloads a verified APK and hands it to the system
+    # installer through a private read-only provider. No storage permission is used.
+    manifest = ctx.read_text("AndroidManifest.xml")
+    if "android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\"" in manifest:
+        raise ModError("AndroidManifest.xml: REQUEST_INSTALL_PACKAGES already present")
+    if "ru.yandex.music.ymc.update" in manifest:
+        raise ModError("AndroidManifest.xml: update provider already present")
+    ctx.replace("AndroidManifest.xml", INTERNET,
+                INTERNET + "\n" + INSTALL_PERMISSION, count=1)
+    ctx.replace("AndroidManifest.xml", SHARED_PROVIDER,
+                SHARED_PROVIDER + "\n" + UPDATE_PROVIDER, count=1)
     if ctx.exists(DESTINATION):
         raise ModError(f"{DESTINATION} already exists")
     source = ctx.read_text(FRAGMENT)
@@ -40,6 +63,8 @@ def apply(stage, ctx) -> None:
         raise ModError(f"{FRAGMENT}: expected onCreateView to return the ComposeView in v0")
     compile_views(ctx, target="smali_classes7", required=(
         "com/ymusic/lab/Customizer.smali",
+        "com/ymusic/lab/Updates.smali",
+        "com/ymusic/lab/UpdateProvider.smali",
     ))
     # classes3.dex already uses all 65,536 method references in build 24026621.
     ctx.write_bytes(DESTINATION, ctx.path(FRAGMENT).read_bytes())
