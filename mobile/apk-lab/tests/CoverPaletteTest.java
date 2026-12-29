@@ -15,6 +15,11 @@ public final class CoverPaletteTest {
 
     public static void main(String[] args) {
         int[] p=new int[48*48];
+        int[] checker=new int[96*96];
+        for(int i=0;i<checker.length;i++)checker[i]=(i%2==0?0xffff0000:0xff0000ff);
+        for(int color:CoverPalette.grid(checker,96,96))if(color!=0xff800080)throw new AssertionError("Area average");
+        Arrays.fill(checker,0xff8844ee);
+        for(int color:CoverPalette.grid(checker,73,71))if(color!=0xff8844ee)throw new AssertionError("Fractional edges");
         if(CoverPalette.extract(p)!=null) throw new AssertionError("Transparent image");
         for(int i=0;i<p.length;i++) p[i]=0xff000000|((i%48*5+i/48)%256)*0x10101;
         verify(p,3,"8F8F8F 111111 252525 1B1B1B 191919 CFCFCF C3C3C3");

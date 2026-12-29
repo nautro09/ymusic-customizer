@@ -1,0 +1,14 @@
+package com.ymusic.lab;
+
+public final class EditionCheck {
+    public static void main(String[] args) {
+        for(String link:new String[]{"42", " 42:54 ", "https://music.yandex.ru/album/54/track/42?utm=share",
+                "https://music.yandex.com/track/42/"})
+            if(!"42".equals(EditionId.parse(link)))throw new AssertionError(link);
+        for(String link:new String[]{null,"","0","42/54","https://music.yandex.ru/album/42",
+                "https://invalid.invalid/track/42","file:///42","42:","../42","42:54:6"})
+            if(EditionId.parse(link)!=null)throw new AssertionError(link);
+        System.out.println("EditionCheck OK");
+    }
+}
+

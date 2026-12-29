@@ -35,6 +35,7 @@
 /ui-*.xml
 /logcat*.txt
 
+
 # Signing material and local configuration
 *.keystore
 *.jks

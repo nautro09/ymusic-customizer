@@ -19,6 +19,13 @@ WRAP = """
 
 
 def apply(stage, ctx) -> None:
+    # A separately signed app cannot own Maps' signature permission. Keep the
+    # consumer declaration and leave enforcement to the original owner.
+    ctx.replace("AndroidManifest.xml",
+                '    <permission android:icon="@drawable/passport_icon_yandex_big" '
+                'android:label="@string/passport_permission_read_credentials" '
+                'android:name="com.yandex.permission.READ_CREDENTIALS" '
+                'android:protectionLevel="signature"/>', "", count=1)
     if ctx.exists(DESTINATION):
         raise ModError(f"{DESTINATION} already exists")
     source = ctx.read_text(FRAGMENT)
@@ -39,6 +46,16 @@ def apply(stage, ctx) -> None:
     ctx.replace(DESTINATION, body, body.replace(SET_CONTENT, SET_CONTENT + WRAP), count=1)
     ctx.delete(FRAGMENT)
     ctx.log(f"moved wave-screen to {DESTINATION} and wrapped its ComposeView with ymc_customizer")
+
+    # Emit a sibling of the native track-info action inside its Compose column.
+    src, dst = "smali_classes4/n730.smali", "smali_classes7/n730.smali"
+    info = ("    invoke-static/range {v9 .. v16}, Lafv;->i(Lt87;Lkotlin/jvm/functions/Function0;"
+            "Ls1o;Ljava/lang/String;Ljava/lang/String;Lio7;II)V")
+    if ctx.exists(dst) or '"dialog_action_track_info"' not in ctx.read_text(src):
+        raise ModError("Unexpected track info menu")
+    ctx.write_bytes(dst, ctx.path(src).read_bytes())
+    ctx.replace(dst, info, "    invoke-static {v14}, Lcom/ymusic/lab/SourceAction;->row(Lio7;)V\n" + info, count=1)
+    ctx.delete(src)
 
     # Keep the transport before the optional LazyColumn items. Filter the UI
     # list before generating item keys, sizes and content, retaining the native
@@ -85,6 +102,21 @@ def apply(stage, ctx) -> None:
     resume = "    invoke-super {p0}, Lr91;->onPostResume()V"
     ctx.replace(activity, resume, resume + "\n    invoke-static/range {p0 .. p0}, "
                 "Lcom/ymusic/lab/SmartTheme;->attach(Landroid/app/Activity;)V", count=1)
+    # Observe only the bytes successfully submitted to this player's output.
+    # v4/v5 are scratch registers overwritten by elapsedRealtime immediately below.
+    src, dst = "smali_classes2/d5a.smali", "smali_classes7/d5a.smali"
+    written = "    :goto_4\n    invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J"
+    if ctx.exists(dst) or "Landroid/media/AudioTrack;->write(Ljava/nio/ByteBuffer;II)I" not in ctx.read_text(src):
+        raise ModError("Unexpected player PCM output")
+    ctx.write_bytes(dst, ctx.path(src).read_bytes())
+    ctx.replace(dst, written, """    :goto_4
+    if-lez p1, :ymc_written
+    iget-object v4, p0, Ld5a;->v:Landroid/media/AudioTrack;
+    iget-object v5, p0, Ld5a;->R:Ljava/nio/ByteBuffer;
+    invoke-static {v4, v5, p1}, Lcom/ymusic/lab/SpectrumView;->audio(Landroid/media/AudioTrack;Ljava/nio/ByteBuffer;I)V
+    :ymc_written
+    invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J""", count=1)
+    ctx.delete(src)
     # classes2 is also full. Keep the metadata call and mirror its argument.
     for name, register in (("j1n", "v0"), ("k1n", "p1")):
         src = f"smali_classes2/{name}.smali"
@@ -94,7 +126,7 @@ def apply(stage, ctx) -> None:
         if ctx.exists(dst) or ctx.read_text(src).count(call) != 1:
             raise ModError(f"{src}: expected a single media session update and free destination")
         ctx.write_bytes(dst, ctx.path(src).read_bytes())
-        ctx.replace(dst, call, call + f"\n    invoke-static {{{register}}}, "
+        ctx.replace(dst, call, call + f"\n    invoke-static {{p0, {register}}}, Lcom/ymusic/lab/Lyrics;->session(Landroid/media/session/MediaSession;Landroid/media/MediaMetadata;)V" + f"\n    invoke-static {{{register}}}, "
                     "Lcom/ymusic/lab/SmartTheme;->metadata(Landroid/media/MediaMetadata;)V", count=1)
         ctx.delete(src)
 
@@ -132,6 +164,8 @@ def apply(stage, ctx) -> None:
         ctx.write_bytes(dst, ctx.path(src).read_bytes())
         ctx.delete(src)
     cover = "smali_classes7/l40.smali"
+    native = "    check-cast v14, Luam;"
+    ctx.replace(cover, native, native + "\n    invoke-static {v14}, Lcom/ymusic/lab/Lyrics;->captions(Ljava/lang/Object;)V", count=1)
     size = "    invoke-static {v3, v11}, Lsiv;->A(FF)Lzz20;"
     ctx.replace(cover, size, """    instance-of v2, v1, Lvcf;
     if-eqz v2, :ymc_text_size
@@ -295,7 +329,32 @@ def apply(stage, ctx) -> None:
     move-result-object v1
     invoke-static {p0, v1}, Lcom/ymusic/lab/WaveUi;->update(Landroid/view/View;Lcom/ymusic/lab/WaveUi$Node;)V
     invoke-virtual {p0, v0}, Lgu0;->v(Z)V""")
+    root_draw = "    invoke-virtual {v3, v1, v4}, Lnak;->j(Lq85;Ldqh;)V"
+    if ready.count(root_draw) != 1:
+        raise ModError("Unexpected Compose root draw")
+    ready = ready.replace(root_draw, root_draw + "\n    invoke-static {p0, p1}, Lcom/ymusic/lab/Lyrics;->draw(Landroid/view/View;Landroid/graphics/Canvas;)V")
     ctx.replace(owner, draw + body, draw + ready, count=1)
+    touch = ".method public final dispatchTouchEvent(Landroid/view/MotionEvent;)Z\n    .locals 10"
+    ctx.replace(owner, touch, touch + """
+    invoke-static {p0, p1}, Lcom/ymusic/lab/Lyrics;->touch(Landroid/view/View;Landroid/view/MotionEvent;)Z
+    move-result v0
+    if-eqz v0, :ymc_native_event
+    return v0
+    :ymc_native_event""", count=1)
+
+    # Tag the native foreground cover only for JustTitle. The pause/play
+    # replacement occupies the same square but is a separate composable.
+    cover = "    invoke-static/range {v7 .. v17}, Lye3;->f(Ld49;"
+    ctx.replace("smali_classes4/ed70.smali", cover, """
+    iget-object v10, v1, Ldf70;->a:Llg70;
+    instance-of v10, v10, Lkg70;
+    if-eqz v10, :ymc_with_photo
+    const-string v10, "ymcSoloCover"
+    invoke-static {v9, v10}, Ljp4;->v(Ls1o;Ljava/lang/Object;)Ls1o;
+    move-result-object v9
+    :ymc_with_photo
+    const/4 v10, 0x0
+""" + cover, count=1)
 
     # LayoutNode and MeasurePassDelegate in 24026621. Leave measurements
     # intact, skip placement so hidden controls cannot intercept touches.
@@ -305,8 +364,11 @@ def apply(stage, ctx) -> None:
 .implements Lcom/ymusic/lab/WaveUi$Node;
 
 .field public ymcOffset:I
+.field public ymcNativeTop:I
 .field public ymcDx:I
 .field public ymcSmall:Z
+.field public ymcArtScale:I
+.field public ymcFadeAmount:I
 .field public ymcCollapsed:Z
 .field public ymcHidden:Z""", count=1)
     methods = """
@@ -350,6 +412,23 @@ def apply(stage, ctx) -> None:
     move-result-object v0
     :done
     return-object v0
+.end method
+
+.method public final ymcDisabled()Z
+    .locals 2
+    invoke-virtual {p0}, Lnak;->x()Lbnz;
+    move-result-object v0
+    if-eqz v0, :enabled
+    iget-object v0, v0, Lbnz;->a:Lygo;
+    sget-object v1, Lonz;->i:Lrnz;
+    invoke-virtual {v0, v1}, Lygo;->g(Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v0
+    if-eqz v0, :enabled
+    const/4 v0, 0x1
+    return v0
+    :enabled
+    const/4 v0, 0x0
+    return v0
 .end method
 
 .method public final ymcCollapse(Z)V
@@ -405,6 +484,32 @@ def apply(stage, ctx) -> None:
     return v0
 .end method
 
+.method public final ymcFade(I)V
+    .locals 1
+    iget v0, p0, Lnak;->ymcFadeAmount:I
+    if-eq v0, p1, :done
+    iput p1, p0, Lnak;->ymcFadeAmount:I
+    invoke-virtual {p0}, Lnak;->v()Lnak;
+    move-result-object v0
+    if-eqz v0, :done
+    invoke-virtual {v0}, Lnak;->C()V
+    :done
+    return-void
+.end method
+
+.method public final ymcArt(I)V
+    .locals 1
+    iget v0, p0, Lnak;->ymcArtScale:I
+    if-eq v0, p1, :done
+    iput p1, p0, Lnak;->ymcArtScale:I
+    invoke-virtual {p0}, Lnak;->v()Lnak;
+    move-result-object v0
+    if-eqz v0, :done
+    invoke-virtual {v0}, Lnak;->C()V
+    :done
+    return-void
+.end method
+
 .method public final ymcCompact(Z)V
     .locals 0
     iput-boolean p1, p0, Lnak;->ymcSmall:Z
@@ -421,14 +526,37 @@ def apply(stage, ctx) -> None:
     return-void
 .end method
 
+# Compose layer translations are not reflected in the layout bounds during
+# sheet motion. Map the origin through the current layers, bypassing cached rects.
+.method public final ymcRootY()F
+    .locals 5
+    iget-object v0, p0, Lnak;->G:Ls63;
+    iget-object v0, v0, Ls63;->e:Ljava/lang/Object;
+    check-cast v0, Lofp;
+    const-wide/16 v1, 0x0
+    :ancestor
+    if-eqz v0, :mapped
+    iget-object v3, v0, Lofp;->L:Lgmq;
+    if-eqz v3, :position
+    const/4 v4, 0x0
+    invoke-interface {v3, v1, v2, v4}, Lgmq;->d(JZ)J
+    move-result-wide v1
+    :position
+    iget-wide v3, v0, Lofp;->z:J
+    invoke-static {v1, v2, v3, v4}, Lur8;->J(JJ)J
+    move-result-wide v1
+    iget-object v0, v0, Lofp;->q:Lofp;
+    goto :ancestor
+    :mapped
+    long-to-int v0, v1
+    invoke-static {v0}, Ljava/lang/Float;->intBitsToFloat(I)F
+    move-result v0
+    return v0
+.end method
+
 .method public final ymcTop()I
-    .locals 2
-    iget-object v0, p0, Lnak;->H:Lrak;
-    iget-object v0, v0, Lrak;->p:Linm;
-    iget-wide v0, v0, Linm;->n:J
-    long-to-int v0, v0
-    iget v1, p0, Lnak;->ymcOffset:I
-    sub-int/2addr v0, v1
+    .locals 1
+    iget v0, p0, Lnak;->ymcNativeTop:I
     return v0
 .end method
 
@@ -472,6 +600,9 @@ def apply(stage, ctx) -> None:
     ctx.replace(node, draw, """
     iget-boolean v1, p0, Lnak;->ymcHidden:Z
     if-nez v1, :ymc_drawn
+    iget v2, p0, Lnak;->ymcFadeAmount:I
+    const/16 v3, 0xff
+    if-eq v2, v3, :ymc_drawn
     iget-boolean v1, p0, Lnak;->ymcSmall:Z
     if-eqz v1, :ymc_render
     invoke-interface {p1}, Lq85;->r()V
@@ -495,7 +626,33 @@ def apply(stage, ctx) -> None:
     const/high16 v4, 0x3f400000
     invoke-interface {p1, v4, v4}, Lq85;->a(FF)V
     :ymc_render
+    const/4 v3, 0x0
+    iget v2, p0, Lnak;->ymcArtScale:I
+    if-eqz v2, :ymc_fade
+    instance-of v4, p1, Let0;
+    if-eqz v4, :ymc_content
+    move-object v3, p1
+    check-cast v3, Let0;
+    iget-object v3, v3, Let0;->a:Landroid/graphics/Canvas;
+    iget v4, p0, Lnak;->ymcOffset:I
+    invoke-static {v3, p0, v2, v4}, Lcom/ymusic/lab/WaveUi;->scaleCover(Landroid/graphics/Canvas;Lcom/ymusic/lab/WaveUi$Node;II)V
+    goto :ymc_content
+    :ymc_fade
+    iget v2, p0, Lnak;->ymcFadeAmount:I
+    if-eqz v2, :ymc_content
+    instance-of v4, p1, Let0;
+    if-eqz v4, :ymc_content
+    move-object v3, p1
+    check-cast v3, Let0;
+    iget-object v3, v3, Let0;->a:Landroid/graphics/Canvas;
+    const/4 v4, 0x0
+    rsub-int v2, v2, 0xff
+    invoke-virtual {v3, v4, v2}, Landroid/graphics/Canvas;->saveLayerAlpha(Landroid/graphics/RectF;I)I
+    :ymc_content
 """ + draw + """
+    if-eqz v3, :ymc_content_done
+    invoke-virtual {v3}, Landroid/graphics/Canvas;->restore()V
+    :ymc_content_done
     if-eqz v1, :ymc_drawn
     invoke-interface {p1}, Lq85;->k()V
     :ymc_drawn""", count=1)
@@ -503,6 +660,10 @@ def apply(stage, ctx) -> None:
     ctx.replace("smali/inm.smali", place, place + """
     iget-object v0, p0, Linm;->f:Lrak;
     iget-object v0, v0, Lrak;->a:Lnak;
+    # Keep the unmodified parent placement, even for a hidden row. The
+    # requested animation offset may be a frame ahead of the placed offset.
+    long-to-int v1, p1
+    iput v1, v0, Lnak;->ymcNativeTop:I
     iget-boolean v1, v0, Lnak;->ymcHidden:Z
     if-eqz v1, :ymc_place
     return-void

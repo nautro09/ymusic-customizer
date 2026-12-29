@@ -61,7 +61,7 @@ python mobile/apk-lab/lab.py deploy --wait 6
 установить и запустить на эмуляторе:
 
 ```powershell
-python mobile/apk-lab/lab.py build --mods customizer --deploy --wait 6
+python mobile/apk-lab/lab.py build --mods customizer,mornye --deploy --wait 6
 ```
 
 Нажмите кнопку с ползунками на «Моей волне». Подробнее в [инструкции](mods/customizer/README.md).
@@ -240,7 +240,7 @@ python mobile/apk-lab/lab.py logs --lines 40
 * `core: true` — мод подключается **всегда**, даже если указан явный список
   `--mods`. Сейчас это `signature_bypass` (order 0).
 * `default: true` — мод подключается по умолчанию (когда `--mods` не задан).
-  При создании нового stage это `customizer`.
+  При создании нового stage это `customizer` и `mornye`.
 * Явный `--mods a,b` отключает все `default`-моды, оставляя только `core` +
   перечисленные. `--all-mods` подключает все найденные моды.
 * Порядок применения: сортировка по `(order, id)`.
@@ -251,6 +251,7 @@ python mobile/apk-lab/lab.py logs --lines 40
 | --- | --- | --- | --- |
 | `signature_bypass` | `core` | 0 | нейтрализует ветку `if-eqz` в `smali/b03.smali` → `PassportRuntime` идёт по успешному пути |
 | [`customizer`](mods/customizer/README.md) | `default` | 40 | полноэкранная настройка оформления и управление модулями |
+| [`mornye`](mods/mornye/README.md) | `default` | 50 | дополнительный источник текста для Customizer, включается отдельно |
 
 Подробности и проверка каждого мода — в `mods/<id>/README.md`.
 

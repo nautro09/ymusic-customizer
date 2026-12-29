@@ -18,6 +18,13 @@ The smali contains this pattern right before the crash block::
 Removing the conditional branch makes execution fall through to the existing
 unconditional ``goto :goto_7``.  In the old binary patch this was equivalent to
 replacing ``if-eqz v2, 0194; goto 01f2`` with ``goto/16 01f2; nop``.
+
+The mod also gives Music its own Passport account type
+(``com.yandex.passport.music``).  The stock type ``com.yandex.passport`` is
+owned by ``ru.yandex.yandexmaps`` on phones with Maps installed, so Android
+rejects the re-signed Music app's ``addAccountExplicitly`` call during login.
+PassportRuntime's runtime validation in ``smali/com/yandex/passport/internal/v.smali``
+must treat the new type as a production one as well.
 """
 
 from __future__ import annotations
@@ -30,6 +37,33 @@ from labkit.errors import ModError
 MISMATCH = "Internal error, application signature mismatch"
 MARKER = "# [signature_bypass]"
 PREFERRED_FILES = ("smali/b03.smali",)
+
+# Passport normally uses "com.yandex.passport".  Yandex Maps owns that
+# authenticator on devices where both apps are installed, and Android rejects
+# addAccountExplicitly() from a differently signed package.  A unique type that
+# still starts with "com.yandex.passport" satisfies Passport's own validation
+# and lets Music own its authenticator (Kinopoisk uses the same convention).
+ACCOUNT_TYPE_BASE = "com.yandex.passport"
+ACCOUNT_TYPE = "com.yandex.passport.music"
+ACCOUNT_TYPE_PATCHES = (
+    (
+        "res/values/strings.xml",
+        f'<string name="passport_account_type">{ACCOUNT_TYPE_BASE}</string>',
+        f'<string name="passport_account_type">{ACCOUNT_TYPE}</string>',
+    ),
+    (
+        "smali/androidx/core/app/u.smali",
+        f'.field public static b:Ljava/lang/String; = "{ACCOUNT_TYPE_BASE}"',
+        f'.field public static b:Ljava/lang/String; = "{ACCOUNT_TYPE}"',
+    ),
+    (
+        # PassportRuntime allows only the production type without extra checks;
+        # other prefixes are treated as debug types and kill the process.
+        "smali/com/yandex/passport/internal/v.smali",
+        f'const-string v1, "{ACCOUNT_TYPE_BASE}"',
+        f'const-string v1, "{ACCOUNT_TYPE}"',
+    ),
+)
 
 IF_RE = re.compile(
     r"^\s*if-(?:eqz|nez|eq|ne|lt|ge|gt|le)\s+[vp]\d+(?:\s*,\s*[vp]\d+)?\s*,\s*(:\w+)\s*$"
@@ -171,7 +205,43 @@ def _read_normalized(path: Path) -> tuple[str, str]:
     return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"), newline
 
 
+def patch_account_type(stage: Path, ctx=None) -> list[dict]:
+    stage = Path(stage)
+    results: list[dict] = []
+    for rel, old, new in ACCOUNT_TYPE_PATCHES:
+        path = stage / rel
+        if ctx is not None:
+            text = ctx.read_text(rel)
+            newline = None
+        else:
+            if not path.is_file():
+                raise ModError(f"signature_bypass: file not found in stage: {rel}")
+            text, newline = _read_normalized(path)
+        if new in text:
+            if old in text:
+                raise ModError(
+                    f"signature_bypass: {rel} contains both account types "
+                    f"{ACCOUNT_TYPE_BASE!r} and {ACCOUNT_TYPE!r}"
+                )
+            if ctx is not None:
+                ctx.log(f"{rel}: account type is already {ACCOUNT_TYPE}; skipping")
+            results.append({"file": rel, "skipped": True})
+            continue
+        if ctx is not None:
+            ctx.replace(rel, old, new, count=1)
+            ctx.log(f"{rel}: account type {ACCOUNT_TYPE_BASE} -> {ACCOUNT_TYPE}")
+        else:
+            matches = text.count(old)
+            if matches != 1:
+                raise ModError(
+                    f"signature_bypass: expected one account type snippet in {rel}, "
+                    f"found {matches}"
+                )
+            path.write_text(text.replace(old, new), encoding="utf-8", newline=newline)
+        results.append({"file": rel, "value": ACCOUNT_TYPE, "skipped": False})
+    return results
+
+
 def apply(stage: Path, ctx) -> None:
-    result = patch_signature_check(Path(stage), ctx)
-    if result.get("skipped"):
-        return
+    patch_signature_check(Path(stage), ctx)
+    patch_account_type(Path(stage), ctx)

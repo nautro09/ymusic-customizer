@@ -4,3 +4,4 @@ build/
 node_modules/
 .DS_Store
 local_update.bat
+/.codex-attachments/

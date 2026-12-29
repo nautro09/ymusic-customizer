@@ -34,6 +34,33 @@ return-object p0
 если строки там нет — поиск идёт по всем `smali*`. Патч проверяет, что найден
 ровно один кандидат, и падает с понятной ошибкой, если структура кода изменилась.
 
+## Свой тип аккаунта Passport
+
+Мод также меняет тип аккаунта с `com.yandex.passport` на
+`com.yandex.passport.music`:
+
+* `res/values/strings.xml` — строка `passport_account_type` (её используют
+  `res/xml/authenticator.xml`, `res/xml/passport_sync_adapter.xml`, инициализация
+  `Androidx.core.app.u.b` в `YMApplication` и `b03`);
+* `smali/androidx/core/app/u.smali` — значение по умолчанию статического поля
+  `b`;
+* `smali/com/yandex/passport/internal/v.smali` — первый `equals` в проверке
+  типа аккаунта (`v.i`) теперь сравнивает с новым типом. Без этого
+  PassportRuntime считает не-`com.yandex.passport` тип отладочным, пишет
+  `Debug account type is supported only in debuggable applications` и завершает
+  процесс Passport (`System.exit`).
+
+Зачем это нужно: на телефонах с Яндекс Картами (`ru.yandex.yandexmaps`)
+аутентификатор для типа `com.yandex.passport` принадлежит Картам. Android
+разрешает явно добавлять аккаунты только владельцу аутентификатора, поэтому
+переподписанная Музыка при входе получает ошибку
+`cannot explicitly add accounts of type: com.yandex.passport`
+(`authorizeByCookie`, `addAccountExplicitly`). Уникальный тип, начинающийся с
+`com.yandex.passport`, проходит внутреннюю проверку Passport и регистрирует
+собственный аутентификатор Музыки (по той же схеме у Кинопоиска —
+`com.yandex.passport.kinopoisk`). Все патчи идемпотентны и падают с `ModError`,
+если исходная строка или поле изменились.
+
 ## Проверка
 
 После сборки и установки:

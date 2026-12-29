@@ -55,6 +55,7 @@ public final class SmartTheme {
     public static void attach(Activity activity) {
         View root = activity.getWindow().getDecorView();
         if (root == null) return;
+        Lyrics.attach(activity);
         prefs = activity.getSharedPreferences("ymc.customizer.v1",0);
         WaveUi.refresh(root,prefs);
         View frame=activity.findViewById(0x7f0a01f0); // content_frame, below fragment content
@@ -64,8 +65,12 @@ public final class SmartTheme {
         if (motion != null) motion.cancel();
         tones=targetTones();
         current = destination = color(prefs);
+        Customizer.installSettingsEntry(activity);
         publish();
     }
+
+    static int lyricInk(){return night ? mix(current,Color.WHITE,22) : mix(current,Color.BLACK,54);}
+    static boolean lyricDark(){return night;}
 
     public static float lyricsHeight(float width,float available,float spacing) {
         // Reserve the header, track information, seek bar, transport and insets.
@@ -87,7 +92,9 @@ public final class SmartTheme {
                     MediaDescription desc = data.getDescription();
                     if (desc.getTitle()!=null) name = desc.getTitle().toString();
                     if (desc.getSubtitle()!=null) by = desc.getSubtitle().toString();
-                    Bitmap art = desc.getIconBitmap();
+                    Bitmap art = data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                    if(art==null)art=data.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                    if(art==null)art=desc.getIconBitmap();
                     if (art != null && !art.isRecycled()) {
                         float scale = Math.min(1f, 480f / Math.max(art.getWidth(),art.getHeight()));
                         Bitmap small = Bitmap.createScaledBitmap(art,Math.max(1,Math.round(scale*art.getWidth())),
@@ -115,15 +122,13 @@ public final class SmartTheme {
         });
     }
 
-    // Downsample in stages to avoid losing small regions to a single bilinear lookup.
+    // Integrate each 48x48 cell. Sparse bright details must not get extra votes
+    // just because they landed on a bilinear sample in a large pale cover.
     private static CoverPalette[] extract(Bitmap image) {
-        int n=CoverPalette.SIZE;
-        Bitmap grid=image;
-        while(grid.getWidth()>=4*n && grid.getHeight()>=4*n)
-            grid=Bitmap.createScaledBitmap(grid,grid.getWidth()/2,grid.getHeight()/2,true);
-        grid=Bitmap.createScaledBitmap(grid,n,n,true);
-        int[] pixels=new int[n*n];
-        grid.getPixels(pixels,0,n,0,0,n,n);
+        int w=image.getWidth(),h=image.getHeight();
+        int[] original=new int[w*h];
+        image.getPixels(original,0,w,0,0,w,h);
+        int[] pixels=CoverPalette.grid(original,w,h);
         CoverPalette.Sample sample=CoverPalette.extract(pixels);
         if(sample==null) return null;
         CoverPalette[] styles=new CoverPalette[6];
@@ -139,6 +144,8 @@ public final class SmartTheme {
     }
 
     static boolean hasPalette() { return extracted!=null; }
+    static int spectrumColor(){return tones!=null?tones[WAVE]:current;}
+    static int searchColor(){return tones!=null?tones[TEXT]:current;}
 
     private static double strength(SharedPreferences p) {
         double t=p.getInt("strength",92)/100.;
@@ -239,6 +246,9 @@ public final class SmartTheme {
     }
 
     private static void publish() {
+        Customizer ui=menu.get();
+        if(ui!=null)ui.tintLauncher();
+        SpectrumView.recolor();
         updateArtworkColors();
         View frame=target.get();
         if (frame!=null && (frame.getId()==0x7f0a01f0 || frame.getId()==0x7f0a0327)) {
@@ -259,7 +269,7 @@ public final class SmartTheme {
     static void previewDuration() {
         if (prefs==null || extracted==null) return;
         int next=color(prefs);
-        animate(mix(next,Color.WHITE,80),next);
+        animate(current,next,true);
     }
 
     static void refresh() {
@@ -271,17 +281,26 @@ public final class SmartTheme {
     }
 
     private static void animate(int start,int next) {
+        animate(start,next,false);
+    }
+
+    private static void animate(int start,int next,boolean preview) {
         destination=next;
         if (motion!=null) motion.cancel();
         int[] from=tones,to=targetTones();
         if(from==null || to==null) tones=to;
         else tones=from.clone();
-        motion=ValueAnimator.ofArgb(start,next);
+        motion=preview?ValueAnimator.ofArgb(start,mix(next,Color.WHITE,28),next):ValueAnimator.ofArgb(start,next);
         motion.setDuration(prefs.getBoolean("smart",false) ? prefs.getInt("duration",22)*100L : 350);
         motion.addUpdateListener(a -> {
             current=(int)a.getAnimatedValue();
             if(from!=null && to!=null)
-                for(int i=0;i<tones.length;i++) tones[i]=CoverPalette.mix(from[i],to[i],a.getAnimatedFraction());
+                for(int i=0;i<tones.length;i++){
+                    float t=a.getAnimatedFraction();
+                    int base=CoverPalette.mix(from[i],to[i],t);
+                    tones[i]=preview && (i%DAY==ACCENT || i%DAY==WAVE)
+                        ?mix(base,Color.WHITE,Math.round(28*4*t*(1-t))):base;
+                }
             publish();
         });
         motion.start();

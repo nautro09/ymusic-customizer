@@ -47,11 +47,12 @@ def _dummy_mod(directory: Path, mod_id: str = "dummy") -> ModSpec:
 class BuiltinModsTest(unittest.TestCase):
     def test_registry_and_selection(self) -> None:
         registry = load_mods()
-        expected = ["signature_bypass", "customizer"]
+        expected = ["signature_bypass", "customizer", "mornye", "fckcensor"]
         self.assertEqual(set(registry), set(expected))
         self.assertTrue(registry["signature_bypass"].core)
         self.assertTrue(registry["customizer"].default)
-        for selection in (select_mods(registry), select_mods(registry, ["customizer"]),
+        self.assertEqual([m.id for m in select_mods(registry, ["customizer"])], expected[:2])
+        for selection in (select_mods(registry),
                           select_mods(registry, all_mods=True)):
             self.assertEqual([mod.id for mod in selection], expected)
 
@@ -64,6 +65,94 @@ class BuiltinModsTest(unittest.TestCase):
             ["first", "second", "third"],
         )
         self.assertIsNone(parse_mod_list(None))
+
+
+class SignatureBypassTest(unittest.TestCase):
+    b03 = """.class public final Lb03;
+.super Ljava/lang/Object;
+
+.method private final k(Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 2
+    if-eqz v2, :cond_10
+
+    .line 403
+    .line 404
+    goto :goto_7
+
+    :cond_10
+    const-string v0, "Internal error, application signature mismatch"
+    new-instance v0, Ljava/lang/IllegalStateException;
+    throw v0
+
+    :goto_7
+    return-object v0
+.end method
+"""
+
+    def _stage(self, root: Path) -> Path:
+        stage = root / "stage"
+        (stage / "res/values").mkdir(parents=True)
+        (stage / "smali/androidx/core/app").mkdir(parents=True)
+        (stage / "res/values/strings.xml").write_text(
+            '<resources>\n'
+            '    <string name="passport_account_type">com.yandex.passport</string>\n'
+            '</resources>\n',
+            encoding="utf-8",
+        )
+        (stage / "smali/androidx/core/app/u.smali").write_text(
+            '.class public abstract Landroidx/core/app/u;\n\n'
+            '.field public static b:Ljava/lang/String; = "com.yandex.passport"\n',
+            encoding="utf-8",
+        )
+        (stage / "smali/b03.smali").write_text(self.b03, encoding="utf-8")
+        v_file = stage / "smali/com/yandex/passport/internal/v.smali"
+        v_file.parent.mkdir(parents=True)
+        v_file.write_text(
+            '    const-string v1, "com.yandex.passport"\n'
+            '    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n',
+            encoding="utf-8",
+        )
+        return stage
+
+    def test_patches_signature_check_and_unique_account_type(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = self._stage(Path(tmp))
+            mod = load_mods()["signature_bypass"]
+
+            apply_mods(stage, [mod])
+            apply_mods(stage, [mod])  # idempotent
+
+            b03 = (stage / "smali/b03.smali").read_text(encoding="utf-8")
+            self.assertIn("# [signature_bypass]", b03)
+            self.assertNotIn("\n    if-eqz v2, :cond_10\n", b03)
+            strings = (stage / "res/values/strings.xml").read_text(encoding="utf-8")
+            self.assertIn(
+                '<string name="passport_account_type">com.yandex.passport.music</string>',
+                strings,
+            )
+            self.assertNotIn(">com.yandex.passport<", strings)
+            u = (stage / "smali/androidx/core/app/u.smali").read_text(encoding="utf-8")
+            self.assertIn(
+                '.field public static b:Ljava/lang/String; = "com.yandex.passport.music"',
+                u,
+            )
+            v_file = (stage / "smali/com/yandex/passport/internal/v.smali").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn(
+                'const-string v1, "com.yandex.passport.music"', v_file
+            )
+            self.assertNotIn('const-string v1, "com.yandex.passport"\n', v_file)
+
+    def test_missing_account_type_snippet_fails_loudly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = self._stage(Path(tmp))
+            (stage / "res/values/strings.xml").write_text(
+                '<resources><string name="passport_account_type">com.other</string></resources>\n',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ModError, "passport_account_type"):
+                apply_mods(stage, [load_mods()["signature_bypass"]])
 
 
 class CustomizerTest(unittest.TestCase):
@@ -81,6 +170,13 @@ class CustomizerTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.stage = Path(tmp.name)
+        (self.stage / "AndroidManifest.xml").write_text(
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+            '    <uses-permission android:name="com.yandex.permission.READ_CREDENTIALS"/>\n'
+            '    <permission android:icon="@drawable/passport_icon_yandex_big" '
+            'android:label="@string/passport_permission_read_credentials" '
+            'android:name="com.yandex.permission.READ_CREDENTIALS" '
+            'android:protectionLevel="signature"/>\n</manifest>')
         self.target = self.stage / "smali_classes3/s170.smali"
         self.destination = self.stage / "smali_classes7/s170.smali"
         self.target.parent.mkdir(parents=True)
@@ -104,8 +200,9 @@ class CustomizerTest(unittest.TestCase):
         self.activity = self.stage / "smali/nps.smali"
         self.activity.write_text("    invoke-super {p0}, Lr91;->onPostResume()V\n", encoding="utf-8")
         (self.stage / "smali/gu0.smali").write_text(
+            ".method public final dispatchTouchEvent(Landroid/view/MotionEvent;)Z\n    .locals 10\n.end method\n"
             ".method public final dispatchDraw(Landroid/graphics/Canvas;)V\n"
-            "    .locals 6\n    invoke-virtual {p0, v0}, Lgu0;->v(Z)V\n    return-void\n.end method\n", encoding="utf-8")
+            "    .locals 6\n    invoke-virtual {p0, v0}, Lgu0;->v(Z)V\n    invoke-virtual {v3, v1, v4}, Lnak;->j(Lq85;Ldqh;)V\n    return-void\n.end method\n", encoding="utf-8")
         (self.stage / "smali/nak.smali").write_text(
             ".implements Ltn7;\n.method public final j(Lq85;Ldqh;)V\n    .locals 1\n"
             "    invoke-virtual {v0, p1, p2}, Lofp;->a1(Lq85;Ldqh;)V\n.end method\n", encoding="utf-8")
@@ -118,9 +215,12 @@ class CustomizerTest(unittest.TestCase):
         self.background.write_text(
             ".method public final M0(JJJFLavd;Lmy6;I)V\n    .locals 12\n", encoding="utf-8")
         (self.stage / "smali_classes4").mkdir()
+        (self.stage / "smali_classes4/ed70.smali").write_text(
+            "    invoke-static/range {v7 .. v17}, Lye3;->f(Ld49;")
         (self.stage / "smali_classes3/bg8.smali").write_text(
             "    const v9, 0x3f63d70a    # 0.89f\n", encoding="utf-8")
         (self.stage / "smali_classes4/l40.smali").write_text(
+            "    check-cast v14, Luam;\n"
             "    invoke-static {v3, v11}, Lsiv;->A(FF)Lzz20;\n"
             "    invoke-static {v2, v3}, Ll310;->n(Ls1o;F)Ls1o;\n"
             "    invoke-static {v2, v4}, Lg09;->d0(Ls1o;Lkotlin/jvm/functions/Function1;)Ls1o;\n"
@@ -140,6 +240,10 @@ class CustomizerTest(unittest.TestCase):
         ):
             (self.stage / f"smali_classes{dex}/{name}.smali").write_text(
                 "".join(f"    iget-wide {row}\n" for row in rows), encoding="utf-8")
+        (self.stage / "smali_classes4/n730.smali").write_text(
+            '    const-string v2, "dialog_action_track_info"\n'
+            "    invoke-static/range {v9 .. v16}, Lafv;->i(Lt87;Lkotlin/jvm/functions/Function0;"
+            "Ls1o;Ljava/lang/String;Ljava/lang/String;Lio7;II)V\n", encoding="utf-8")
         (self.stage / "smali_classes4/gdf.smali").write_text(
             "    iget-object v5, p0, Lgdf;->a:Ljava/util/List;\n"
             "    invoke-interface {v5}, Ljava/util/List;->size()I\n"
@@ -154,6 +258,9 @@ class CustomizerTest(unittest.TestCase):
                    "gl_FragColor = vec4(color, 1.0) * vAlpha;\n") * (2 if name == "yr10" else 1),
                 encoding="utf-8")
         (self.stage / "smali_classes2").mkdir()
+        (self.stage / "smali_classes2/d5a.smali").write_text(
+            "    invoke-virtual {p1, p2, v6, v3}, Landroid/media/AudioTrack;->write(Ljava/nio/ByteBuffer;II)I\n"
+            "    move-result p1\n    :goto_4\n    invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J\n")
         for name, arg in (("j1n", "v0"), ("k1n", "p1")):
             (self.stage / f"smali_classes2/{name}.smali").write_text(
                 f"    invoke-virtual {{p0, {arg}}}, Landroid/media/session/MediaSession;"
@@ -164,12 +271,22 @@ class CustomizerTest(unittest.TestCase):
         self.target.write_text(self.fragment, encoding="utf-8")
         apply_mods(self.stage, [self.mod])
         self.assertFalse(self.target.exists())
+        manifest = ElementTree.parse(self.stage / "AndroidManifest.xml")
+        self.assertIsNone(manifest.find("permission"))
+        self.assertIsNotNone(manifest.find("uses-permission"))
+        menu = (self.stage / "smali_classes7/n730.smali").read_text()
+        audio = (self.stage / "smali_classes7/d5a.smali").read_text()
+        self.assertEqual(audio.count("SpectrumView;->audio"), 1)
+        self.assertLess(audio.index("move-result p1"), audio.index("SpectrumView;->audio"))
+        self.assertEqual(menu.count("SourceAction;->row"), 1)
+        self.assertLess(menu.index("SourceAction;->row"), menu.index("Lafv;->i"))
         items = (self.stage / "smali_classes7/gdf.smali").read_text()
         self.assertLess(items.index("PlayerState;->controls("), items.index("List;->size()"))
         self.assertLess(items.index(":ymc_footer"), items.index("new-instance v1, Lp20;"))
         self.assertIn("PlayerState;->clean()", items)
         self.assertFalse((self.stage / "smali_classes4/gdf.smali").exists())
         layout = (self.stage / "smali_classes7/l40.smali").read_text()
+        self.assertEqual(layout.count("Lyrics;->captions("), 1)
         self.assertEqual(layout.count("SmartTheme;->lyricsHeight(FFF)F"), 2)
         self.assertIn("0x3f7ae148", (self.stage / "smali_classes3/bg8.smali").read_text())
         self.assertIn("instance-of v9, v9, Luam;", items)
@@ -205,17 +322,28 @@ class CustomizerTest(unittest.TestCase):
         self.assertEqual(self.activity.read_text().count("SmartTheme;->attach("), 1)
         owner = (self.stage / "smali/gu0.smali").read_text()
         self.assertEqual(owner.count("WaveUi;->update("), 1)
+        self.assertEqual(owner.count("Lyrics;->touch("), 1)
+        self.assertEqual(owner.count("Lyrics;->draw("), 1)
+        self.assertLess(owner.index("Lnak;->j("), owner.index("Lyrics;->draw("))
         before, after = owner.split("WaveUi;->update(")
         self.assertIn("Lgu0;->v(Z)V", before)
         self.assertIn("Lgu0;->v(Z)V", after)
         self.assertEqual((self.stage / "smali/nak.smali").read_text().count("final ymcHide(Z)V"), 1)
         node = (self.stage / "smali/nak.smali").read_text()
         self.assertEqual(node.count("final ymcCompact(Z)V"), 1)
+        self.assertIn("final ymcArt(I)V", node)
+        self.assertIn("ymcSoloCover", (self.stage / "smali_classes4/ed70.smali").read_text())
         self.assertEqual(node.count("Lq85;->r()V"), 1)
         self.assertEqual(node.count("Lq85;->k()V"), 1)
         self.assertEqual(items.count("WaveUi;->lyricsMode(Z)V"), 1)
         self.assertEqual(node.count("final ymcLeft()I"), 1)
         self.assertEqual(node.count("final ymcMove(I)V"), 1)
+        place = (self.stage / "smali/inm.smali").read_text()
+        self.assertLess(place.index("->ymcNativeTop:I"), place.index("->ymcHidden:Z"))
+        self.assertLess(place.index("->ymcNativeTop:I"), place.index("->ymcOffset:I"))
+        top = node.split("final ymcTop()I")[1].split(".end method")[0]
+        self.assertIn("->ymcNativeTop:I", top)
+        self.assertNotIn("->ymcOffset:I", top)
         self.assertEqual(node.count("final ymcBlock()Ljava/lang/Object;"), 1)
         self.assertEqual((self.stage / "smali/inm.smali").read_text().count("->ymcDx:I"), 1)
         self.assertEqual((self.stage / "smali/inm.smali").read_text().count("->ymcHidden:Z"), 1)
@@ -253,6 +381,8 @@ class CustomizerTest(unittest.TestCase):
         files = {path.relative_to(self.mod.files_dir).as_posix()
                  for path in self.mod.files_dir.rglob("*") if path.is_file()}
         self.assertEqual(files, {"res/layout/ymc_customizer.xml", "res/drawable/ymc_sliders.xml",
+                                 "res/values/ymc_lyrics.xml",
+                                 "smali_classes7/com/ymusic/lab/SourceAction.smali",
                                  "smali_classes7/com/ymusic/lab/PaletteState.smali",
                                  "smali_classes7/com/ymusic/lab/PlayerState.smali",
                                  "smali_classes7/com/ymusic/lab/ModeSwitch.smali"})

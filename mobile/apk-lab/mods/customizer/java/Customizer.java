@@ -43,6 +43,58 @@ public final class Customizer extends FrameLayout {
     private int tab;
     private boolean fallback;
     private static final String SHORTCUT="ymc.fallback";
+    private static final String SETTINGS_ENTRY="ymc.settings";
+    private TextView settingsAction;
+
+    static void installSettingsEntry(android.app.Activity activity){
+        if(!"ru.yandex.music.settings.SettingsActivity".equals(activity.getClass().getName()))return;
+        View frame=activity.findViewById(0x7f0a0327);
+        if(frame==null || !(frame.getParent() instanceof ViewGroup))return;
+        ViewGroup host=(ViewGroup)frame.getParent();
+        Customizer entry=host.findViewWithTag(SETTINGS_ENTRY);
+        if(entry==null){
+            int id=activity.getResources().getIdentifier("ymc_customizer","layout",activity.getPackageName());
+            entry=(Customizer)View.inflate(activity,id,null);
+            entry.setTag(SETTINGS_ENTRY);
+            entry.addSettingsAction();
+            // Same stacking order as the settings fragment, below the player.
+            host.addView(entry,host.indexOfChild(frame)+1,new ViewGroup.LayoutParams(-1,-1));
+        }
+        SmartTheme.menu=new java.lang.ref.WeakReference<>(entry);
+        entry.styleLauncher();
+    }
+
+    private void addSettingsAction(){
+        launcher.setVisibility(GONE);
+        settingsAction=text("Customizer",15,WHITE,true);
+        settingsAction.setGravity(Gravity.CENTER);
+        settingsAction.setPadding(dp(12),0,dp(12),0);
+        settingsAction.setBackground(button(Color.TRANSPARENT,24));
+        Drawable glyph=launcher.getDrawable().getConstantState().newDrawable().mutate();
+        glyph.setBounds(0,0,dp(21),dp(21));
+        settingsAction.setCompoundDrawablesRelative(glyph,null,null,null);
+        settingsAction.setCompoundDrawablePadding(dp(7));
+        settingsAction.setOnClickListener(v->open());
+        spring(settingsAction);
+        LayoutParams p=new LayoutParams(-2,dp(48),Gravity.TOP|Gravity.END);
+        p.setMarginEnd(dp(6));
+        p.topMargin=dp(4);
+        addView(settingsAction,p);
+    }
+
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+        super.onLayout(changed,l,t,r,b);
+        if(settingsAction==null)return;
+        WindowInsets insets=getRootWindowInsets();
+        int[] pos=new int[2];
+        getLocationInWindow(pos);
+        int top=insets==null?dp(24):insets.getSystemWindowInsetTop();
+        settingsAction.offsetTopAndBottom(Math.max(0,top-pos[1]));
+    }
+
+    private boolean homeHidden(){
+        return settings.getBoolean("hideHomeButton",false) && (WaveUi.visibleTabs&8)!=0;
+    }
 
     // Keep the settings entry reachable even when My Vibe has no tab.
     static void shortcut(View root) {
@@ -51,7 +103,9 @@ public final class Customizer extends FrameLayout {
                 || root.findViewById(0x7f0a00d5)==null) return;
         ViewGroup host=(ViewGroup)frame.getParent();
         Customizer extra=host.findViewWithTag(SHORTCUT);
-        boolean needed=(WaveUi.visibleTabs & 1)==0;
+        boolean noWave=(WaveUi.visibleTabs & 1)==0;
+        boolean needed=noWave && ((WaveUi.visibleTabs&8)==0 ||
+            !host.getContext().getSharedPreferences("ymc.customizer.v1",0).getBoolean("hideHomeButton",false));
         if(needed && extra==null) {
             Context c=host.getContext();
             int id=c.getResources().getIdentifier("ymc_customizer","layout",c.getPackageName());
@@ -63,13 +117,13 @@ public final class Customizer extends FrameLayout {
         } else if(!needed && extra!=null && extra.screen==null) {
             host.removeView(extra);
         }
-        syncLauncher(frame,needed);
+        syncLauncher(frame,noWave);
     }
 
     private static void syncLauncher(View v,boolean hidden) {
         if(v instanceof Customizer) {
             Customizer menu=(Customizer)v;
-            menu.launcher.setVisibility(hidden ? INVISIBLE : VISIBLE);
+            menu.launcher.setVisibility(hidden || menu.homeHidden() ? INVISIBLE : VISIBLE);
             if(!hidden) {
                 SmartTheme.menu=new java.lang.ref.WeakReference<>(menu);
                 menu.styleLauncher();
@@ -84,6 +138,43 @@ public final class Customizer extends FrameLayout {
         super(context, attrs);
         updateMode();
         settings = context.getSharedPreferences("ymc.customizer.v1", Context.MODE_PRIVATE);
+        try{
+            Class<?> local=Class.forName("com.ymusic.lab.FckCensor");
+            SharedPreferences p=context.getSharedPreferences("ymc.fckcensor",0);
+            register(new Module(){
+                public String title(){return "F_ckCensor";}
+                public SharedPreferences preferences(){return p;}
+                public void setActive(boolean on){
+                    if(!p.getBoolean("removed",false))p.edit().putBoolean("enabled",on).apply();
+                    try{local.getMethod("active",boolean.class).invoke(null,on);}
+                    catch(ReflectiveOperationException e){android.util.Log.w("Customizer","Catalog unavailable",e);}
+                }
+                public void bind(TextView status){
+                    try{local.getMethod("bind",TextView.class).invoke(null,status);}
+                    catch(ReflectiveOperationException e){status.setText("База недоступна");}
+                }
+                public void manage(){
+                    try{local.getMethod("manage",boolean.class,int.class).invoke(null,dark,color());}
+                    catch(ReflectiveOperationException e){Toast.makeText(getContext(),"Не удалось открыть замены",Toast.LENGTH_SHORT).show();}
+                }
+                public void clear(){
+                    try{local.getMethod("clear").invoke(null);}
+                    catch(ReflectiveOperationException e){android.util.Log.w("Customizer","Cannot clear catalog",e);}
+                }
+            });
+        }catch(ClassNotFoundException ignored){}
+        if(LyricSources.PLUGIN!=null){
+            SharedPreferences p=context.getSharedPreferences("ymc.mornye",0);
+            if(!p.contains("enabled")&&!p.getBoolean("removed",false))p.edit().putBoolean("enabled",false).apply();
+            register(new Module(){
+                public String title(){return "Mornye";}
+                public SharedPreferences preferences(){return p;}
+                public void setActive(boolean on){
+                    if(on!=p.getBoolean("enabled",false))p.edit().putBoolean("enabled",on).apply();
+                    Lyrics.reset();
+                }
+            });
+        }
     }
 
     public static View wrap(View wave) {
@@ -91,6 +182,7 @@ public final class Customizer extends FrameLayout {
         int id = c.getResources().getIdentifier("ymc_customizer", "layout", c.getPackageName());
         Customizer root = (Customizer) View.inflate(c, id, null);
         root.addView(wave, 0);
+        root.addView(new SpectrumView(c,root.settings,false),1,new LayoutParams(-1,-1));
         return root;
     }
 
@@ -110,6 +202,31 @@ public final class Customizer extends FrameLayout {
     // Keep the original SeekBar attached and in charge of the touch sequence.
     private final class SettingsPage extends LinearLayout {
         private final Rect bounds=new Rect();
+        private ExpressiveSlider focusSlider;
+        private float reveal;
+        private android.animation.ValueAnimator fade;
+
+        void preview(ExpressiveSlider slider,boolean show){
+            if(fade!=null)fade.cancel();
+            focusSlider=slider;
+            float target=show?1f:0f;
+            if(reveal==target){if(!show)finishPreview();return;}
+            fade=android.animation.ValueAnimator.ofFloat(reveal,target);
+            fade.setDuration(show?210:240);
+            fade.setInterpolator(new android.view.animation.PathInterpolator(.2f,0f,.2f,1f));
+            fade.addUpdateListener(a->{
+                if(this!=page)return;
+                reveal=(float)a.getAnimatedValue();
+                invalidate();
+                if(!show && reveal==0f)finishPreview();
+            });
+            fade.start();
+        }
+
+        private void finishPreview(){
+            focusSlider=null;
+            if(pendingRender)post(()->{if(this==page && pendingRender)render();});
+        }
 
         SettingsPage() {
             super(Customizer.this.getContext());
@@ -118,16 +235,22 @@ public final class Customizer extends FrameLayout {
         }
 
         @Override protected void dispatchDraw(Canvas canvas) {
-            if (held==null || !settings.getBoolean("sliderPreview",true)) {
+            if (focusSlider==null || reveal==0f) {
                 canvas.drawColor(BG);
                 super.dispatchDraw(canvas);
                 return;
             }
-            held.getDrawingRect(bounds);
-            offsetDescendantRectToMyCoords(held,bounds);
+            if(reveal<1f){
+                int layer=canvas.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*(1-reveal)));
+                canvas.drawColor(BG);
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(layer);
+            }
+            focusSlider.getDrawingRect(bounds);
+            offsetDescendantRectToMyCoords(focusSlider,bounds);
             int save=canvas.save();
             canvas.translate(bounds.left,bounds.top);
-            held.draw(canvas);
+            focusSlider.draw(canvas);
             canvas.restoreToCount(save);
         }
 
@@ -146,7 +269,7 @@ public final class Customizer extends FrameLayout {
             reopenUntil=0;
             post(() -> { if (isAttachedToWindow()) open(); });
         }
-        if(!fallback && (WaveUi.visibleTabs&1)==0) launcher.setVisibility(INVISIBLE);
+        if(settingsAction==null && !fallback && (WaveUi.visibleTabs&1)==0) launcher.setVisibility(INVISIBLE);
         else SmartTheme.menu = new java.lang.ref.WeakReference<>(this);
         styleLauncher();
     }
@@ -179,16 +302,33 @@ public final class Customizer extends FrameLayout {
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private int color() { return SmartTheme.color(settings); }
+    // Optional modules are compiled separately. Keep the UI bridge independent
+    // of the current menu instance, which may be detached on the player screen.
+    public static int[] moduleTheme(Context c){
+        return new int[]{SmartTheme.dark(c)?1:0,
+            SmartTheme.color(c.getSharedPreferences("ymc.customizer.v1",Context.MODE_PRIVATE))};
+    }
     private int radius() { return new int[]{24, 15, 6}[settings.getInt("shape", 0)]; }
     private boolean left() { return settings.getInt("side", 1) == 0; }
     private void styleLauncher() {
+        if(settingsAction!=null){tintLauncher();return;}
+        launcher.setVisibility(homeHidden() || !fallback && (WaveUi.visibleTabs&1)==0 ? INVISIBLE : VISIBLE);
         LayoutParams p = new LayoutParams(dp(48), dp(48), Gravity.TOP | (left() ? Gravity.LEFT : Gravity.RIGHT));
-        p.leftMargin = p.rightMargin = dp(16);
-        p.topMargin = dp(84);
+        // Match the search action's 28 dp centre inset and 48 dp touch target.
+        p.leftMargin = p.rightMargin = dp(4);
+        p.topMargin = dp(76);
         launcher.setLayoutParams(p);
-        launcher.setColorFilter(color());
-        launcher.setBackground(button(0xeb111113, radius()));
+        tintLauncher();
+        launcher.setBackground(button(Color.TRANSPARENT, radius()));
         launcher.setAlpha(settings.getInt("opacity", 100) / 100f);
+    }
+    void tintLauncher(){
+        if(launcher!=null)launcher.setColorFilter(SmartTheme.searchColor());
+        if(settingsAction!=null){
+            int tint=SmartTheme.dark(getContext())?SmartTheme.searchColor():ink();
+            settingsAction.setTextColor(tint);
+            settingsAction.getCompoundDrawablesRelative()[0].setTint(tint);
+        }
     }
 
     private GradientDrawable shape(int fill, int radius) {
@@ -246,9 +386,10 @@ public final class Customizer extends FrameLayout {
         if (screen != null) return;
         updateMode();
         tab = settings.getBoolean("remember", false) ? settings.getInt("tab", 0) : 0;
-        if (SmartTheme.cover==null) captureWave();
+        if (SmartTheme.cover==null && settingsAction==null) captureWave();
         screen = new Dialog(getContext(), dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         screen.setOnDismissListener(d -> {
+            SpectrumView.adjusting(false);
             query=null; screen=null; page=null; held=null; pendingRender=false;
             content=null; viewport=null; rendered=-1; wave=null; preview=null; sampleView=null; previewButton=null;
             if(fallback && isAttachedToWindow()) post(() -> shortcut(getRootView()));
@@ -349,7 +490,7 @@ public final class Customizer extends FrameLayout {
     }
 
     private void render() {
-        if (held!=null) {
+        if (held!=null || page!=null && page.reveal>0f) {
             pendingRender=true;
             return;
         }
@@ -408,7 +549,12 @@ public final class Customizer extends FrameLayout {
         else if (tab == 1) modList();
         else preferences();
         screen.setContentView(page);
-        if (scrollY>0) scroll.post(() -> scroll.scrollTo(0,scrollY));
+        if (scrollY>0) scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){
+            public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+                v.removeOnLayoutChangeListener(this);
+                v.scrollTo(0,scrollY);
+            }
+        });
         if (previous!=tab) {
             content.setAlpha(0f);
             content.setTranslationX(dp(previous<tab ? 22 : -22));
@@ -472,10 +618,9 @@ public final class Customizer extends FrameLayout {
         hero.addView(info,new LayoutParams(-1,-2,Gravity.BOTTOM));
         ImageView sample = new ImageView(getContext());
         sample.setImageDrawable(launcher.getDrawable().getConstantState().newDrawable().mutate());
-        sample.setColorFilter(color());
+        sample.setColorFilter(SmartTheme.searchColor());
         sample.setPadding(dp(10),dp(10),dp(10),dp(10));
-        sample.setBackground(shape(0xeb111113, radius()));
-        sample.setAlpha(launcher.getAlpha());
+        sample.setAlpha(homeHidden()?0f:settings.getInt("opacity",100)/100f);
         LayoutParams p = new LayoutParams(dp(42),dp(42),Gravity.TOP | (left() ? Gravity.LEFT : Gravity.RIGHT));
         p.topMargin = p.leftMargin = p.rightMargin = dp(12);
         hero.addView(sample,p);
@@ -513,10 +658,11 @@ public final class Customizer extends FrameLayout {
             slider(theme,"Насыщенность волны","waveSaturation",0,250,100);
         }
 
+        spectrumPanel();
         LinearLayout palette = card();
         LinearLayout label = group(false);
-        expand(label, text("Ручной акцент", 17, WHITE, true));
-        label.addView(text(NAMES[settings.getInt("color",0)], 14, MUTED, false));
+        expand(label, text("Ручной акцент", 17, smart?MUTED:WHITE, true));
+        label.addView(text(smart?"Умная тема":NAMES[settings.getInt("color",0)], 14, MUTED, false));
         add(palette, label, 0);
         LinearLayout row = group(false);
         for (int i = 0; i < COLORS.length; i++) {
@@ -529,17 +675,29 @@ public final class Customizer extends FrameLayout {
             box.setMinimumHeight(dp(48));
             TextView dot = text(selected ? "✓" : "", 19, DARK, true);
             dot.setGravity(Gravity.CENTER);
-            dot.setBackground(shape(COLORS[i], 20));
+            dot.setBackground(shape(smart?(dark?0xff555559:0xffc7c7cc):COLORS[i], 20));
             box.addView(dot, new LayoutParams(dp(36), dp(36), Gravity.CENTER));
             if (selected) pop(dot);
-            box.setOnClickListener(v -> choose("color", index));
+            box.setEnabled(!smart);
+            if(!smart)box.setOnClickListener(v -> choose("color", index));
             expand(row, box);
         }
         add(palette, row, 12);
         LinearLayout panel = card();
         add(panel, text("Кнопка Customizer", 18, WHITE, true), 0);
+        add(panel,toggle("Показывать на главном экране",!homeHidden(),(v,on)->{
+            if(!on && (WaveUi.visibleTabs&8)==0){
+                v.setChecked(true);
+                Toast.makeText(getContext(),"Сначала верните вкладку «Коллекция» для доступа к настройкам",Toast.LENGTH_LONG).show();
+                return;
+            }
+            settings.edit().putBoolean("hideHomeButton",!on).apply();
+            styleLauncher();
+            sample.setAlpha(on?settings.getInt("opacity",100)/100f:0f);
+        }),8);
+        add(panel,text("Другой вход — Коллекция → Профиль → Настройки → Customizer.",14,MUTED,false),4);
         choices(panel, "Положение", "side", 1, "Слева", "Справа");
-        choices(panel, "Форма", "shape", 0, "Круг", "Мягкая", "Квадрат");
+        choices(panel, "Форма при нажатии", "shape", 0, "Круг", "Мягкая", "Квадрат");
         slider(panel,"Непрозрачность","opacity",35,100,100);
         sampleView=sample;
     }
@@ -551,6 +709,14 @@ public final class Customizer extends FrameLayout {
     private final class ExpressiveSlider extends SeekBar {
         private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
         private float stretch;
+        private float downX;
+        private boolean previewing;
+        private final Runnable revealSlider=()->{
+            if(held!=this || page==null || previewing || !isAttachedToWindow()
+                    || !settings.getBoolean("sliderPreview",true))return;
+            previewing=true;
+            page.preview(this,true);
+        };
         private android.animation.ValueAnimator press;
 
         ExpressiveSlider() {
@@ -560,19 +726,18 @@ public final class Customizer extends FrameLayout {
         }
         private void redraw() {
             invalidate();
-            if (held==this && page!=null) page.invalidate();
+            if (page!=null && page.focusSlider==this) page.invalidate();
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
             int action=event.getActionMasked();
             if (action==MotionEvent.ACTION_DOWN && isEnabled()) {
                 held=this;
-                if (settings.getBoolean("sliderPreview",true)) {
-                    Window window=screen.getWindow();
-                    window.setStatusBarColor(Color.TRANSPARENT);
-                    window.setNavigationBarColor(Color.TRANSPARENT);
-                    page.invalidate();
-                }
+                downX=event.getX();
+                postDelayed(revealSlider,180);
+            }else if(action==MotionEvent.ACTION_MOVE && held==this && !previewing
+                    && Math.abs(event.getX()-downX)>ViewConfiguration.get(getContext()).getScaledTouchSlop()){
+                revealSlider.run();
             }
             boolean handled=super.onTouchEvent(event);
             if (!handled || action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL)
@@ -581,16 +746,13 @@ public final class Customizer extends FrameLayout {
         }
 
         void release() {
+            removeCallbacks(revealSlider);
             if (held!=this) return;
             held=null;
             if (screen==null) return;
-            Window window=screen.getWindow();
-            window.setStatusBarColor(BG);
-            window.setNavigationBarColor(BG);
-            page.invalidate();
-            if (pendingRender) post(() -> {
-                if (screen!=null && pendingRender) render();
-            });
+            if(previewing)page.preview(this,false);
+            else if(pendingRender)post(()->{if(screen!=null && pendingRender)render();});
+            previewing=false;
         }
 
         void stretchTo(float target) {
@@ -623,7 +785,82 @@ public final class Customizer extends FrameLayout {
             .setInterpolator(new android.view.animation.OvershootInterpolator(2)).start();
     }
 
+    private void spectrumPanel(){
+        LinearLayout panel=card();
+        panel.setContentDescription("Эквалайзер, спектр, визуализатор, лента, столбцы, контур, пиксели, точки");
+        boolean on=settings.getBoolean("spectrumEnabled",false);
+        Switch master=toggle("Эквалайзер",on,(v,checked)->{
+            settings.edit().putBoolean("spectrumEnabled",checked).apply();
+            WaveUi.refresh(getRootView(),settings);
+            v.postDelayed(()->{if(v.isAttachedToWindow())render();},220);
+        });
+        master.setTextSize(19);master.setTypeface(Typeface.DEFAULT_BOLD);
+        add(panel,master,0);
+        add(panel,text("Спектр музыки на главном экране. Не меняет звучание.",14,MUTED,false),4);
+        if(!on)return;
+        SpectrumView demo=new SpectrumView(getContext(),settings,true);
+        demo.setBackground(shape(0xff141418,18));
+        demo.setClipToOutline(true);
+        add(panel,demo,14);
+        demo.getLayoutParams().height=dp(92);
+        int style=settings.getInt("spectrumStyle",0);
+        add(panel,action(SpectrumView.STYLES[style]+"   ▾",ink(),dark?0xff303035:0xffeeeef2,v->
+            new AlertDialog.Builder(getContext()).setTitle("Стиль эквалайзера")
+                .setSingleChoiceItems(SpectrumView.STYLES,style,(dialog,index)->{
+                    SpectrumView.preset(settings,index);dialog.dismiss();render();
+                }).show()),10);
+        slider(panel,"Яркость рисунка","spectrumOpacity",0,100,81);
+        slider(panel,"Чувствительность к звуку","spectrumGain",25,250,125);
+        slider(panel,"Высота на фоне","spectrumHeight",6,45,23);
+        choices(panel,"Цвета","spectrumColors",0,"Из темы","Свои");
+        int gradient=settings.getInt("spectrumGradient",2);
+        choices(panel,"Заливка","spectrumGradient",2,"Один","Вверх","Вправо","Наискось");
+        if(settings.getInt("spectrumColors",0)==1){
+            LinearLayout colors=group(false);
+            String[] keys={"spectrumStart","spectrumMid","spectrumEnd"};
+            int[] defaults={0xff8b5cf6,0xffc688ff,0xff22d3ee};
+            for(int i=0;i<(gradient==0?1:3);i++){
+                String key=keys[i];
+                int col=settings.getInt(key,defaults[i]);
+                String hex=String.format("#%06X",col&0xffffff);
+                TextView pick=action(hex,Color.luminance(col)>.4?Color.BLACK:Color.WHITE,col,v->{
+                    EditText input=new EditText(getContext());input.setText(hex);input.selectAll();
+                    AlertDialog d=new AlertDialog.Builder(getContext()).setTitle("Цвет #RRGGBB").setView(input)
+                        .setNegativeButton("Отмена",null).setPositiveButton("Применить",null).show();
+                    d.getButton(-1).setOnClickListener(ok->{
+                        String value=input.getText().toString().trim();
+                        if(!value.matches("#?[0-9a-fA-F]{6}")){input.setError("Введите 6 цифр HEX");return;}
+                        settings.edit().putInt(key,Color.parseColor(value.startsWith("#")?value:"#"+value)).apply();
+                        d.dismiss();render();
+                    });
+                });
+                pick.setTextSize(12);expand(colors,pick);
+            }
+            add(panel,colors,8);
+        }
+        slider(panel,"Свечение","spectrumGlow",0,100,34);
+        choices(panel,"Дополнительный слой","spectrumOverlay",2,"Нет","Сетка","Эхо");
+        if(settings.getInt("spectrumOverlay",2)!=0)slider(panel,"Видимость слоя","spectrumOverlayAmount",0,100,32);
+        choices(panel,"Распределение частот","spectrumLayout",0,"Слева направо","Зеркально");
+        choices(panel,"Динамика","spectrumDynamics",0,"Ровная","Мягкая","Резкая");
+        slider(panel,"Число полос","spectrumBands",16,120,72);
+        slider(panel,"Скорость реакции","spectrumResponse",5,100,72);
+        slider(panel,"Затухание к краям","spectrumTaper",0,100,52);
+        if(style==0||style==2)slider(panel,"Толщина контура","spectrumLineWidth",1,8,2);
+        else{
+            slider(panel,"Ширина элементов","spectrumWidth",20,100,78);
+            if(style!=4){
+                slider(panel,"Скругление","spectrumRound",0,14,5);
+                add(panel,toggle("Пиковые отметки",settings.getBoolean("spectrumPeaks",true),
+                    (v,x)->settings.edit().putBoolean("spectrumPeaks",x).apply()),8);
+            }
+        }
+        choices(panel,"Когда звука нет","spectrumIdle",0,"Тихая линия","Скрывать");
+    }
+
     private String amount(String key,int n) {
+        if(key.equals("spectrumBands"))return String.valueOf(n);
+        if(key.equals("spectrumLineWidth")||key.equals("spectrumRound")||key.equals("waveCoverLift"))return n+" dp";
         return key.equals("duration") ? String.format("%.1f с",n/10f) : n+"%";
     }
 
@@ -642,9 +879,11 @@ public final class Customizer extends FrameLayout {
         slider.setProgressTintList(ColorStateList.valueOf(color()));
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onStartTrackingTouch(SeekBar s) {
+                if(key.startsWith("spectrum")&&settings.getBoolean("sliderPreview",true))SpectrumView.adjusting(true);
                 slider.stretchTo(1);
             }
             public void onStopTrackingTouch(SeekBar s) {
+                if(key.startsWith("spectrum"))SpectrumView.adjusting(false);
                 slider.stretchTo(0);
                 if (key.equals("strength")) s.postDelayed(() -> {
                     if (screen!=null && (tab==0 || query!=null) && s.isAttachedToWindow()) render();
@@ -656,10 +895,19 @@ public final class Customizer extends FrameLayout {
                 settings.edit().putInt(key,n).apply();
                 value.setText(amount(key,n));
                 slider.redraw();
-                if (key.equals("tabsOpacity")) {
+                if(key.startsWith("spectrum"))return;
+                if(key.startsWith("waveCover")){
+                    WaveUi.refresh(getRootView(),settings);
+                    return;
+                }
+                if(key.equals("lyricSize")){
+                    TextView sample=panel.findViewWithTag("lyricSample");
+                    if(sample!=null)sample.setTextSize(25*n/100f);
+                    Lyrics.refresh();
+                } else if (key.equals("tabsOpacity")) {
                     WaveUi.opacity(getRootView(),settings);
                 } else if (key.equals("opacity")) {
-                    sampleView.setAlpha(n/100f);
+                    sampleView.setAlpha(homeHidden()?0f:n/100f);
                     launcher.setAlpha(n/100f);
                 } else if (key.equals("waveVisibility") || key.equals("waveSaturation")) {
                     SmartTheme.updateArtworkColors();
@@ -668,14 +916,18 @@ public final class Customizer extends FrameLayout {
                     styleLauncher();
                     value.setTextColor(ink());
                     if (previewButton!=null) previewButton.setBackground(shape(color(),24));
-                    sampleView.setColorFilter(color());
-                } else if (held==slider && settings.getBoolean("sliderPreview",true)) {
-                    SmartTheme.previewDuration();
+                    sampleView.setColorFilter(SmartTheme.searchColor());
+                } else if (key.equals("duration") && slider.previewing) {
+                    slider.removeCallbacks(durationPreview);
+                    slider.postDelayed(durationPreview,80);
                 }
             }
         });
         panel.addView(slider,-1,dp(48));
     }
+    private final Runnable durationPreview=()->{
+        if(held!=null && held.previewing)SmartTheme.previewDuration();
+    };
 
     private String movingGroup;
     private int movingFrom;
@@ -857,6 +1109,72 @@ public final class Customizer extends FrameLayout {
         }),10);
     }
 
+    private View lyricSettings;
+    private void lyricsPanel() {
+        LinearLayout panel=card();
+        lyricSettings=panel;
+        add(panel,text("Текст песен",19,WHITE,true),0);
+        lyricOption(panel,"Синхронизация по словам","wordSync",true);
+        lyricOption(panel,"Оценивать время без меток","estimatePlain",true);
+        lyricOption(panel,"Акцент на ключевых словах","lyricKeywords",true);
+        add(panel,text("Цветом темы выделяются слова из названия и повторяющихся строк.",14,MUTED,false),0);
+        lyricOption(panel,"Свечение долгих нот","lyricGlow",true);
+        lyricOption(panel,"Три точки в паузах","lyricPauseDots",true);
+        lyricOption(panel,"Скрывать управление через 4 секунды","lyricAutoHide",true);
+        lyricOption(panel,"Размывать неактивные строки","lyricBlur",true);
+        choices(panel,"Шрифт","lyricFont",3,"Обычный","Узкий","Засечки","Как на ПК");
+        choices(panel,"Начертание","lyricWeight",2,"Среднее","Жирное","Плотное");
+        slider(panel,"Размер текста","lyricSize",75,135,100);
+        TextView sample=text("Музыка внутри",25,ink(),true);
+        sample.setGravity(Gravity.CENTER);
+        sample.setTypeface(LyricCanvas.face(getContext(),settings.getInt("lyricFont",3),settings.getInt("lyricWeight",2)));
+        sample.setTextSize(25*settings.getInt("lyricSize",100)/100f);
+        sample.setTag("lyricSample");
+        sample.setPadding(0,dp(16),0,dp(16));
+        sample.setBackground(shape(BG,18));
+        add(panel,sample,10);
+        add(panel,text("Сначала ищем метки слов. Если есть только время строк, рассчитываем ритм слов.",14,MUTED,false),6);
+        lyricOption(panel,"Внешний поиск текста","lyricsNetwork",false);
+        add(panel,text("Выбранные сервисы получат название, исполнителя и длительность. Mornye и Paxsenix также ищут трек в iTunes. Для выбора источника откройте ⋮ → Источник текста в плеере.",14,MUTED,false),4);
+        add(panel,text("Приоритет источников",16,WHITE,true),18);
+        String order=LyricSources.order(settings.getString("lyricsOrder",LyricSources.ORDER));
+        if(LyricSources.PLUGIN==null)order=order.replace("4","");
+        final String visibleOrder=order;
+        for(int i=0;i<order.length();i++){
+            int id=order.charAt(i)-'0';
+            String name=LyricSources.NAMES[id];
+            if(id==4&&LyricSources.PLUGIN==null)continue;
+            LinearLayout row=group(false);
+            if(id==3)expand(row,text(name,15,WHITE,true));
+            else{
+                String key="lyricsSource"+id;
+                Switch sw=toggle(name,settings.getBoolean(key,true),(v,on)->{
+                    settings.edit().putBoolean(key,on).apply();Lyrics.reset();
+                });
+                sw.setTextSize(15);expand(row,sw);
+            }
+            for(int step:new int[]{-1,1}){
+                int from=i,to=i+step;
+                TextView arrow=action(step<0?"↑":"↓",ink(),0,v->{
+                    char[] ids=visibleOrder.toCharArray();ids[from]=ids[to];ids[to]=visibleOrder.charAt(from);
+                    settings.edit().putString("lyricsOrder",new String(ids)+(LyricSources.PLUGIN==null?"4":"")).apply();
+                    Lyrics.reset();render();
+                });
+                arrow.setTextSize(22);arrow.setContentDescription(name+(step<0?" выше":" ниже"));
+                if(to<0||to>=order.length())arrow.setVisibility(INVISIBLE);
+                row.addView(arrow,dp(46),dp(48));
+            }
+            add(panel,row,4);
+        }
+        if(LyricSources.PLUGIN!=null)add(panel,text("Для поиска через Mornye включите его на вкладке «Моды».",13,MUTED,false),8);
+    }
+
+    private void lyricOption(LinearLayout panel,String name,String key,boolean fallback){
+        add(panel,toggle(name,settings.getBoolean(key,fallback),(v,on)->{
+            settings.edit().putBoolean(key,on).apply();Lyrics.reset();
+        }),6);
+    }
+
     private void playerPanel() {
         LinearLayout panel=card();
         add(panel,text("Плеер",19,WHITE,true),0);
@@ -881,7 +1199,20 @@ public final class Customizer extends FrameLayout {
         visibility(wavePanel,"hideHints","ИИ-подсказки под треком");
         visibility(wavePanel,"hideTickets","Концерты и билеты");
         visibility(wavePanel,"hideLogo","Логотип Яндекс Музыки");
-        visibility(wavePanel,"hideRewind","Значок итогов года");
+        visibility(wavePanel,"hideRewind","Итоги года и Яндекс Плюс");
+        LinearLayout art=card();
+        art.setContentDescription("Моя волна, обложка трека, фото исполнителя, портрет, размер, подъём");
+        boolean enlarge=settings.getBoolean("waveCoverEnabled",false);
+        add(art,toggle("Увеличивать обложку",enlarge,(v,on)->{
+            settings.edit().putBoolean("waveCoverEnabled",on).apply();
+            WaveUi.refresh(getRootView(),settings);
+            v.postDelayed(()->{if(v.isAttachedToWindow())render();},220);
+        }),0);
+        add(art,text("В «Моей волне», когда нет фото исполнителя.",14,MUTED,false),4);
+        if(enlarge){
+            slider(art,"Размер обложки","waveCoverScale",100,200,145);
+            slider(art,"Подъём","waveCoverLift",0,72,16);
+        }
         LinearLayout ui=card();
         ui.setContentDescription("Интерфейс, реклама, люмен, прозрачность, нижнее меню");
         add(ui,text("Интерфейс",19,WHITE,true),0);
@@ -889,6 +1220,7 @@ public final class Customizer extends FrameLayout {
         visibility(ui,"hideLumen","Скрыть промо Люмена");
         navigationPanel();
         playerPanel();
+        lyricsPanel();
 
         LinearLayout panel = card();
         add(panel,text("Поведение",19,WHITE,true),0);
@@ -903,7 +1235,7 @@ public final class Customizer extends FrameLayout {
         add(reset,text("Вернуть исходный цвет и вид кнопки. Настройки модов сохранятся.",14,MUTED,false),8);
         add(reset,action("Сбросить оформление",RED,dark ? 0xff332326 : 0xffffe8e8,v ->
             confirm("Сбросить оформление?", "Сбросить", () -> {
-                settings.edit().remove("shape").remove("side").remove("color").remove("opacity")
+                settings.edit().remove("shape").remove("side").remove("color").remove("opacity").remove("hideHomeButton")
                     .remove("waveVisibility").remove("waveSaturation")
                     .remove("smart").remove("waveBackground").remove("style").remove("duration").remove("strength").apply();
                 SmartTheme.refresh();
@@ -914,6 +1246,9 @@ public final class Customizer extends FrameLayout {
 
     /** Modules register here when bundled. Each owns only its own preferences and views. */
     interface Module {
+        default void manage(){}
+        default void bind(TextView status){}
+        default void clear(){}
         String title();
         SharedPreferences preferences();
         void setActive(boolean active);
@@ -922,7 +1257,7 @@ public final class Customizer extends FrameLayout {
     void register(Module mod) {
         modules.add(mod);
         SharedPreferences p = mod.preferences();
-        mod.setActive(!p.getBoolean("removed",false) && p.getBoolean("enabled",true));
+        if(!"Mornye".equals(mod.title()))mod.setActive(!p.getBoolean("removed",false) && p.getBoolean("enabled",true));
     }
 
     private void modList() {
@@ -945,26 +1280,80 @@ public final class Customizer extends FrameLayout {
             return;
         }
         for (Module mod : modules) {
+            boolean local="F_ckCensor".equals(mod.title());
             SharedPreferences p = mod.preferences();
             LinearLayout item = card();
-            if (p.getBoolean("removed",false)) {
-                add(item,text(mod.title(),17,WHITE,true),0);
+            boolean removed=p.getBoolean("removed",false);
+            LinearLayout header=group(false);
+            {
+                ImageView avatar=new ImageView(getContext());
+                try(java.io.InputStream in=getContext().getAssets().open(local?"fckcensor-badge.png":"mornye-badge.png")){
+                    avatar.setImageBitmap(BitmapFactory.decodeStream(in));
+                }catch(java.io.IOException missing){avatar.setVisibility(GONE);}
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(54),dp(54));
+                lp.rightMargin=dp(14);header.addView(avatar,lp);
+            }
+            LinearLayout meta=group(true);
+            add(meta,text(mod.title(),20,WHITE,true),0);
+            add(meta,text(removed?"Удалён":local?"Каталог версий":"Источник текста",13,MUTED,false),2);
+            expand(header,meta);
+            if(!removed){
+                Switch sw=toggle("",p.getBoolean("enabled",true),(v,on) -> {
+                    p.edit().putBoolean("enabled",on).apply();
+                    mod.setActive(on);
+                });
+                sw.setContentDescription(mod.title());
+                header.addView(sw,-2,dp(48));
+            }
+            add(item,header,0);
+            add(item,text(local?"Находит версии без цензуры в каталоге. Для отдельных треков можно отключить замену.":"Ищет текст по нескольким источникам и синхронизирует слова со звуком.",15,WHITE,false),16);
+            if(!removed){
+                add(item,action(local?"Трек и каталог":"Настройки текста",DARK,color(),v->{
+                    if(local){mod.manage();return;}
+                    query=null;tab=2;
+                    settings.edit().putInt("tab",tab).apply();
+                    render();
+                    ScrollView target=viewport;
+                    target.post(()->{if(target==viewport&&lyricSettings!=null)target.scrollTo(0,lyricSettings.getTop());});
+                }),12);
+            }
+            if(removed){
                 add(item,action("Добавить",DARK,color(),v -> {
                     p.edit().clear().apply();
                     mod.setActive(true);
                     render();
                 }),12);
-            } else {
-                add(item,toggle(mod.title(),p.getBoolean("enabled",true),(v,on) -> {
-                    p.edit().putBoolean("enabled",on).apply();
-                    mod.setActive(on);
-                }),0);
-                add(item,action("Удалить",RED,dark ? 0xff332326 : 0xffffe8e8,v ->
-                    confirm("Удалить мод «" + mod.title() + "» вместе с настройками?", "Удалить", () -> {
-                        mod.setActive(false);
-                        p.edit().clear().putBoolean("removed",true).apply();
-                        render();
-                    })),8);
+            }else{
+                LinearLayout footer=group(false);
+                TextView status=text(local?"Загрузка базы…":settings.getBoolean("lyricsNetwork",false)
+                        ?"Внешний поиск включён":"Внешний поиск выключен",13,MUTED,false);
+                if(local)mod.bind(status);
+                expand(footer,status);
+                View trash=new View(getContext()){
+                    final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+                    protected void onDraw(Canvas canvas){
+                        int save=canvas.save();
+                        canvas.translate(getWidth()/2f,getHeight()/2f);
+                        canvas.scale(getWidth()/48f,getHeight()/48f);
+                        pen.setColor(RED);pen.setStyle(Paint.Style.STROKE);
+                        pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeWidth(1.7f);
+                        canvas.drawLine(-8,-6,8,-6,pen);
+                        canvas.drawRoundRect(-3,-9,3,-6,1.3f,1.3f,pen);
+                        canvas.drawRoundRect(-6,-6,6,9,2,2,pen);
+                        canvas.drawLine(-2,-2,-2,5,pen);canvas.drawLine(2,-2,2,5,pen);
+                        canvas.restoreToCount(save);
+                    }
+                };
+                trash.setBackground(button(Color.TRANSPARENT,24));
+                trash.setContentDescription("Удалить мод "+mod.title());
+                trash.setOnClickListener(v -> confirm("Удалить мод «"+mod.title()+"» вместе с настройками?", "Удалить", () -> {
+                    mod.setActive(false);
+                    mod.clear();
+                    p.edit().clear().putBoolean("removed",true).apply();
+                    render();
+                }));
+                footer.addView(trash,dp(48),dp(48));
+                add(item,footer,6);
             }
         }
     }

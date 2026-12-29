@@ -45,6 +45,23 @@ final class CoverPalette {
         double[] bias=new double[3];
     }
 
+    static int[] grid(int[] source,int w,int h){
+        int[] out=new int[SIZE*SIZE];
+        for(int y=0;y<SIZE;y++)for(int x=0;x<SIZE;x++){
+            int x0=x*w,x1=x0+w,y0=y*h,y1=y0+h;
+            long a=0,r=0,g=0,b=0;
+            for(int j=y0/SIZE;j*SIZE<y1;j++)for(int i=x0/SIZE;i*SIZE<x1;i++){
+                int c=source[j*w+i];
+                int area=(min(x1,(i+1)*SIZE)-max(x0,i*SIZE))*(min(y1,(j+1)*SIZE)-max(y0,j*SIZE));
+                long weight=(c>>>24)*area;
+                a+=weight;r+=weight*(c>>16&255);g+=weight*(c>>8&255);b+=weight*(c&255);
+            }
+            if(a>0)out[y*SIZE+x]=(int)round((double)a/(w*h))<<24 |
+                    (rgb((double)r/a,(double)g/a,(double)b/a)&0xffffff);
+        }
+        return out;
+    }
+
     static Sample extract(int[] pixels) {
         Bin[] bins=new Bin[36];
         for(int i=0;i<36;i++) bins[i]=new Bin();
