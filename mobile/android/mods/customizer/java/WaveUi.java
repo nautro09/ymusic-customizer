@@ -5,6 +5,8 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewParent;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Locale;
 import java.util.WeakHashMap;
 
@@ -150,15 +152,48 @@ public final class WaveUi {
         }
         return right;
     }
-    private static void markRows(Node n,Node parent,Node grand,Node section,boolean player,boolean wave,int width){
+    private static Map<String,Set<String>> candidates=java.util.Collections.emptyMap();
+    public static void searchMarkers(Map<String,Set<String>> rows){
+        candidates=rows;
+        for(View v:scanned.keySet())if(v!=null&&isSearch(v)){
+            inspected.remove(v);
+            scanned.put(v,0L);
+            v.postInvalidateOnAnimation();
+        }
+    }
+    private static boolean isSearch(View view){
+        android.content.Context c=view.getContext();
+        while(c instanceof android.content.ContextWrapper){
+            if(c.getClass().getName().equals("ru.yandex.music.search.SearchActivity"))return true;
+            c=((android.content.ContextWrapper)c).getBaseContext();
+        }
+        return false;
+    }
+    static float afterBadge(Node outer,Node host,float x,float y,float size){
+        for(Node other:outer.o()){
+            if(other==host||other.ymcWidth()<=0||other.ymcWidth()>size*1.6f
+                    ||other.ymcHeight()>size*1.6f||other.ymcHeight()<size*.4f)continue;
+            float dx=other.ymcLeft()-x;
+            if(dx>=-size*.15f&&dx<size*.55f&&Math.abs(other.ymcTop()+other.ymcHeight()/2f-y+size*.35f)<size*.6f)
+                return other.ymcLeft()+other.ymcWidth()+size*.1f;
+        }
+        return x;
+    }
+    private static void markRows(Node n,Node parent,Node grand,Node section,boolean player,boolean wave,boolean search,int width){
         String t=label(n,true);
         if(wave&&t.isEmpty())t=label(n,false);
         boolean match=titleMatch(t,markedTitle,markedArtist);
-        if(match&&!player&&!wave){
+        Set<String> artists=search?candidates.get(t):null;
+        if((match||artists!=null)&&!player&&!wave){
+            boolean current=match;
             match=false;
             Node row=parent;
             for(int i=0;i<3;i++){
-                if(row!=null&&row.ymcHeight()<=width*.32f&&artistIn(row,markedArtist,3)){match=true;break;}
+                if(row!=null&&row.ymcHeight()<=width*.32f){
+                    if(current&&artistIn(row,markedArtist,3))match=true;
+                    if(artists!=null)for(String artist:artists)if(artistIn(row,artist,3)){match=true;break;}
+                    if(match)break;
+                }
                 row=i==0?grand:section;
             }
         }
@@ -196,6 +231,7 @@ public final class WaveUi {
                 for(Node outer:new Node[]{parent,grand,section}){
                     if(outer==null)break;
                     x+=host.ymcLeft(); y+=host.ymcTop();
+                    x=afterBadge(outer,host,x,y,size);
                     host=outer;
                     if(x+size*.6f<=host.ymcWidth())break;
                 }
@@ -214,7 +250,7 @@ public final class WaveUi {
             spot.scan=scan;
             host.ymcStar(Math.max(1,Math.round(size)));
         }
-        for(Node child:n.o())markRows(child,n,parent,grand,player,wave,width);
+        for(Node child:n.o())markRows(child,n,parent,grand,player,wave,search,width);
         Marker previous=stars.get(n);
         if(previous!=null&&previous.scan!=scan){
             stars.remove(n);
@@ -251,12 +287,13 @@ public final class WaveUi {
             if(((View)p).getId()==0x7f0a0724) player=true;
             if(((View)p).getId()==0x7f0a01f0) content=true;
         }
-        if(!nav && owner.getWidth()>0 && !markedTitle.isEmpty()){
+        boolean search=!player&&!wave&&!nav&&isSearch(owner);
+        if(!nav && owner.getWidth()>0 && (search||!markedTitle.isEmpty())){
             Long last=inspected.get(owner);
             if(last==null||now-last>=120){
                 inspected.put(owner,now);
                 scan++;
-                markRows(root,null,null,null,player,wave,owner.getWidth());
+                markRows(root,null,null,null,player,wave,search,owner.getWidth());
 
             }
         }

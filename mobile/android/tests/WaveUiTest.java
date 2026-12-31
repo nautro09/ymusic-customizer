@@ -54,7 +54,10 @@ public final class WaveUiTest implements WaveUi.Node {
         WaveUiTest wrapper=new WaveUiTest(null,null,pill);
         wrapper.width=912;
         assert WaveUi.waveContentRight(wrapper,6)==597;
+        badge.top=53;
+        assert WaveUi.afterBadge(pill,label,544,85,42)>597;
         badge.width=0;
+        assert WaveUi.afterBadge(pill,label,544,85,42)==544;
         assert WaveUi.waveContentRight(wrapper,6)==544;
         Method slots=WaveUi.class.getDeclaredMethod("slots",WaveUi.Node.class,int.class,android.view.View.class);
         slots.setAccessible(true);

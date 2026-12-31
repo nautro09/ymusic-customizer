@@ -137,6 +137,7 @@ public final class FckCensor {
             Catalog.Entry e=new Catalog.Entry(id);
             e.title=title;e.artist=artist;
             known.put(id,e);
+            if(db.entries.containsKey(id))scheduleMarkers();
         }
     }
     // A prepared item can belong to the next position in the queue.
@@ -225,7 +226,26 @@ public final class FckCensor {
     public static void bind(TextView text){status=new WeakReference<>(text);text.setText(label());}
     static Catalog catalog(){return enabled?db:null;}
     private static String publishedTitle="",publishedArtist="";
+    private static Catalog indexed;
+    private static final Runnable publishMarkers=()->{
+        Map<String,Set<String>> rows=new HashMap<>();
+        if(enabled)synchronized(known){
+            for(Catalog.Entry e:known.values()){
+                if(!sourceAvailable(db.entries.get(e.id)))continue;
+                String artist=e.artist.split(", ",2)[0].toLowerCase(Locale.ROOT).trim();
+                rows.computeIfAbsent(e.title.toLowerCase(Locale.ROOT).trim(),k->new HashSet<>()).add(artist);
+            }
+        }
+        try{
+            Class.forName("com.ymusic.lab.WaveUi").getMethod("searchMarkers",Map.class).invoke(null,rows);
+        }catch(ReflectiveOperationException ignored){}
+    };
+    private static void scheduleMarkers(){
+        ui.removeCallbacks(publishMarkers);
+        ui.postDelayed(publishMarkers,50);
+    }
     private static void update(){
+        if(indexed!=catalog()){indexed=catalog();scheduleMarkers();}
         boolean show=marked(playingId);
         String t=show?song.toLowerCase(Locale.ROOT).trim():"";
         String a=show?by.split(", ",2)[0].toLowerCase(Locale.ROOT).trim():"";
@@ -369,7 +389,7 @@ public final class FckCensor {
                 exclude.setChecked(prefs.getBoolean(key,false));
                 exclude.setOnCheckedChangeListener((v,on)->{
                     if(on)prefs.edit().putBoolean(key,true).apply();else prefs.edit().remove(key).apply();
-                    update();
+                    scheduleMarkers();update();
                 });
             }
             add(card,exclude,4);
@@ -517,7 +537,7 @@ public final class FckCensor {
             item.add(item.body,item.action(excluded?"Убрать исключение":"Исключить",true,button->{
                     if(excluded)prefs.edit().remove(key).apply();else prefs.edit().putBoolean(key,true).apply();
                     item.dismiss();
-                    filter.run();update();
+                    filter.run();scheduleMarkers();update();
                 }),18);
             item.add(item.body,item.action(saved?"Из избранного":"В избранное",false,button->{
                     if(saved)prefs.edit().remove(savedKey).apply();else prefs.edit().putBoolean(savedKey,true).apply();
