@@ -41,7 +41,9 @@ final class LyricCanvas {
         List<Glyph> glyphs=new ArrayList<>();
         float y,height;
     }
-    private LinearGradient emphasis,regular;
+    private LinearGradient emphasis,regular,duo;
+    private Shader duoWipe;
+    private int second,gradientWidth;
     private int family=-1,weight=-1;
     private float velocity;
     static Typeface face(android.content.Context ctx,int family,int weight){
@@ -61,6 +63,7 @@ final class LyricCanvas {
     private int gradientInk,accent,base;
     private final float[] hsv=new float[3];
     private int previous=-1;
+    private boolean wasGap;
     private long changed;
     private static float smooth(double x){
         float t=clamp(x);return t*t*(3-2*t);
@@ -72,8 +75,9 @@ final class LyricCanvas {
     private float size,scroll,down,origin;
     private boolean pressed,moved;
     private long manual,last;
+    void follow(){manual=0;fling=0;pressed=false;}
     void stop(){
-        pressed=false;manual=0;last=0;previous=-1;velocity=fling=0;
+        pressed=false;manual=0;last=0;previous=-1;wasGap=false;velocity=fling=0;
         if(tracker!=null){tracker.recycle();tracker=null;}
     }
     private void layout(View view,LyricSheet data,int w,float font){
@@ -151,16 +155,19 @@ final class LyricCanvas {
             velocity=(float)((velocity-omega*k*dt)*decay);
             if(Math.abs(target-scroll)<.35f&&Math.abs(velocity)<5){scroll=target;velocity=0;}
         }
-        if(index!=active){
-            previous=active;changed=now;
+        if(index!=active || wasGap&&!gap){
+            // After a rest the outgoing row is already dim. Never bring it back into focus.
+            previous=wasGap?-1:active;changed=now;
         }
-        active=index;last=now;
+        active=index;last=now;wasGap=gap;
         float transition=previous<0?1:smooth((now-changed)/300.0);
         int saved=c.save();
         c.clipRect(0,top,width,bottom);
         c.translate(0,top+height*.44f-scroll);
         if(gap)pause(c,time-from,to-time,intro,indicator,ink);
-        if(regular==null||gradientInk!=ink){
+        int alt=SmartTheme.secondAccent();
+        if(regular==null||gradientInk!=ink||alt!=second||gradientWidth!=width){
+            second=alt;gradientWidth=width;
             gradientInk=ink;
             Color.colorToHSV(ink,hsv);
             boolean dark=SmartTheme.lyricDark();
@@ -170,6 +177,9 @@ final class LyricCanvas {
             accent=Color.HSVToColor(hsv);
             regular=new LinearGradient(0,0,1,0,base,base&0xffffff,Shader.TileMode.CLAMP);
             emphasis=new LinearGradient(0,0,1,0,accent,accent&0xffffff,Shader.TileMode.CLAMP);
+            duo=alt==0?null:new LinearGradient(width*.085f,0,width*.82f,0,ink,alt,Shader.TileMode.CLAMP);
+            duoWipe=duo==null||android.os.Build.VERSION.SDK_INT<28?null:
+                    new ComposeShader(duo,regular,PorterDuff.Mode.DST_IN);
         }
         paint.setColor(ink);
         int edgeCount=0;
@@ -229,8 +239,8 @@ final class LyricCanvas {
                         transform.setScale(feather,1);
                         transform.postTranslate(g.x+advance-feather*(1-progress),0);
                         wipe.setLocalMatrix(transform);
-                        paint.setShader(wipe);
-                    }
+                        paint.setShader(!keyword&&duoWipe!=null?duoWipe:wipe);
+                    }else if(!keyword&&duo!=null)paint.setShader(duo);
                     float enter=1-(1-progress)*(1-progress)*(1-progress);
                     float strength=keyword?tint:.72f;
                     paint.setAlpha((int)(255*edge*focus*(.72f+.28f*enter)*Math.min(1,strength+.28f*held)));

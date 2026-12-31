@@ -234,6 +234,16 @@ def apply(stage, ctx) -> None:
     lyrics = "smali_classes7/jva.smali"
     call = "    invoke-static {v0, v9, v2, v6, v1}, Ljva;->h(Ls1o;ZLtdm;Lio7;I)V"
     ctx.replace(lyrics, call, "", count=1)
+    # Give the wave title its own layout id, preserving the text and typography.
+    title_call = "    invoke-static/range {v0 .. v8}, Lew90;->k(Ljava/lang/String;Lnu30;Ljava/util/Map;Ls1o;IILio7;II)V"
+    ctx.replace(lyrics, title_call, """
+    const/16 v8, 0x30
+    sget-object v3, Lp1o;->a:Lp1o;
+    const-string v4, "ymcWaveTitle"
+    invoke-static {v3, v4}, Ljp4;->v(Ls1o;Ljava/lang/Object;)Ls1o;
+    move-result-object v3
+    const/4 v4, 0x0
+""" + title_call, count=1)
     provider = "smali/a0w.smali"
     for field in ("r", "s"):
         read = f"    sget-object v0, Lg09;->{field}:Ln91;"
@@ -393,6 +403,7 @@ def apply(stage, ctx) -> None:
 .field public ymcDx:I
 .field public ymcSmall:Z
 .field public ymcArtScale:I
+.field private ymcStarValue:I
 .field public ymcFadeAmount:I
 .field public ymcCollapsed:Z
 .field public ymcHidden:Z""", count=1)
@@ -421,6 +432,32 @@ def apply(stage, ctx) -> None:
     iget-object v0, v0, Lrak;->p:Linm;
     iget v0, v0, Larr;->a:I
     return v0
+.end method
+
+.method public final ymcTextLayout()Landroid/text/Layout;
+    .locals 2
+    invoke-virtual {p0}, Lnak;->x()Lbnz;
+    move-result-object v0
+    if-eqz v0, :empty
+    invoke-static {v0}, Logv;->L(Lbnz;)Lgt30;
+    move-result-object v0
+    if-eqz v0, :empty
+    iget-object v0, v0, Lgt30;->b:Ll5o;
+    iget-object v0, v0, Ll5o;->h:Ljava/util/ArrayList;
+    invoke-virtual {v0}, Ljava/util/ArrayList;->isEmpty()Z
+    move-result v1
+    if-nez v1, :empty
+    const/4 v1, 0x0
+    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+    move-result-object v0
+    check-cast v0, Ltuq;
+    iget-object v0, v0, Ltuq;->a:Lwx0;
+    iget-object v0, v0, Lwx0;->d:Let30;
+    iget-object v0, v0, Let30;->f:Landroid/text/Layout;
+    return-object v0
+    :empty
+    const/4 v0, 0x0
+    return-object v0
 .end method
 
 .method public final ymcLabel(Z)Ljava/lang/Object;
@@ -527,6 +564,19 @@ def apply(stage, ctx) -> None:
     iget v0, p0, Lnak;->ymcArtScale:I
     if-eq v0, p1, :done
     iput p1, p0, Lnak;->ymcArtScale:I
+    invoke-virtual {p0}, Lnak;->v()Lnak;
+    move-result-object v0
+    if-eqz v0, :done
+    invoke-virtual {v0}, Lnak;->C()V
+    :done
+    return-void
+.end method
+
+.method public final ymcStar(I)V
+    .locals 1
+    iget v0, p0, Lnak;->ymcStarValue:I
+    if-eq v0, p1, :done
+    iput p1, p0, Lnak;->ymcStarValue:I
     invoke-virtual {p0}, Lnak;->v()Lnak;
     move-result-object v0
     if-eqz v0, :done
@@ -675,6 +725,15 @@ def apply(stage, ctx) -> None:
     invoke-virtual {v3, v4, v2}, Landroid/graphics/Canvas;->saveLayerAlpha(Landroid/graphics/RectF;I)I
     :ymc_content
 """ + draw + """
+    iget v2, p0, Lnak;->ymcStarValue:I
+    if-eqz v2, :ymc_no_star
+    instance-of v4, p1, Let0;
+    if-eqz v4, :ymc_no_star
+    move-object v4, p1
+    check-cast v4, Let0;
+    iget-object v4, v4, Let0;->a:Landroid/graphics/Canvas;
+    invoke-static {v4, p0, v2}, Lcom/ymusic/lab/WaveUi;->drawStar(Landroid/graphics/Canvas;Lcom/ymusic/lab/WaveUi$Node;I)V
+    :ymc_no_star
     if-eqz v3, :ymc_content_done
     invoke-virtual {v3}, Landroid/graphics/Canvas;->restore()V
     :ymc_content_done

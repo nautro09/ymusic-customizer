@@ -35,6 +35,13 @@ public final class FckCensor {
     private static volatile boolean enabled;
     private static boolean loading,error;
     private static String song="",by="";
+    // UI state only. The queue may ask for the next track before its metadata arrives.
+    private static final Set<String> selectedSources=new LinkedHashSet<>();
+    private static String playingId,metadataId;
+    static boolean marked(String id){
+        return enabled&&id!=null&&id.equals(playingId)&&selectedSources.contains(id)
+                &&!prefs.getBoolean("except."+id,false);
+    }
     private static final Runnable timer=()->{
         Activity a=screen.get();
         if(a!=null&&!a.isFinishing()&&a.getWindow().getDecorView().isShown())refresh(false);
@@ -60,7 +67,7 @@ public final class FckCensor {
         if(prefs==null)return;
         if(enabled!=on){enabled=on;epoch++;loading=false;}
         if(on)refresh(false);
-        else{ui.removeCallbacks(timer);update();}
+        else{selectedSources.clear();playingId=null;ui.removeCallbacks(timer);update();}
     }
     public static void clear(){
         active(false);
@@ -102,7 +109,7 @@ public final class FckCensor {
                 ui.post(()->{if(request==epoch){db=saved;update();}});
             }catch(IOException ignored){}
             if(request!=epoch)return;
-            if(force||next.entries.isEmpty()||age<0||age>=TTL){
+            if(force||next.legacy||next.entries.isEmpty()||age<0||age>=TTL){
                 try{
                     next=download();
                     if(request!=epoch)return;
@@ -148,11 +155,22 @@ public final class FckCensor {
         String title=data.getString(MediaMetadata.METADATA_KEY_TITLE);
         String artist=data.getString(MediaMetadata.METADATA_KEY_ARTIST);
         ui.post(()->{
-            song=title==null?"":title;by=artist==null?"":artist;update();
+            song=title==null?"":title;by=artist==null?"":artist;
+            metadataId=EditionId.parse(data.getString(MediaMetadata.METADATA_KEY_MEDIA_ID));
+            String next=current();
+            if(playingId!=null&&!playingId.equals(next))selectedSources.remove(playingId);
+            playingId=next;
+            update();
         });
     }
     private static boolean hasReplacement(Catalog.Entry e){
         return e!=null&&e.url!=null&&!e.url.isEmpty();
+    }
+    // Yandex catalogue availability and our own playback source are separate.
+    // A synthetic track can only be played when its replacement stream exists
+    // and is allowed by the local mod state.
+    static boolean sourceAvailable(Catalog.Entry e){
+        return hasReplacement(e)&&(prefs==null||!prefs.getBoolean("except."+e.id,false));
     }
     // Called from the player's file-info path before the network request.
     public static String replacementUrl(String raw){
@@ -161,6 +179,13 @@ public final class FckCensor {
         if(id==null||prefs.getBoolean("except."+id,false))return null;
         Catalog.Entry e=db.entries.get(id);
         if(!hasReplacement(e))return null;
+        ui.post(()->{
+            if(!enabled)return;
+            selectedSources.add(id);
+            if(playingId==null)playingId=current();
+            if(selectedSources.size()>8)selectedSources.remove(selectedSources.iterator().next());
+            update();
+        });
         android.util.Log.i("FckCensor","stream replacement "+id);
         return e.url;
     }
@@ -171,6 +196,8 @@ public final class FckCensor {
         String t=Catalog.key(song),a=Catalog.key(by.split(", ",2)[0]);
         if(t.isEmpty()||a.isEmpty())return null;
         synchronized(known){
+            if(metadataId!=null&&(matches(known.get(metadataId),t,a)||matches(db.entries.get(metadataId),t,a)))
+                return metadataId;
             String match=null;
             for(String id:recent){
                 if(!matches(known.get(id),t,a)&&!matches(db.entries.get(id),t,a))continue;
@@ -196,7 +223,18 @@ public final class FckCensor {
         return db.entries.size()+" записей"+(error?" · Кэш":"")+state;
     }
     public static void bind(TextView text){status=new WeakReference<>(text);text.setText(label());}
+    static Catalog catalog(){return enabled?db:null;}
+    private static String publishedTitle="",publishedArtist="";
     private static void update(){
+        boolean show=marked(playingId);
+        String t=show?song.toLowerCase(Locale.ROOT).trim():"";
+        String a=show?by.split(", ",2)[0].toLowerCase(Locale.ROOT).trim():"";
+        if(!t.equals(publishedTitle)||!a.equals(publishedArtist)){
+            try{
+                Class.forName("com.ymusic.lab.WaveUi").getMethod("markTrack",String.class,String.class).invoke(null,t,a);
+                publishedTitle=t;publishedArtist=a;
+            }catch(ReflectiveOperationException ignored){}
+        }
         TextView text=status.get();
         if(text!=null&&text.isAttachedToWindow())text.setText(label());
         TrackPanel d=panel.get();
@@ -351,13 +389,13 @@ public final class FckCensor {
                 stamp==0?"":"\n"+android.text.format.DateFormat.format("dd.MM · HH:mm",stamp)));
             refreshButton.setEnabled(enabled&&!loading);
             refreshButton.setAlpha(refreshButton.isEnabled()?1f:.42f);
-            title.setText(song.isEmpty()?"Нет данных о треке":song);
+            title.setText(song.isEmpty()?"Нет данных о треке":song+(marked(id)?"*":""));
             artist.setText(by);artist.setVisibility(by.isEmpty()?View.GONE:View.VISIBLE);
             trackId.setText(id==null?"ID пока не определён":"ID "+id);
             boolean skipped=id!=null&&prefs.getBoolean("except."+id,false);
             boolean available=entry!=null&&hasReplacement(entry);
             state.setText(!enabled?"Мод выключен":id==null?"Ожидание данных":skipped?"Трек исключён":
-                available?"Замена доступна":loading?"Проверяем каталог…":error&&db.entries.isEmpty()?
+                marked(id)?"Выбрана замена":available?"Замена доступна":loading?"Проверяем каталог…":error&&db.entries.isEmpty()?
                 "Каталог недоступен":"Замена не найдена");
             state.setTextColor(enabled&&!skipped&&available?link:muted);
             exclude.setVisibility(entry!=null?View.VISIBLE:View.GONE);
@@ -399,6 +437,10 @@ public final class FckCensor {
         }
     }
     private static void browse(Context context,boolean dark,int color){
+        browse(context,dark,color,"",0);
+    }
+    static void browse(Context context,boolean dark,int color,String term,int initialField){
+        if(!enabled)return;
         Sheet sheet=new Sheet(context,dark,color,true);
         Context c=sheet.c;
         LinearLayout box=sheet.body;
@@ -411,7 +453,7 @@ public final class FckCensor {
         sheet.add(box,query,14);
         Spinner mode=new Spinner(c);
         mode.setAdapter(new ArrayAdapter<>(c,android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"Все записи","Избранное на устройстве","У текущего исполнителя","Исключения"}));
+                new String[]{"Все записи","Избранное на устройстве","У текущего исполнителя","Исключения","По исполнителю","По альбому","По названию трека"}));
         box.addView(mode);
         ListView list=new ListView(c);box.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         ArrayList<String> ids=new ArrayList<>();
@@ -421,26 +463,35 @@ public final class FckCensor {
         String lead=Catalog.key(by.split(", ",2)[0]);
         List<Catalog.Entry> ordered=new ArrayList<>(db.entries.values());
         if(now!=null&&db.entries.containsKey(now)){Catalog.Entry e=db.entries.get(now);ordered.remove(e);ordered.add(0,e);}
-        Map<String,String> labels=new HashMap<>(),keys=new HashMap<>();
+        Map<String,String> labels=new HashMap<>();
+        Map<String,String[]> keys=new HashMap<>();
         for(Catalog.Entry e:ordered){
-            String label=describe(e).display();
+            Catalog.Entry seen=describe(e);
+            String name=seen.title.isEmpty()?e.title:seen.title;
+            String artist=seen.artist.isEmpty()?e.artist:seen.artist;
+            String label=(name.isEmpty()?"ID "+e.id:name)+(marked(e.id)?"*":"")
+                    +(artist.isEmpty()?"":" · "+artist);
             labels.put(e.id,label);
-            keys.put(e.id,Catalog.key(label+" "+e.album+" "+e.id));
+            keys.put(e.id,new String[]{Catalog.key(label+" "+e.display()+" "+e.album+" "+e.id),
+                    Catalog.key(artist+" "+e.artist),Catalog.key(e.album),Catalog.key(name+" "+e.title)});
         }
         ordered.sort(Comparator.comparingInt(e->e.id.equals(now)?0:labels.get(e.id).startsWith("ID ")?2:1));
         Runnable filter=()->{
             String[] parts=query.getText().toString().trim().split("\\s+");
             for(int i=0;i<parts.length;i++)parts[i]=Catalog.key(parts[i]);
             ids.clear();rows.setNotifyOnChange(false);rows.clear();
+            int choice=mode.getSelectedItemPosition();
             outer:for(Catalog.Entry e:ordered){
-                for(String part:parts)if(!keys.get(e.id).contains(part))continue outer;
+                String field=keys.get(e.id)[choice<4?0:choice-3];
+                if(field.isEmpty())continue;
+                for(String part:parts)if(!field.contains(part))continue outer;
                 boolean excluded=prefs.getBoolean("except."+e.id,false);
-                int choice=mode.getSelectedItemPosition();
                 if(choice==1&&!prefs.getBoolean("saved."+e.id,false))continue;
                 if(choice==2&&(lead.isEmpty()||!Catalog.key(describe(e).artist.split(", ",2)[0]).equals(lead)))continue;
                 if(choice==3&&!excluded)continue;
                 ids.add(e.id);
-                rows.add((excluded?"− ":e.id.equals(now)?"★ ":"")+labels.get(e.id));
+                rows.add((excluded?"− ":e.id.equals(now)?"★ ":"")+labels.get(e.id)
+                        +(e.album.isEmpty()?"":"\n"+e.album));
             }
             rows.notifyDataSetChanged();
         };
@@ -475,6 +526,8 @@ public final class FckCensor {
             item.add(item.body,item.action("Закрыть",false,button->item.dismiss()),8);
             item.show();
         });
+        mode.setSelection(initialField);
+        query.setText(term);
         filter.run();
         sheet.add(box,sheet.action("Назад",true,button->sheet.dismiss()),10);
         sheet.show();

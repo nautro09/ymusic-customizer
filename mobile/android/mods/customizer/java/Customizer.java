@@ -720,6 +720,11 @@ public final class Customizer extends FrameLayout {
                 settings.edit().putBoolean("waveBackground",on).apply();
                 SmartTheme.refresh();
             }),8);
+            add(theme,toggle("Два цвета обложки",settings.getBoolean("dualAccent",false),(v,on)->{
+                settings.edit().putBoolean("dualAccent",on).apply();
+                SmartTheme.refresh();
+            }),8);
+            add(theme,text("Градиент эквалайзера и подсветки слов, если на обложке есть второй оттенок.",14,MUTED,false),4);
             choices(theme,"Палитра","style",3,"Баланс","Мягкая","Яркая","По теме");
             slider(theme,"Насыщенность","strength",0,100,92);
             slider(theme,"Переход","duration",0,40,22);
@@ -879,6 +884,8 @@ public final class Customizer extends FrameLayout {
                 .setSingleChoiceItems(SpectrumView.STYLES,style,(dialog,index)->{
                     SpectrumView.preset(settings,index);dialog.dismiss();render();
                 }).show()),10);
+        add(panel,toggle("До нижнего края экрана",settings.getBoolean("spectrumEdge",false),(v,x)->
+            settings.edit().putBoolean("spectrumEdge",x).apply()),8);
         slider(panel,"Яркость рисунка","spectrumOpacity",0,100,81);
         slider(panel,"Чувствительность к звуку","spectrumGain",25,250,125);
         slider(panel,"Высота на фоне","spectrumHeight",6,45,23);
@@ -1278,7 +1285,7 @@ public final class Customizer extends FrameLayout {
             WaveUi.refresh(getRootView(),settings);
             v.postDelayed(()->{if(v.isAttachedToWindow())render();},220);
         }),0);
-        add(art,text("В «Моей волне», когда нет фото исполнителя.",14,MUTED,false),4);
+        add(art,text("Без фото исполнителя обложка увеличивается, а имя поднимается вместе с ней.",14,MUTED,false),4);
         if(enlarge){
             slider(art,"Размер обложки","waveCoverScale",100,200,145);
             slider(art,"Подъём","waveCoverLift",0,72,16);

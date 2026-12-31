@@ -9,7 +9,7 @@ import static java.lang.Math.*;
 final class CoverPalette {
     static final int SIZE=48;
     private static final int WHITE=0xffffffff, BLACK=0xff000000;
-    final int accent,background,end,panel,player,text,secondary,wave;
+    final int accent,background,end,panel,player,text,secondary,wave,alternate;
     final boolean light,neutral,faithfulSurface;
 
     private static class Hue {
@@ -299,6 +299,10 @@ final class CoverPalette {
         int seed=neutral ? gray(s,bright ? .33 : .71) :
             ink(feature(s,bright ? .37 : .70,.86,bright),2.8,style==0 ? background : balancedBackground(s));
         wave=ink(seed,3.6,background);
+        Hue second=s.alternate;
+        if(second==null && s.feature!=null && s.backdrop!=null && s.feature.distance(s.backdrop)>=30)
+            second=s.backdrop;
+        alternate=second==null?wave:ink(tone(second,.82,light?.36:.68),4.5,background,player);
     }
 
     private static int balancedBackground(Sample s) {

@@ -80,7 +80,10 @@ public final class SpectrumView extends View implements SharedPreferences.OnShar
     private final int[] colors=new int[3];
     private int style,bands,gradient,layout,overlay,opacity,gain,response,dynamics,idle,glow,amount;
     private int previousColor,previousW,previousH;
-    private boolean peaks,custom;
+    private boolean peaks,custom,edge;
+    private int previousAlt;
+    private final Paint shade=new Paint();
+    private int shadeHeight;
     private float height,width,line,round,density;
     private long last;
     SpectrumView(Context c,SharedPreferences p,boolean sample){
@@ -92,6 +95,7 @@ public final class SpectrumView extends View implements SharedPreferences.OnShar
     private int read(String key,int def){return prefs.getInt("spectrum"+key,def);}
     private void configure(){
         enabled=prefs.getBoolean("spectrumEnabled",false);
+        edge=!preview&&prefs.getBoolean("spectrumEdge",false);
         if(enabled&&!preview&&fft==null)fft=new SpectrumLevels();
         style=read("Style",0);bands=read("Bands",72);gradient=read("Gradient",2);
         layout=read("Layout",0);overlay=read("Overlay",2);opacity=read("Opacity",81);
@@ -123,11 +127,14 @@ public final class SpectrumView extends View implements SharedPreferences.OnShar
         if(key==null||key.startsWith("spectrum")||key.equals("smart")||key.equals("color"))configure();
     }
     private void palette(int w,int h){
-        int color=SmartTheme.spectrumColor();
-        if(w==previousW&&h==previousH&&color==previousColor)return;
+        int color=SmartTheme.spectrumColor(),alt=SmartTheme.secondAccent();
+        if(w==previousW&&h==previousH&&color==previousColor&&alt==previousAlt)return;
+        previousAlt=alt;
         previousW=w;previousH=h;previousColor=color;
         if(custom){
             colors[0]=read("Start",0xff8b5cf6);colors[1]=read("Mid",0xffc688ff);colors[2]=read("End",0xff22d3ee);
+        }else if(alt!=0 && gradient!=0){
+            colors[0]=color;colors[1]=CoverPalette.mix(color,alt,.5);colors[2]=alt;
         }else{
             colors[0]=CoverPalette.mix(color,Color.BLACK,.25);colors[1]=color;
             colors[2]=CoverPalette.mix(color,Color.WHITE,.17);
@@ -152,7 +159,9 @@ public final class SpectrumView extends View implements SharedPreferences.OnShar
         if(!enabled||opacity==0||getWidth()==0||getHeight()==0)return;
         long now=SystemClock.uptimeMillis();
         int w=getWidth(),h=Math.max(1,Math.round(getHeight()*(preview?1:height)));
-        int bottom=preview?getHeight():navigationTop;
+        int bottom=preview||edge?getHeight():navigationTop;
+        int extension=edge&&navigationTop>0?Math.max(0,bottom-navigationTop):0;
+        h+=extension;
         if(bottom<1)return;
         if(!preview){
             int top=controlsBottom>0?controlsBottom+Math.round(8*density):getHeight()*3/4;
@@ -160,7 +169,7 @@ public final class SpectrumView extends View implements SharedPreferences.OnShar
             if(h<Math.round(4*density))return;
             c.clipRect(0,top,w,bottom);
         }
-        float base=bottom-Math.max(2,line*.5f),step=(float)w/bands;
+        float base=edge?bottom:bottom-Math.max(2,line*.5f),step=(float)w/bands;
         palette(w,h);
         boolean fresh=now>=pauseUntil&&audioAt>0&&now-audioAt<160;
         if(fresh)adjusting=false;
@@ -185,7 +194,8 @@ public final class SpectrumView extends View implements SharedPreferences.OnShar
             int b=layout==1?Math.abs(2*i+1-bands):i;
             float x=xs[i]=step*(i+.5f),extent=h*.91f*tapers[i];
             float level=sample?Math.min(1,(float)(.45+.23*Math.sin(b*.33)+.14*Math.sin(b*.79))*gain/125):fft.levels[b];
-            float length=ys[i]=extent*level;
+            // Lift quiet signals out of the navigation area without a permanent pedestal.
+            float length=ys[i]=length(extent,level,extension,h);
             if(style==0||style==2||length<1)continue;
             float l=x-bar*.5f,y=base-length;
             if(style==4)shape.addCircle(x,y,Math.min(bar*.45f,1.8f+length*.055f),Path.Direction.CW);
@@ -197,7 +207,7 @@ public final class SpectrumView extends View implements SharedPreferences.OnShar
                 }
             }else shape.addRoundRect(l,y,l+bar,base,r,r,Path.Direction.CW);
             if(peaks&&style!=4){
-                float peak=base-extent*(sample?Math.min(1,level+.09f):fft.peaks[b]);
+                float peak=base-length(extent,sample?Math.min(1,level+.09f):fft.peaks[b],extension,h);
                 tips.addRoundRect(l,peak-3,l+bar,peak-1,1,1,Path.Direction.CW);
             }
         }
@@ -218,5 +228,25 @@ public final class SpectrumView extends View implements SharedPreferences.OnShar
         brush.setStyle(Paint.Style.FILL);brush.setAlpha(Math.round(intensity*(style==0?1.07f:2.42f)));
         if(style!=2)c.drawPath(shape,brush);
         if(ribbon)trace(c,crest,line,.97f);else if(peaks)c.drawPath(tips,brush);
+        shade.setAlpha(Math.round(255*fade));
+        shadeTabs(c,h,bottom);
+    }
+    static float length(float extent,float level,int extension,int height){
+        if(extension<=0)return extent*level;
+        float reserved=Math.min(extension,height*.72f);
+        float t=Math.min(1f,level/.18f);
+        return (extent*(1-reserved/height)*level)+reserved*t*t*(3-2*t);
+    }
+    // Draw beneath the native tab icons. Keep the spectrum visible through the scrim.
+    private void shadeTabs(Canvas c,int h,int bottom){
+        if(!edge||navigationTop<=0||navigationTop>=bottom)return;
+        int depth=bottom-navigationTop+Math.round(14*density);
+        if(shadeHeight!=depth){
+            shadeHeight=depth;
+            shade.setShader(new LinearGradient(0,0,0,depth,new int[]{0,0xb0000000,0xc5000000},
+                new float[]{0,.47f,1},Shader.TileMode.CLAMP));
+        }
+        c.translate(0,h-depth);
+        c.drawRect(0,0,getWidth(),depth,shade);
     }
 }

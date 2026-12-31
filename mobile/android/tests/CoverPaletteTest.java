@@ -15,6 +15,10 @@ public final class CoverPaletteTest {
 
     public static void main(String[] args) {
         int[] p=new int[48*48];
+        for(int i=0;i<p.length;i++)p[i]=i%48<24?0xff1673ce:0xff68ba23;
+        CoverPalette duo=new CoverPalette(CoverPalette.extract(p),3);
+        if(duo.alternate==duo.wave)throw new AssertionError("Two distinct cover colors");
+        Arrays.fill(p,0);
         int[] checker=new int[96*96];
         for(int i=0;i<checker.length;i++)checker[i]=(i%2==0?0xffff0000:0xff0000ff);
         for(int color:CoverPalette.grid(checker,96,96))if(color!=0xff800080)throw new AssertionError("Area average");
@@ -25,6 +29,7 @@ public final class CoverPaletteTest {
         verify(p,3,"8F8F8F 111111 252525 1B1B1B 191919 CFCFCF C3C3C3");
         verify(p,4,"6B6B6B F6F6F6 EBEBEB F0F0F0 F1F1F1 292929 333333");
         CoverPalette gray=new CoverPalette(CoverPalette.extract(p),3);
+        if(gray.wave!=gray.alternate)throw new AssertionError("Monochrome fallback");
         if(!gray.neutral || gray.wave!=0xffb5b5b5) throw new AssertionError("Gray wave");
         Arrays.fill(p,0xffc8142d);
         verify(p,0,"FC0629 3B0B11 D91934 571019 530F18 FFEEF0 FCEEF0");

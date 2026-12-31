@@ -75,8 +75,48 @@ def apply(stage, ctx):
                     "Lcom/ymusic/lab/FckCensor;->metadata(Landroid/media/MediaMetadata;)V")
     action = "smali_classes7/com/ymusic/lab/SourceAction.smali"
     if ctx.exists(action):
+        # Insert ordinary search DTOs before Music maps results to native rows.
+        src, dst = "smali_classes4/wcz.smali", "smali_classes7/wcz.smali"
+        if ctx.exists(dst):
+            raise ModError("Duplicate search mapper")
+        ctx.write_bytes(dst, ctx.path(src).read_bytes())
+        ctx.delete(src)
+        anchor = """    invoke-virtual {v2}, Lzcz;->f()Ljava/util/List;
+
+    .line 336
+    .line 337
+    .line 338
+    move-result-object v5"""
+        ctx.replace(dst, anchor, anchor + """
+    invoke-static {v5, v1, v2}, Lcom/ymusic/lab/CatalogSearch;->merge(Ljava/util/List;Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;
+    move-result-object v5""", count=1)
+        # Catalog-only album IDs do not resolve on the server. Use the same
+        # domain converters as regular album pages, leaving ordinary IDs alone.
+        src, dst = "smali/wz.smali", "smali_classes7/wz.smali"
+        if ctx.exists(dst):
+            raise ModError("Duplicate album repository")
+        ctx.write_bytes(dst, ctx.path(src).read_bytes())
+        ctx.delete(src)
+        for method in "abcd":
+            flag, locals_count = ("Z", 11) if method == "c" else ("", 10)
+            signature = (f".method public final {method}(Ljava/lang/String;{flag}Lsr8;)Ljava/lang/Object;\n"
+                         f"    .locals {locals_count}")
+            converter = "a(Lg20;)Lru/yandex/music/data/audio/Album;" if method in "ad" else "b(Lg20;)Lk20;"
+            ctx.replace(dst, signature, signature + f"""
+    invoke-static {{p1}}, Lcom/ymusic/lab/CatalogSearch;->localAlbum(Ljava/lang/String;)Ljava/lang/Object;
+    move-result-object v0
+    if-eqz v0, :fc_regular
+    check-cast v0, Lg20;
+    invoke-static {{v0}}, La10;->{converter}
+    move-result-object v0
+    if-eqz v0, :fc_regular
+    new-instance v1, Lkv8;
+    invoke-direct {{v1, v0}}, Lkv8;-><init>(Ljava/lang/Object;)V
+    return-object v1
+    :fc_regular""", count=1)
         row = ctx.read_text(action).replace("SourceAction;", "FcAction;")
-        row = row.replace("Lyrics;->openSources()V", "FckCensor;->open()V")
+        row = row.replace("invoke-static {v0}, Lcom/ymusic/lab/Lyrics;->openSources(Landroid/view/View;)V",
+                          "invoke-static {}, Lcom/ymusic/lab/FckCensor;->open()V")
         row = row.replace("invoke-static {}, Lcom/ymusic/lab/Lyrics;->sourceTitle()I",
                           """invoke-static {}, Lcom/ymusic/lab/FckCensor;->menuName()Ljava/lang/String;
     move-result-object v3

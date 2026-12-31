@@ -237,6 +237,7 @@ class CustomizerTest(unittest.TestCase):
             "    .line 238\n    move-result-object v1\n"
             "    iget-wide v2, v2, Lj91;->c:J\n", encoding="utf-8")
         (self.stage / "smali_classes4/jva.smali").write_text(
+            "    invoke-static/range {v0 .. v8}, Lew90;->k(Ljava/lang/String;Lnu30;Ljava/util/Map;Ls1o;IILio7;II)V\n"
             "    invoke-static {v0, v9, v2, v6, v1}, Ljva;->h(Ls1o;ZLtdm;Lio7;I)V\n",
             encoding="utf-8")
         for name, reg in (("ckv",0),("gkv",7)):
@@ -312,6 +313,7 @@ class CustomizerTest(unittest.TestCase):
         self.assertEqual(layout.count("SmartTheme;->lyricsHeight(FFF)F"), 2)
         self.assertIn("0x3f7ae148", (self.stage / "smali_classes3/bg8.smali").read_text())
         self.assertIn("instance-of v9, v9, Luam;", items)
+        self.assertIn("ymcWaveTitle", (self.stage / "smali_classes7/jva.smali").read_text())
         self.assertNotIn("Ljva;->h(", (self.stage / "smali_classes7/jva.smali").read_text())
         for name, count in (("s23",3),("ne3",1),("rk70",1),("pn20",1),("ckv",1),("gkv",1)):
             consumer = (self.stage / f"smali_classes7/{name}.smali").read_text()

@@ -7,6 +7,13 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.animation.ValueAnimator;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.IdentityHashMap;
 import android.widget.*;
 import java.util.function.IntConsumer;
 
@@ -17,6 +24,72 @@ final class TimingControls extends LinearLayout {
     private final SeekBar slider;
     private final TextView value,reset;
     private final IntConsumer save;
+    private Window window;
+    private View menu;
+    private LinearLayout bar;
+    private BooleanSupplier allowed;
+    private Consumer<Boolean> preview;
+    private ValueAnimator animator;
+    private final IdentityHashMap<View,Float> siblings=new IdentityHashMap<>();
+    private float dim,amount;
+    private boolean showing;
+    private final Runnable reveal=()->animatePreview(true);
+
+    void bind(AlertDialog dialog,View menu,BooleanSupplier enabled,Consumer<Boolean> listener){
+        this.menu=menu;
+        window=dialog.getWindow();
+        dim=window.getAttributes().dimAmount;
+        allowed=enabled;
+        preview=listener;
+    }
+    private void animatePreview(boolean on){
+        if(window==null || on==showing || on&&(!isAttachedToWindow()||!allowed.getAsBoolean()))return;
+        if(animator!=null)animator.cancel();
+        showing=on;
+        if(on && siblings.isEmpty()){
+            // Keep the original SeekBar attached and under the finger throughout the gesture.
+            View child=this;
+            while(child.getParent() instanceof ViewGroup){
+                ViewGroup group=(ViewGroup)child.getParent();
+                for(int i=0;i<group.getChildCount();i++){
+                    View other=group.getChildAt(i);
+                    if(other!=child)siblings.put(other,other.getAlpha());
+                }
+                child=group;
+            }
+            if(menu!=null && menu.isAttachedToWindow())siblings.put(menu,menu.getAlpha());
+            siblings.put(getChildAt(2),1f);
+            siblings.put(getChildAt(3),1f);
+            siblings.put(((ViewGroup)getChildAt(0)).getChildAt(0),1f);
+            preview.accept(true);
+        }
+        animator=ValueAnimator.ofFloat(amount,on?1f:0f);
+        animator.setDuration(on?185:225);
+        animator.setInterpolator(new android.view.animation.PathInterpolator(.2f,0f,0f,1f));
+        animator.addUpdateListener(a->{
+            amount=(float)a.getAnimatedValue();
+            window.setDimAmount(dim*(1-amount));
+            android.graphics.drawable.Drawable background=window.getDecorView().getBackground();
+            if(background!=null)background.setAlpha(Math.round(255*(1-amount)));
+            for(java.util.Map.Entry<View,Float> entry:siblings.entrySet())
+                entry.getKey().setAlpha(entry.getValue()*(1-amount));
+            bar.getBackground().setAlpha(Math.round(242*amount));
+            if(!showing&&amount==0)finishPreview();
+        });
+        animator.start();
+    }
+    private void finishPreview(){
+        if(siblings.isEmpty())return;
+        for(java.util.Map.Entry<View,Float> entry:siblings.entrySet())entry.getKey().setAlpha(entry.getValue());
+        siblings.clear();
+        preview.accept(false);
+    }
+    void finish(){
+        slider.removeCallbacks(reveal);
+        if(animator!=null)animator.cancel();
+        finishPreview();
+        window=null;
+    }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView label(String name,int size,int color){
         TextView t=new TextView(getContext());
@@ -44,7 +117,11 @@ final class TimingControls extends LinearLayout {
         TextView caption=label("Смещение текста",17,ink);caption.setTypeface(Typeface.DEFAULT_BOLD);
         title.addView(caption,new LayoutParams(0,-2,1));
         value=button("",15);title.addView(value,dp(104),dp(38));
-        LinearLayout bar=row();
+        bar=row();
+        GradientDrawable capsule=new GradientDrawable();
+        capsule.setColor(dark?0xff1d1d20:0xfff6f6f8);
+        capsule.setCornerRadius(dp(26));capsule.setAlpha(0);
+        bar.setBackground(capsule);
         TextView minus=button("−",23),plus=button("+",23);
         minus.setContentDescription("На 50 миллисекунд позже");
         plus.setContentDescription("На 50 миллисекунд раньше");
@@ -75,8 +152,8 @@ final class TimingControls extends LinearLayout {
                 }).setNegativeButton("Отмена",null).show();
         });
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar s){}
-            public void onStopTrackingTouch(SeekBar s){}
+            public void onStartTrackingTouch(SeekBar s){s.postDelayed(reveal,95);}
+            public void onStopTrackingTouch(SeekBar s){s.removeCallbacks(reveal);animatePreview(false);}
             public void onProgressChanged(SeekBar s,int progress,boolean user){
                 update(progress-LIMIT);save.accept(progress-LIMIT);
             }

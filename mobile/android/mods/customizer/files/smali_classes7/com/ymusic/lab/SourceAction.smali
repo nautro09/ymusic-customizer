@@ -2,15 +2,19 @@
 .super Ljava/lang/Object;
 .implements Lkotlin/jvm/functions/Function0;
 
-.method private constructor <init>()V
+.field private final menu:Landroid/view/View;
+
+.method private constructor <init>(Landroid/view/View;)V
     .locals 0
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    iput-object p1, p0, Lcom/ymusic/lab/SourceAction;->menu:Landroid/view/View;
     return-void
 .end method
 
 .method public final invoke()Ljava/lang/Object;
     .locals 1
-    invoke-static {}, Lcom/ymusic/lab/Lyrics;->openSources()V
+    iget-object v0, p0, Lcom/ymusic/lab/SourceAction;->menu:Landroid/view/View;
+    invoke-static {v0}, Lcom/ymusic/lab/Lyrics;->openSources(Landroid/view/View;)V
     sget-object v0, Lkotlin/Unit;->a:Lkotlin/Unit;
     return-object v0
 .end method
@@ -20,8 +24,15 @@
     invoke-static {}, Lcom/ymusic/lab/Lyrics;->sourceTitle()I
     move-result v3
     if-eqz v3, :done
+    # LocalView belongs to the track sheet's own Compose window.
+    move-object v2, p0
+    check-cast v2, Loo7;
+    sget-object v0, Landroidx/compose/ui/platform/AndroidCompositionLocals_androidKt;->f:Lq5e;
+    invoke-virtual {v2, v0}, Loo7;->j(Landroidx/compose/runtime/e;)Ljava/lang/Object;
+    move-result-object v0
+    check-cast v0, Landroid/view/View;
     new-instance v1, Lcom/ymusic/lab/SourceAction;
-    invoke-direct {v1}, Lcom/ymusic/lab/SourceAction;-><init>()V
+    invoke-direct {v1, v0}, Lcom/ymusic/lab/SourceAction;-><init>(Landroid/view/View;)V
     new-instance v0, Ligz;
     const v2, 0x7f08042c
     const-string v4, "ymc_lyrics_source"

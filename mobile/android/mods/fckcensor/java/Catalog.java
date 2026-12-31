@@ -9,11 +9,13 @@ import java.io.*;
 // Catalog subset of plugins/fckcensor/catalog.js, MIT (assets/licenses/F_ckCensor.txt).
 final class Catalog {
     static final String DB="https://raw.githubusercontent.com/fcensor-data/FkCensorData/refs/heads/main/list_v2.json";
+    boolean legacy;
     final Map<String,Entry> entries=new LinkedHashMap<>();
     static final class Entry {
         final String id;
         String title="",artist="",album="",url="";
-        int ms;
+        String artistId="",albumId="",cover="";
+        int ms,position;
         private String titleKey;
         String titleKey(){if(titleKey==null)titleKey=key(title);return titleKey;}
         Entry(String id){this.id=id;}
@@ -100,6 +102,10 @@ final class Catalog {
         String url=withV(replaceFirst(template,"%%",id),item==null?null:item.opt("v"));
         e.url=httpsify(url);
     }
+    static String artistId(JSONObject obj){
+        JSONArray artists=obj.optJSONArray("artists");
+        return artists==null?"":text(artists.optJSONObject(0),"id");
+    }
     static String artist(JSONObject obj){
         JSONArray a=obj.optJSONArray("artists");
         if(a==null)return "";
@@ -157,11 +163,14 @@ final class Catalog {
                 if(t==null)continue;
                 if(e.title.isEmpty())e.title=text(t,"title");
                 if(e.artist.isEmpty())e.artist=artist(t);
+                e.artistId=artistId(t);
+                e.cover=text(t,"coverUri");
                 if(e.ms==0)e.ms=t.optInt("durationMs");
             }
             JSONObject albums=src.optJSONObject("albums");
             if(albums!=null)for(Iterator<String> it=albums.keys();it.hasNext();){
-                JSONObject a=albums.optJSONObject(it.next());
+                String albumId=it.next();
+                JSONObject a=albums.optJSONObject(albumId);
                 if(a==null)continue;
                 JSONArray volumes=a.optJSONArray("volumes");
                 if(volumes==null)continue;
@@ -172,7 +181,11 @@ final class Catalog {
                     for(int j=0;j<rows.length();j++){
                         Entry e=out.entries.get(text(rows.optJSONObject(j),"id"));
                         if(e==null)continue;
-                        if(e.album.isEmpty())e.album=text(a,"title");
+                        if(e.album.isEmpty()){
+                            e.album=text(a,"title");e.albumId=albumId;e.position=v*100000+j;
+                            if(e.cover.isEmpty())e.cover=text(a,"coverUri");
+                        }
+                        if(e.artistId.isEmpty()&&(e.artist.isEmpty()||e.artist.equals(by)))e.artistId=artistId(a);
                         if(e.artist.isEmpty())e.artist=by;
                     }
                 }
@@ -181,19 +194,25 @@ final class Catalog {
         return out;
     }
     void write(DataOutputStream out)throws IOException{
-        out.writeInt(entries.size());
+        out.writeInt(-4);out.writeInt(entries.size());
         for(Entry e:entries.values()){
             out.writeUTF(e.id);out.writeUTF(e.title);out.writeUTF(e.artist);out.writeUTF(e.album);
             out.writeInt(e.ms);out.writeUTF(e.url);
+            out.writeUTF(e.artistId);out.writeUTF(e.albumId);out.writeUTF(e.cover);out.writeInt(e.position);
         }
     }
     static Catalog read(DataInputStream in)throws IOException{
         int count=in.readInt();
+        boolean ordered=count==-4,ids=ordered||count==-3;
+        if(ids)count=in.readInt();
         if(count<1||count>100000)throw new IOException();
         Catalog out=new Catalog();
+        out.legacy=!ordered;
         while(count-->0){
             Entry e=new Entry(in.readUTF());
             e.title=in.readUTF();e.artist=in.readUTF();e.album=in.readUTF();e.ms=in.readInt();e.url=in.readUTF();
+            if(ids){e.artistId=in.readUTF();e.albumId=in.readUTF();e.cover=in.readUTF();}
+            if(ordered)e.position=in.readInt();
             out.entries.put(e.id,e);
         }
         return out;

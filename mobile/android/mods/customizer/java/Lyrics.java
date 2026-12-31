@@ -46,6 +46,17 @@ public final class Lyrics {
     private static long openedAt;
     private static final Paint message=new Paint(Paint.ANTI_ALIAS_FLAG);
     private static Object nativeData;
+    private static WeakReference<Object> previousData=new WeakReference<>(null);
+    private static boolean preview;
+    static boolean previewing(){return preview;}
+    private static void preview(boolean show){
+        preview=show;
+        idleSince=0;
+        if(show)panel.follow();
+        View v=playerView.get();
+        if(v!=null)v.postInvalidateOnAnimation();
+        refresh();
+    }
     private static final LyricSheet[] results=new LyricSheet[LyricSources.NAMES.length];
     private static int selected=-1;
     private static android.widget.BaseAdapter choices;
@@ -74,13 +85,15 @@ public final class Lyrics {
     private static final LyricCanvas panel=new LyricCanvas();
     private static final MediaController.Callback callback=new MediaController.Callback(){
         public void onPlaybackStateChanged(PlaybackState state){playback=state;SpectrumView.playback(state);refresh();}
-        public void onSessionDestroyed(){playback=null;controller=null;SpectrumView.playback(null);refresh();}
+        public void onMetadataChanged(MediaMetadata ignored){syncSession();}
+        public void onSessionDestroyed(){playback=null;controller=null;SpectrumView.playback(null);clearTrack();}
     };
     static void attach(Context c){
         offsets=new LyricOffsets(c.getSharedPreferences("ymc.lyric.offsets.v1",0));
         offsetMs=offsets.read(timingKey);
         prefs=c.getSharedPreferences("ymc.customizer.v1",0);
         plugin=c.getSharedPreferences("ymc.mornye",0);
+        syncSession();
     }
     static boolean enabled(){return prefs!=null&&prefs.getBoolean("wordSync",true);}
     static boolean online(){return enabled()&&prefs.getBoolean("lyricsNetwork",false);}
@@ -108,7 +121,6 @@ public final class Lyrics {
         c.drawLine(x-3*u,y+7*u,x+8*u,y+7*u,glyph);
     }
     public static void session(MediaSession session,MediaMetadata data){
-        if(data==null)return;
         ui.post(()->{
             try{
                 MediaController next=session.getController();
@@ -116,30 +128,50 @@ public final class Lyrics {
                     if(controller!=null)controller.unregisterCallback(callback);
                     controller=next;controller.registerCallback(callback,ui);
                 }
-                playback=controller.getPlaybackState();
-                SpectrumView.playback(playback);
-                String name=data.getString(MediaMetadata.METADATA_KEY_TITLE);
-                String by=data.getString(MediaMetadata.METADATA_KEY_ARTIST);
-                if(name==null&&data.getDescription().getTitle()!=null)name=data.getDescription().getTitle().toString();
-                if(by==null&&data.getDescription().getSubtitle()!=null)by=data.getDescription().getSubtitle().toString();
-                if(name==null)return;
-                int length=(int)(data.getLong(MediaMetadata.METADATA_KEY_DURATION)/1000);
-                String mediaId=data.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
-                String album=data.getString(MediaMetadata.METADATA_KEY_ALBUM);
-                String id=LyricTiming.trackKey(mediaId,name,by,album,length);
-                if(!id.equals(timingKey)){
-                    timingKey=id;
-                    offsetMs=offsets==null?0:offsets.read(id);
-                }
-                if(!name.equals(title)||!Objects.equals(by==null?"":by,artist)||!id.equals(key)&&duration>0&&length>0){
-                    if(!key.isEmpty()){nativeData=null;results[3]=null;}
-                    key=id;title=name;artist=by==null?"":by;duration=length;
-                    reset();
-                    retryPlain();
-                }else if(duration<=0&&length>0){duration=length;key=id;retryPlain();}
-                refresh();
-            }catch(RuntimeException ignored){}
+                MediaMetadata latest=controller.getMetadata();
+                syncMetadata(latest!=null?latest:data);
+            }catch(RuntimeException e){Log.w("YmcLyrics","Session unavailable");}
         });
+    }
+    private static void syncSession(){
+        if(controller==null)return;
+        try{syncMetadata(controller.getMetadata());}
+        catch(RuntimeException e){Log.w("YmcLyrics","Session refresh unavailable");}
+    }
+    private static void forgetCaptions(){
+        if(nativeData!=null)previousData=new WeakReference<>(nativeData);
+        nativeData=null;results[3]=null;
+    }
+    private static void clearTrack(){
+        forgetCaptions();
+        key=title=artist=timingKey="";
+        duration=offsetMs=0;
+        reset();
+    }
+    private static void syncMetadata(MediaMetadata data){
+        playback=controller.getPlaybackState();
+        SpectrumView.playback(playback);
+        if(data==null){clearTrack();return;}
+        String name=data.getString(MediaMetadata.METADATA_KEY_TITLE);
+        String by=data.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        if(name==null&&data.getDescription().getTitle()!=null)name=data.getDescription().getTitle().toString();
+        if(by==null&&data.getDescription().getSubtitle()!=null)by=data.getDescription().getSubtitle().toString();
+        if(name==null){clearTrack();return;}
+        int length=(int)(data.getLong(MediaMetadata.METADATA_KEY_DURATION)/1000);
+        String mediaId=data.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
+        String album=data.getString(MediaMetadata.METADATA_KEY_ALBUM);
+        String id=LyricTiming.trackKey(mediaId,name,by,album,length);
+        if(!id.equals(timingKey)){
+            timingKey=id;
+            offsetMs=offsets==null?0:offsets.read(id);
+        }
+        if(!name.equals(title)||!Objects.equals(by==null?"":by,artist)||!id.equals(key)&&(duration>0&&length>0||id.startsWith("id:")&&key.startsWith("id:"))){
+            if(!key.isEmpty())forgetCaptions();
+            key=id;title=name;artist=by==null?"":by;duration=length;
+            reset();
+            retryPlain();
+        }else if(duration<=0&&length>0){duration=length;key=id;retryPlain();}
+        refresh();
     }
     static void retryPlain(){
         if(nativeData!=null&&nativeData.getClass().getName().equals("sam")){
@@ -165,7 +197,7 @@ public final class Lyrics {
     }
     // The native player uses separate models for timed captions and plain text.
     public static void captions(Object state){
-        if(state==null||state==nativeData)return;
+        if(state==null||state==nativeData||state==previousData.get())return;
         String type=state.getClass().getName();
         if(!type.equals("sam")&&!type.equals("tam"))return;
         nativeData=state;
@@ -177,7 +209,7 @@ public final class Lyrics {
                 int length=duration;
                 local.execute(()->{
                     LyricSheet plain=LyricSheet.plain(LyricSources.NAMES[3],text,length);
-                    ui.post(()->accept(request,3,plain));
+                    ui.post(()->{if(nativeData==state)accept(request,3,plain);});
                 });
             }catch(Exception e){Log.w("YmcLyrics","Plain text unavailable");}
             return;
@@ -197,7 +229,7 @@ public final class Lyrics {
                         if(line.units>0)nativeSheet.lines.add(line);
                     }
                     nativeSheet.finish();
-                    ui.post(()->accept(request,3,nativeSheet));
+                    ui.post(()->{if(nativeData==state)accept(request,3,nativeSheet);});
                 }catch(Exception e){Log.w("YmcLyrics","Native timing unavailable");}
             });
         }catch(Exception e){Log.w("YmcLyrics","Native model unavailable");}
@@ -312,11 +344,11 @@ public final class Lyrics {
         if(v==null||!v.isShown()||root==null||Math.abs(root.ymcRootY())>1f)return 0;
         return v.getResources().getIdentifier(name,"string",v.getContext().getPackageName());
     }
-    public static void openSources(){
+    public static void openSources(View menu){
         View v=playerView.get();
         if(v==null||sourceTitle()==0)return;
         search();
-        sources(v);
+        sources(v,menu);
     }
     private static void opened(){
         if(requested&&pending==0&&needsRetry()){
@@ -346,7 +378,7 @@ public final class Lyrics {
         for(WaveUi.Node child:node.o())header(child,width,amount);
     }
     static void chrome(View v,WaveUi.Node root){
-        boolean active=owner.get()==v&&prepared&&ready()&&anchor!=null&&Math.abs(anchor.ymcRootY())<=1
+        boolean active=!preview&&owner.get()==v&&prepared&&ready()&&anchor!=null&&Math.abs(anchor.ymcRootY())<=1
                 &&prefs.getBoolean("lyricAutoHide",true);
         long now=SystemClock.uptimeMillis();
         if(!active){idleSince=0;hidden=0;holding=false;}
@@ -373,7 +405,7 @@ public final class Lyrics {
         if(owner.get()==v){prepared=false;fallback.setEmpty();}
     }
     static boolean prepare(View v,int top,int bottom){
-        if((!open&&!external)||!enabled()||bottom<=top||v.getWidth()<=0)return false;
+        if((!open&&!external&&!preview)||!enabled()||bottom<=top||v.getWidth()<=0)return false;
         if(owner.get()!=v)owner=new WeakReference<>(v);
         search();
         if(!external&&sheet!=null&&sheet.rank==1&&!prefs.getBoolean("estimatePlain",true))return false;
@@ -399,7 +431,7 @@ public final class Lyrics {
             if(panel.chrome<1)canvas.restore();
         }
         if(external&&fallback.isEmpty()){external=false;refresh();return;}
-        if(!prepared||(!open&&!external))return;
+        if(!prepared||(!open&&!external&&!preview))return;
         if(!ready()){
             if(external||selected>=0||online()||sheet!=null){
                 message.setTextAlign(Paint.Align.CENTER);
@@ -435,7 +467,7 @@ public final class Lyrics {
                 prefs.getBoolean("lyricPauseDots",true));
         if(layer>=0)canvas.restoreToCount(layer);
     }
-    private static void sources(View v){
+    private static void sources(View v,View menu){
         ArrayList<Integer> ids=new ArrayList<>();
         ids.add(-1);
         String order=LyricSources.order(prefs.getString("lyricsOrder",LyricSources.ORDER));
@@ -476,14 +508,16 @@ public final class Lyrics {
                 return row;
             }
         };
+        TimingControls timing=new TimingControls(v.getContext(),tint,dark,timingKey,offsetMs,ms->{
+            if(request!=revision||timingKey.isEmpty()||offsets==null)return;
+            offsetMs=ms;
+            offsets.save(timingKey,ms);
+            panel.follow();
+            refresh();
+        });
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(v.getContext(),
                 SmartTheme.lyricDark()?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setCustomTitle(new TimingControls(v.getContext(),tint,dark,timingKey,offsetMs,ms->{
-                if(request!=revision||timingKey.isEmpty()||offsets==null)return;
-                offsetMs=ms;
-                offsets.save(timingKey,ms);
-                refresh();
-            }))
+            .setCustomTitle(timing)
             .setAdapter(choices,(d,index)->{
                 if(revision==request){
                     selected=ids.get(index);
@@ -513,7 +547,8 @@ public final class Lyrics {
         dialog.getWindow().setBackgroundDrawable(bg);
         dialog.getWindow().setLayout(Math.min(Math.round(410*density),v.getWidth()-Math.round(36*density)),-2);
         dialog.getListView().setDivider(null);
-        dialog.setOnDismissListener(d->choices=null);
+        timing.bind(dialog,menu,()->request==revision&&ready()&&prefs.getBoolean("sliderPreview",true),Lyrics::preview);
+        dialog.setOnDismissListener(d->{timing.finish();choices=null;});
     }
     public static boolean touch(View v,MotionEvent event){
         if(v!=owner.get())return false;

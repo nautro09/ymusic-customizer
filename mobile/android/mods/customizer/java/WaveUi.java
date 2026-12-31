@@ -13,6 +13,8 @@ public final class WaveUi {
     public interface Node {
         List<Node> o(); // LayoutNode.getChildren
         Object ymcSlot();
+        android.text.Layout ymcTextLayout();
+        void ymcStar(int position);
         Object ymcLabel(boolean text);
         int ymcWidth();
         int ymcHeight();
@@ -105,6 +107,128 @@ public final class WaveUi {
         if(tabs!=null) tabs.setAlpha(tabsOpacity/100f);
     }
 
+    private static String markedTitle="",markedArtist="";
+    private static final class Marker {
+        float x,y;
+        int scan;
+    }
+    private static int scan;
+    private static final WeakHashMap<Node,Marker> stars=new WeakHashMap<>();
+    private static android.graphics.Paint starPaint;
+    private static final WeakHashMap<View,Long> inspected=new WeakHashMap<>();
+
+    public static void markTrack(String title,String artist){
+        if(markedTitle.equals(title)&&markedArtist.equals(artist))return;
+        markedTitle=title;markedArtist=artist;
+        for(Node n:stars.keySet())if(n!=null)n.ymcStar(0);
+        stars.clear();
+        for(View v:inspected.keySet())if(v!=null)v.postInvalidateOnAnimation();
+        for(View v:scanned.keySet())if(v!=null)v.postInvalidateOnAnimation();
+        scanned.replaceAll((view,time)->0L);
+        inspected.clear();
+    }
+    private static boolean artistIn(Node n,String artist,int depth){
+        String text=label(n,true);
+        if(!artist.isEmpty()&&(text.equals(artist)||text.startsWith(artist+",")))return true;
+        if(depth>0)for(Node child:n.o())if(artistIn(child,artist,depth-1))return true;
+        return false;
+    }
+    static boolean titleMatch(String text,String title,String artist){
+        return !title.isEmpty() && (text.equals(title)||text.equals(artist+" — "+title)
+                ||text.equals(artist+" - "+title));
+    }
+    // Wave's merged semantics hide the text layout, but the measured title and
+    // explicit badge are still separate children inside full-width wrappers.
+    static int waveContentRight(Node n,int depth){
+        if(depth<=0)return 0;
+        int right=0;
+        for(Node child:n.o()){
+            int w=child.ymcWidth();
+            if(w<=0||child.ymcHeight()<=0)continue;
+            int edge=w>=n.ymcWidth()-1?waveContentRight(child,depth-1):w;
+            if(edge>0)right=Math.max(right,child.ymcLeft()+edge);
+        }
+        return right;
+    }
+    private static void markRows(Node n,Node parent,Node grand,Node section,boolean player,boolean wave,int width){
+        String t=label(n,true);
+        if(wave&&t.isEmpty())t=label(n,false);
+        boolean match=titleMatch(t,markedTitle,markedArtist);
+        if(match&&!player&&!wave){
+            match=false;
+            Node row=parent;
+            for(int i=0;i<3;i++){
+                if(row!=null&&row.ymcHeight()<=width*.32f&&artistIn(row,markedArtist,3)){match=true;break;}
+                row=i==0?grand:section;
+            }
+        }
+        if(match&&n.ymcHeight()>0&&n.ymcWidth()>0){
+            if(starPaint==null){
+                starPaint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                starPaint.setFakeBoldText(true);
+            }
+            float size=width*.045f,x,y;
+            android.text.Layout layout=n.ymcTextLayout();
+            if(layout!=null&&layout.getLineCount()>0){
+                int last=layout.getLineCount()-1;
+                size=layout.getPaint().getTextSize();
+                x=layout.getLineRight(last);
+                y=layout.getLineBaseline(last);
+            }else if(wave){
+                size=width*.039f;
+                int edge=waveContentRight(n,6);
+                if(edge>0){
+                    x=edge;
+                    y=n.ymcHeight()*.5f+size*.50f;
+                }else{
+                    starPaint.setTextSize(size);
+                    float measured=starPaint.measureText(t);
+                    x=(n.ymcWidth()+Math.min(width*.46f,measured*1.14f))/2;
+                    y=n.ymcHeight()*.5f+size*.50f;
+                }
+            }else{
+                size=Math.min(n.ymcHeight()*.8f,size);
+                x=n.ymcWidth();y=n.ymcHeight()*.8f;
+            }
+            // A marquee clips to the title width. Paint on the enclosing row instead.
+            Node host=n;
+            if(!wave && x+size*.6f>n.ymcWidth()){
+                for(Node outer:new Node[]{parent,grand,section}){
+                    if(outer==null)break;
+                    x+=host.ymcLeft(); y+=host.ymcTop();
+                    host=outer;
+                    if(x+size*.6f<=host.ymcWidth())break;
+                }
+            }
+            Marker spot=stars.get(host);
+            if(spot==null){spot=new Marker();stars.put(host,spot);}
+            float left=x+size*(wave?.18f:.09f);
+            if(wave&&left+size*.55f>host.ymcWidth()){
+                // On narrow pills use a separate corner above a full-width title.
+                left=Math.max(0,host.ymcWidth()-size*.65f);
+                y=size*.77f;
+            }
+            if(spot.x!=left||spot.y!=y)host.ymcStar(0);
+            spot.x=left;
+            spot.y=y;
+            spot.scan=scan;
+            host.ymcStar(Math.max(1,Math.round(size)));
+        }
+        for(Node child:n.o())markRows(child,n,parent,grand,player,wave,width);
+        Marker previous=stars.get(n);
+        if(previous!=null&&previous.scan!=scan){
+            stars.remove(n);
+            n.ymcStar(0);
+        }
+    }
+    public static void drawStar(android.graphics.Canvas c,Node n,int size){
+        Marker spot=stars.get(n);
+        if(spot==null)return;
+        starPaint.setTextSize(size);
+        starPaint.setColor(SmartTheme.searchColor());
+        c.drawText("*",n.ymcLeft()+spot.x,n.ymcTop()+spot.y,starPaint);
+    }
+
     public static void update(View owner,Node root) {
         Lyrics.startFrame(owner);
         Long previous=scanned.get(owner);
@@ -126,6 +250,15 @@ public final class WaveUi {
             if(p instanceof Customizer) wave=true;
             if(((View)p).getId()==0x7f0a0724) player=true;
             if(((View)p).getId()==0x7f0a01f0) content=true;
+        }
+        if(!nav && owner.getWidth()>0 && !markedTitle.isEmpty()){
+            Long last=inspected.get(owner);
+            if(last==null||now-last>=120){
+                inspected.put(owner,now);
+                scan++;
+                markRows(root,null,null,null,player,wave,owner.getWidth());
+
+            }
         }
         if(!content && !wave && !player && !nav) return;
         if(tabsOpacity!=100) applyTabs(owner.getRootView());
@@ -235,7 +368,7 @@ public final class WaveUi {
         }
         int base=main.ymcTop()+main.ymcHeight();
         boolean fallback=active&&!showingLyrics&&Lyrics.online()&&toggle.ymcDisabled();
-        boolean lyrics=showingLyrics||(fallback&&Lyrics.externalOpen());
+        boolean lyrics=showingLyrics||Lyrics.previewing()||(fallback&&Lyrics.externalOpen());
         int remaining=lyrics ? 0 : mask&5;
         int free=Math.max(0,buttons.ymcTop()+buttons.ymcHeight()-base);
         // Only lyrics need the entire height. In cover mode share the
@@ -332,7 +465,7 @@ public final class WaveUi {
         }
         if(parent.ymcHeight()<owner.getHeight()/2)return;
         Lyrics.player(owner,parent);
-        if(showingLyrics||Lyrics.externalOpen())Lyrics.anchor(parent);
+        if(showingLyrics||Lyrics.previewing()||Lyrics.externalOpen())Lyrics.anchor(parent);
         if(!children.isEmpty()) main=children.get(0);
         Node column=child(main,0),cover=child(column,0),controls=child(column,1);
         Lyrics.controls(controls,buttons,wave);
@@ -343,9 +476,13 @@ public final class WaveUi {
                     && child(buttons,0).o().size()==3 ? Math.max(0,buttons.ymcTop()+buttons.ymcHeight()
                     -main.ymcTop()-main.ymcHeight()) : 0;
             if(!Lyrics.externalOpen()||showingLyrics)
-                cover.ymcHide(showingLyrics && parent.ymcHeight()>parent.ymcWidth()
+                cover.ymcHide((showingLyrics||Lyrics.previewing()) && parent.ymcHeight()>parent.ymcWidth()
                         && Lyrics.prepare(owner,top+gap/2,top+controls.ymcTop()+extra-gap));
         }
+        layoutActions(owner,parent,main,controls,buttons,wave);
+    }
+
+    private static void layoutActions(View owner,Node parent,Node main,Node controls,Node buttons,Node wave){
         int space=0;
         if(wave!=null) {
             wave.ymcHide(hideTrackWave);
@@ -414,18 +551,55 @@ public final class WaveUi {
         canvas.scale(factor,factor,n.ymcLeft()+n.ymcWidth()*.5f,n.ymcTop()+offset+n.ymcHeight()*.5f);
     }
 
-    private static void covers(Node n,int width){
-        if(coverScale>0 && "ymcSoloCover".equals(n.ymcSlot()) && n.ymcWidth()>0){
+    private static final class Artwork {
+        Node node;
+        int x,y;
+        Artwork(Node n,int left,int top){node=n;x=left+n.ymcWidth()/2;y=top;}
+    }
+    private static final WeakHashMap<Node,Boolean> raised=new WeakHashMap<>();
+    private static void collectArt(Node n,int x,int y,List<Artwork> covers,List<Artwork> titles){
+        Object tag=n.ymcSlot();
+        if(coverScale>0 && "ymcSoloCover".equals(tag) && n.ymcWidth()>0){
+            covers.add(new Artwork(n,x,y));
+        }else if(scaled.remove(n)!=null){
+            n.ymcShift(0);n.ymcArt(0);
+        }
+        if("ymcWaveTitle".equals(tag))titles.add(new Artwork(n,x,y));
+        else if(raised.remove(n)!=null)n.ymcShift(0);
+        for(Node c:n.o())collectArt(c,x+c.ymcLeft(),y+c.ymcTop(),covers,titles);
+    }
+
+    private static void covers(Node root,int width,int above){
+        List<Artwork> covers=new java.util.ArrayList<>(),titles=new java.util.ArrayList<>();
+        collectArt(root,0,0,covers,titles);
+        for(Artwork art:covers){
+            Node n=art.node;
             int scale=Math.max(100,Math.min(coverScale,width*85/n.ymcWidth()));
-            // Anchor the enlarged artwork above the track controls.
-            n.ymcShift(-coverLift-Math.round(n.ymcHeight()*(scale-100)*.005f));
+            int lift=coverLift,margin=width/40;
+            // Keep each title on its own carousel page, including during a swipe.
+            Artwork title=null;
+            for(Artwork t:titles)if(Math.abs(art.x-t.x)<=width/3 &&
+                    (title==null||Math.abs(art.x-t.x)<Math.abs(art.x-title.x)))title=t;
+            int extra=0;
+            if(title!=null){
+                extra=Math.max(0,title.y+title.node.ymcHeight()+margin-art.y);
+                int free=Math.max(0,above+title.y-margin-extra);
+                // On short screens reduce the manual lift first, then limit the scale.
+                int height=Math.max(1,n.ymcHeight());
+                scale=Math.min(scale,100+free/2*200/height);
+                lift=Math.min(lift,Math.max(0,free-2*Math.round(height*(scale-100)*.005f)));
+            }
+            int half=Math.round(n.ymcHeight()*(scale-100)*.005f);
+            n.ymcShift(-lift-half);
             n.ymcArt(scale);
             scaled.put(n,Boolean.TRUE);
-        }else if(!scaled.isEmpty() && scaled.remove(n)!=null){
-            n.ymcShift(0);
-            n.ymcArt(0);
+            if(title!=null){
+                title.node.ymcShift(-lift-2*half-extra);
+                raised.put(title.node,Boolean.TRUE);
+                titles.remove(title);
+            }
         }
-        for(Node c:n.o())covers(c,width);
+        for(Artwork title:titles)if(raised.remove(title.node)!=null)title.node.ymcShift(0);
     }
 
     private static void slots(Node n,int bottom,View owner) {
@@ -451,7 +625,6 @@ public final class WaveUi {
                 slots(child,bottom,owner);
             }
             if(carousel!=null && header!=null) {
-                if(coverScale>0 || !scaled.isEmpty())covers(carousel,n.ymcWidth());
                 int top=carousel.ymcTop();
                 int end=top+carousel.ymcHeight();
                 if(words!=null && !hiddenWords(words))
@@ -459,6 +632,8 @@ public final class WaveUi {
                 int dy=wheel ? Math.max(0,(header.ymcHeight()+bottom-top-end)/2) : 0;
                 waveOffset=dy/(float)Math.max(1,n.ymcHeight());
                 carousel.ymcShift(dy);
+                if(coverScale>0 || !scaled.isEmpty() || !raised.isEmpty())
+                    covers(carousel,n.ymcWidth(),top+dy-header.ymcTop()-header.ymcHeight());
                 SpectrumView.bounds(owner,end+dy,bottom);
                 if(words!=null) words.ymcShift(dy);
             }

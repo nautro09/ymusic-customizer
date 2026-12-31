@@ -21,9 +21,16 @@ public final class WaveUiTest implements WaveUi.Node {
 
     public List<WaveUi.Node> o(){return children;}
     public Object ymcSlot(){return slot;}
+    public android.text.Layout ymcTextLayout(){return null;}
+    public void ymcStar(int position){}
     public Object ymcLabel(boolean isText){return isText ? text : desc;}
     public int ymcWidth(){return width;}
     public int ymcHeight(){return height;}
+    public float ymcRootY(){return top+offset;}
+    public boolean ymcDisabled(){return false;}
+    public void ymcCompact(boolean value){}
+    public void ymcArt(int scale){}
+    public void ymcFade(int amount){}
     public int ymcTop(){return top;}
     public int ymcLeft(){return left;}
     public Object ymcBlock(){return block;}
@@ -39,7 +46,17 @@ public final class WaveUiTest implements WaveUi.Node {
     }
 
     public static void main(String[] args) throws Exception {
-        Method slots=WaveUi.class.getDeclaredMethod("slots",WaveUi.Node.class,int.class);
+        WaveUiTest label=new WaveUiTest(null,null),badge=new WaveUiTest(null,null);
+        label.left=315;label.width=229;label.height=49;
+        badge.left=544;badge.width=53;badge.height=42;
+        WaveUiTest pill=new WaveUiTest(null,null,label,badge);
+        pill.width=912;
+        WaveUiTest wrapper=new WaveUiTest(null,null,pill);
+        wrapper.width=912;
+        assert WaveUi.waveContentRight(wrapper,6)==597;
+        badge.width=0;
+        assert WaveUi.waveContentRight(wrapper,6)==544;
+        Method slots=WaveUi.class.getDeclaredMethod("slots",WaveUi.Node.class,int.class,android.view.View.class);
         slots.setAccessible(true);
         WaveUiTest event=new WaveUiTest("WordsInWave",null,
             new WaveUiTest(null,"Концерт 8 января • 18:00 • Москва"),
@@ -51,16 +68,16 @@ public final class WaveUiTest implements WaveUi.Node {
         filter.desc="My Favorites";
         WaveUiTest wheel=new WaveUiTest("Wheel",null);
         WaveUiTest root=new WaveUiTest(null,null,event,hint,logo,filter,wheel);
-        slots.invoke(null,root,2190);
+        slots.invoke(null,root,2190,null);
         assert !event.hidden && !hint.hidden && !logo.hidden && !wheel.hidden;
         enable("tickets",true);
         enable("logo",true);
-        slots.invoke(null,root,2190);
+        slots.invoke(null,root,2190,null);
         assert event.hidden && !hint.hidden && logo.hidden && !filter.hidden;
         enable("tickets",false);
         enable("hints",true);
         enable("wheel",true);
-        slots.invoke(null,root,2190);
+        slots.invoke(null,root,2190,null);
         assert !event.hidden && hint.hidden && wheel.hidden;
         WaveUiTest recap=new WaveUiTest(null,null);
         recap.desc="2026 in rewind";
@@ -71,14 +88,14 @@ public final class WaveUiTest implements WaveUi.Node {
         hint.top=1403;
         root=new WaveUiTest(null,null,artist,hint,header,wheel);
         enable("rewind",true);
-        slots.invoke(null,root,2190);
+        slots.invoke(null,root,2190,null);
         assert recap.hidden && !filter.hidden && artist.offset==414;
         enable("hints",false);
-        slots.invoke(null,root,2190);
+        slots.invoke(null,root,2190,null);
         assert artist.offset==272 && hint.offset==272;
         enable("wheel",false);
         enable("rewind",false);
-        slots.invoke(null,root,2190);
+        slots.invoke(null,root,2190,null);
         assert artist.offset==0 && hint.offset==0 && !recap.hidden;
 
         Method concert=WaveUi.class.getDeclaredMethod("concert",WaveUi.Node.class);
@@ -134,7 +151,9 @@ public final class WaveUiTest implements WaveUi.Node {
         nav.invoke(null,bar);
         for(WaveUiTest t:tabs) assert !t.hidden && t.dx==0;
 
-        Method rows=WaveUi.class.getDeclaredMethod("playerRows",WaveUi.Node.class);
+        Method rows=WaveUi.class.getDeclaredMethod("layoutActions",android.view.View.class,
+                WaveUi.Node.class,WaveUi.Node.class,WaveUi.Node.class,WaveUi.Node.class,WaveUi.Node.class);
+        enable("cleanPlayer",true);
         rows.setAccessible(true);
         Field mask=WaveUi.class.getDeclaredField("visibleActions");
         mask.setAccessible(true);
@@ -158,15 +177,15 @@ public final class WaveUiTest implements WaveUi.Node {
         WaveUiTest full=new WaveUiTest(null,null,track,actions,vibe);
         enable("hideTrackWave",true);
         mask.setInt(null,2);
-        rows.invoke(null,full);
+        rows.invoke(null,null,full,track,null,actions,vibe);
         assert repeat.hidden && shuffle.hidden && !lyrics.hidden && vibe.hidden;
         assert actions.offset==254 && track.offset==127;
         mask.setInt(null,0);
-        rows.invoke(null,full);
+        rows.invoke(null,null,full,track,null,actions,vibe);
         assert actions.hidden && track.offset==262;
         enable("hideTrackWave",false);
         mask.setInt(null,7);
-        rows.invoke(null,full);
+        rows.invoke(null,null,full,track,null,actions,vibe);
         assert !actions.hidden && !vibe.hidden && !shuffle.hidden && !repeat.hidden;
         assert actions.offset==0 && track.offset==0;
         System.out.println("WaveUiTest passed");

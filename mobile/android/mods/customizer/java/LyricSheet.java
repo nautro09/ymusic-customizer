@@ -180,6 +180,13 @@ final class LyricSheet {
                     double limit=j+1<r.words.size()?r.words.get(j+1).from:r.start+span(lines,i);
                     if(w.to<=w.from)w.to=Math.min(limit,w.from+(j+1==r.words.size()?1.2:10));
                     w.to=Math.max(w.from+.01,Math.min(w.to,limit));
+                    // Some providers terminate the row on the final syllable's start.
+                    // Give its wipe time to finish within the outgoing row's fade.
+                    if(j+1==r.words.size()){
+                        double tail=w.from;
+                        for(double cue:w.cues)if(cue>tail&&cue<=limit+.01)tail=cue;
+                        w.to=Math.max(w.to,tail+.18);
+                    }
                 }
             }else{
                 StringBuilder b=new StringBuilder();

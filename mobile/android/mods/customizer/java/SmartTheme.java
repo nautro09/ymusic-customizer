@@ -144,6 +144,9 @@ public final class SmartTheme {
     }
 
     static boolean hasPalette() { return extracted!=null; }
+    static int secondAccent(){
+        return tones!=null&&tones[ALT]!=tones[WAVE]?tones[ALT]:0;
+    }
     static int spectrumColor(){return tones!=null?tones[WAVE]:current;}
     static int searchColor(){return tones!=null?tones[TEXT]:current;}
 
@@ -166,7 +169,7 @@ public final class SmartTheme {
     private static final ThreadLocal<float[]> upload=new ThreadLocal<>();
     private static int playerBackground,revision;
     private static int[] tones;
-    private static final int BG=0,END=1,PANEL=2,PLAYER=3,TEXT=4,SECONDARY=5,WAVE=6,ACCENT=7,DAY=8;
+    private static final int BG=0,END=1,PANEL=2,PLAYER=3,TEXT=4,SECONDARY=5,WAVE=6,ACCENT=7,ALT=8,DAY=9;
 
     private static int[] targetTones() {
         CoverPalette c=selected(prefs);
@@ -188,6 +191,7 @@ public final class SmartTheme {
         values[offset+TEXT]=CoverPalette.mix(c.light ? 0xff17151a : 0xfff7f4ff,c.text,full);
         values[offset+SECONDARY]=CoverPalette.mix(c.light ? 0xff535059 : 0xffcdc2e0,c.secondary,full);
         values[offset+WAVE]=c.wave;
+        values[offset+ALT]=prefs.getBoolean("dualAccent",false)?c.alternate:c.wave;
         values[offset+ACCENT]=CoverPalette.mix(0xffa855f7,c.accent,full);
     }
 

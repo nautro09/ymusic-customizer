@@ -6,6 +6,9 @@ import java.util.Arrays;
 /** Synthetic test tone only. No audio devices or network required. */
 public final class SpectrumCheck {
     public static void main(String[] args)throws InterruptedException{
+        if(SpectrumView.length(300,0,120,350)!=0 || SpectrumView.length(300,.25f,120,350)<=120
+                || SpectrumView.length(300,.25f,0,350)!=75 || SpectrumView.length(300,1,120,350)>350)
+            throw new AssertionError("Navigation extension");
         for(int encoding:new int[]{2,4}){
             int n=SpectrumLevels.N;
             SpectrumLevels levels=new SpectrumLevels();

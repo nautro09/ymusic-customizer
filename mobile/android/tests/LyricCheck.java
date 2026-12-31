@@ -17,6 +17,9 @@ public class LyricCheck {
         check(ttml.rank==3&&ttml.lines.get(0).words.get(0).to==1.45);
         LyricSheet words=LyricSheet.parse("Enhanced","[00:02.30]<00:02.30>Синий <00:02.85>туман<00:05.00>");
         check(words.rank==3&&words.lines.get(0).words.get(1).from==2.85);
+        LyricSheet shortTail=LyricSheet.parse("TTML","<tt><body><p begin='1s' end='2s'><span begin='1s'>One </span><span begin='2s' end='2.01s'>two</span></p></body></tt>");
+        Word tail=shortTail.lines.get(0).words.get(1);
+        check(tail.from==2&&tail.progress(2)==0&&tail.progress(2.09)>.4&&tail.progress(2.09)<.6&&tail.progress(2.2)==1);
         LyricSheet split=LyricSheet.parse("TTML","<tt><body><p begin='1s' end='4s'><span begin='1s'>Тихий</span> <span begin='2s'>рас</span><span begin='2.4s' end='4s'>свет</span>!</p></body></tt>");
         Word joined=split.lines.get(0).words.get(1);
         check(split.rank==3&&split.lines.get(0).words.size()==2&&joined.text.equals("рассвет!"));
