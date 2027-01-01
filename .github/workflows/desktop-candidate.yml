@@ -24,7 +24,7 @@ jobs:
           grep -Fq "release = \"$version-mac.1\"" macos/Sources/Installer.swift
           grep -Fq "v$version установлен" windows/scripts/install.ps1
           [[ "$(plutil -extract CFBundleShortVersionString raw macos/macos/Info.plist)" = "$version" ]]
-          node --test scripts/test-palette-spectrum.cjs scripts/test-lyric-prediction.cjs scripts/test-playback-dsp.cjs scripts/test-updates.cjs windows/tests/theme-smoke.test.js macos/tests/theme-smoke.test.js
+          node --test scripts/test-local-tools.cjs scripts/test-recap.cjs scripts/test-palette-spectrum.cjs scripts/test-lyric-prediction.cjs scripts/test-playback-dsp.cjs scripts/test-updates.cjs windows/tests/theme-smoke.test.js macos/tests/theme-smoke.test.js
       - name: Package locally signed universal macOS installer
         run: |
           set -euo pipefail

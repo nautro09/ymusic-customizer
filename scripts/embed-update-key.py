@@ -12,6 +12,16 @@ def embed(source, key, mornye, worker):
         raise ValueError("Updater must have exactly one key and one slot per component")
     mornye = mornye.replace(worker_marker, dumps(worker))
     main = "(() => { const module = { exports: {} };\n" + mornye + "\nreturn module.exports.attachMornye; })()"
+    recap = (Path(__file__).resolve().parents[1] / 'shared/recap.cjs').read_text(encoding="utf-8")
+    assets = {'audio': b64encode(Path(__file__).resolve().parents[1].joinpath('shared/recap.webm').read_bytes()).decode('ascii')}
+    if environ.get('YMC_RECAP_DEMO_ART'):
+        folder = Path(environ['YMC_RECAP_DEMO_ART'])
+        assets['images'] = [b64encode((folder / (name + '.jpg')).read_bytes()).decode('ascii')
+                            for name in ('face', 'sal', 'dep', 'faceP', 'salP', 'depP')]
+    recap = recap.replace('/* YMC_STORY_ASSETS */ {}', dumps(assets))
+    if source.count("/* YMC_RECAP */ null") != 1:
+        raise ValueError("Missing recap slot")
+    source = source.replace("/* YMC_RECAP */ null", "(() => { const module = { exports: {} };\n" + recap + "\nreturn module.exports.attachRecap; })()")
     plugins = (Path(__file__).resolve().parents[1] / 'shared/plugins.cjs').read_text(encoding="utf-8")
     if environ.get("YMC_BUNDLED_PLUGIN") and not environ.get("YMC_LOCAL_PLUGINS"):
         payload = b64encode(Path(environ["YMC_BUNDLED_PLUGIN"]).read_bytes()).decode("ascii")

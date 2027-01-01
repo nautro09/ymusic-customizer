@@ -1,0 +1,42 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {generateKeyPairSync,sign,createHash}=require('node:crypto');
+const source=fs.readFileSync(path.resolve(__dirname,'../shared/update.cjs'),'utf8');
+test('optional Mac companion requires a trusted focused window and signed owner-only executable',async t=>{
+  const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ymc-tools-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const calls=[];
+  const open=async(...args)=>{calls.push(args);return {stdout:'story\n'};};
+  const attach=require('node:vm').runInNewContext('('+source.slice(source.indexOf('function attachCompanion('),source.indexOf('function attachUpdater('))+')',
+    {fs:fs.promises,path,Buffer,KEY:publicKey,createHash,verify:require('node:crypto').verify,run:open,
+     process:{platform:'darwin',getuid:()=>fs.statSync(root).uid}});
+  let handle;
+  attach({getPath:()=>root},{handle:(name,fn)=>{handle=fn;}},e=>!!e.trusted);
+  const e={trusted:true,sender:{isFocused:()=>true}};
+  assert.equal(await handle(e,'available'),false);
+  const dir=path.join(root,'YMusic Customizer','Owner');
+  fs.mkdirSync(dir,{recursive:true,mode:0o700});
+  const exe=path.join(dir,'Console'),data=Buffer.from('fixture');
+  fs.writeFileSync(exe,data,{mode:0o700});
+  const sig=sign('sha256',Buffer.from('ymc-local-console-v1:'+createHash('sha256').update(data).digest('hex')),privateKey);
+  fs.writeFileSync(exe+'.sig',sig,{mode:0o600});
+  assert.equal(await handle({},'available'),false);
+  assert.equal(await handle(e,'publish'),false);
+  assert.equal(await handle({...e,sender:{isFocused:()=>false}},'open'),false);
+  if(process.platform==='win32')return;
+  assert.equal(await handle(e,'available'),true);
+  fs.chmodSync(exe,0o755);
+  assert.equal(await handle(e,'open'),false);
+  fs.chmodSync(exe,0o700);
+  fs.appendFileSync(exe,'modified');
+  assert.equal(await handle(e,'open'),false);
+  assert.equal(calls.length,0);
+  fs.writeFileSync(exe,data);
+  assert.equal(await handle(e,'open','ignored'),'story');
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],exe);
+  assert.equal(calls[0][1].length,0);
+});

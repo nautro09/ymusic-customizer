@@ -12,7 +12,7 @@ const source = fs.readFileSync(path.join(__dirname, '../shared/update.cjs'), 'ut
   .replace("'__YMC_UPDATE_PUBLIC_KEY__'", JSON.stringify(publicKey.export({ type: 'spki', format: 'pem' })));
 const archive = Buffer.from('test archive');
 const hash = createHash('sha256').update(archive).digest('hex');
-const manifest = Buffer.from(JSON.stringify({ version: '0.15.9', sha256: { win32: hash }, notes: 'Проверка' }));
+const manifest = Buffer.from(JSON.stringify({ version: '0.15.11', sha256: { win32: hash }, notes: 'Проверка' }));
 const signature = sign('sha256', manifest, privateKey);
 const files = { 'update.json': manifest, 'update.sig': signature, 'YMusic-Customizer-Windows.zip': archive };
 const handlers = new Map();
@@ -42,11 +42,25 @@ sandbox.module.exports.attachUpdater(
 );
 
 async function main() {
+  const notice=handlers.get('ymc:admin-notice');
+  const signedNotice=async(expires,corrupt=false)=>{
+    const payload=JSON.stringify({type:'ymc-admin-v1',id:'hello',title:'Title',body:'Text',expires});
+    const signature=sign('sha256',Buffer.from(payload),privateKey).toString('base64');
+    files['current.json']=Buffer.from(JSON.stringify({signature,payload:corrupt?payload.replace('Title','Other'):payload}));
+    sandbox.module.exports.attachUpdater({getPath:()=>os.tmpdir()},
+      {handle:(name,fn)=>{if(name==='ymc:admin-notice') handlers.set(name,fn);}},event=>event==='trusted');
+    return handlers.get('ymc:admin-notice')('trusted');
+  };
+  assert.equal(await notice('outside'),null);
+  assert.equal(await signedNotice(Date.now()-1000),null);
+  assert.equal(await signedNotice(Date.now()+5000,true),null);
+  assert.equal((await signedNotice(Date.now()+5000)).body,'Text');
+  assert.equal(await handlers.get('ymc:admin-notice')('trusted'),null);
   const check = handlers.get('ymc:update:check');
   const install = handlers.get('ymc:update:install');
   assert.ok((await check('outside')).error);
   assert.ok((await install('trusted')).error);
-  files['update.json'] = Buffer.from(manifest.toString().replace('0.15.9', '0.14.7'));
+  files['update.json'] = Buffer.from(manifest.toString().replace('0.15.11', '0.14.7'));
   assert.ok((await check('trusted')).error, 'edited manifest must be rejected');
   files['update.json'] = manifest;
   assert.equal((await check('trusted')).available, true);

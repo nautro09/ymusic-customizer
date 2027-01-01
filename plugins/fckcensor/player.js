@@ -58,7 +58,7 @@
         const src = media?.currentSrc || media?.src;
         // The desktop player appends a media fragment even to a local blob.
         const file = files.get(src?.split(/[?#]/, 1)[0]);
-        return file && file.id === String(id) ? file : null;
+        return file && (id==='' || file.id===String(id)) ? file : null;
     }
 
     // The player retains file-info objects in its preloaded queue. Restore the original
@@ -113,7 +113,7 @@
                 probe.src = url;
             });
             if (reason(id) || database.replacements[id] !== entry) throw Error();
-            const file = { id, url, bytes:blob.size, key: entry.url, lyrics: lyricsOf(id) };
+            const file = { id, url, restored:isCustomId(id) || unavailable.has(id), bytes:blob.size, key: entry.url, lyrics: lyricsOf(id) };
             files.set(url, file);
             failures.delete(id);
             trimFiles(file);

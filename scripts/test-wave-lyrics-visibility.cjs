@@ -131,7 +131,7 @@ async function check(browser, platform) {
   await page.evaluate(()=>YMusicCustomizer.open());
   await ui.locator('#ymc-release-open').click();
   await notes.waitFor();
-  assert.match(await notes.innerText(),/Связанные настройки/);
+  assert.match(await notes.innerText(),/локальную статистику прослушиваний/);
   assert.deepEqual(errors,[]);
   await page.close();
   console.log('PASS',platform,'home toggle, native, empty, external, stale response, file, persistence and update notes');

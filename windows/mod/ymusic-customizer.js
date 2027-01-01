@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.15.8 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.10 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.15.8';
+  const version = '0.15.10';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -3554,7 +3554,13 @@
   function blockDisabledTrackCards() {
     const nativeFetch = window.fetch;
     window.fetch = function (input, init) {
-      if (!isTrackCardRequest(input)) return Reflect.apply(nativeFetch, this, arguments);
+      if (!isTrackCardRequest(input)) {
+        const response=Reflect.apply(nativeFetch,this,arguments);
+        if (init?.body && String(input?.url ?? input).includes('/change-relative')) {
+          recap?.observePlaylist(input,init.body,response);
+        }
+        return response;
+      }
       if (isStyled() && !theme.aiTrackCards) {
         return Promise.reject(new DOMException('AI-подсказки отключены в Customizer.', 'AbortError'));
       }
@@ -4062,6 +4068,7 @@
     const next=new WeakRef(media);
     audioRefs.set(media,next);
     recentAudio.add(next);
+    recap?.listen(media);
     for (const event of ['playing','pause','ended','ratechange']) media.addEventListener(event,playbackChanged);
     for (const event of audioEvents) media.addEventListener(event, wakeAudio);
     if (recentAudio.size > 12) {
@@ -4070,6 +4077,7 @@
       const oldest=first.deref();
       if (!oldest) return;
       audioRefs.delete(oldest);
+      recap?.listen(oldest,false);
       adjustedRates.get(oldest)?.release?.();
       adjustedRates.delete(oldest);
       for (const event of ['playing','pause','ended','ratechange']) oldest.removeEventListener(event,playbackChanged);
@@ -4976,6 +4984,7 @@
     const next = sanitizeTheme(value);
     if (history && (!sameTheme(previous.settings, next) || previous.background !== snapshot().background)) {
       recordHistory(previous, historyKey);
+      recap?.edit();
     }
     theme = next;
     if (!theme.smartTheme || !theme.enabled) {
@@ -6936,6 +6945,7 @@
 
   function animateSmartTheme(target, trackChange = false) {
     if (smartDestination && COLORS.every(key => smartDestination[key] === target[key])) return;
+    if (trackChange && smartDestination && isStyled()) recap?.smartChange();
     stopPaletteTransition();
     smartDestination = target;
     syncSmartPreview(target);
@@ -8203,6 +8213,26 @@
     .release-dialog{pointer-events:auto;box-sizing:border-box;width:min(510px,calc(100vw - 32px));max-height:calc(100dvh - 40px);
       border:1px solid var(--border,#8887);border-radius:22px;padding:24px;color:var(--fg,#f8f6ff);background:var(--bg,#21182e);
       box-shadow:0 20px 80px #0006;}
+    #ymc-story{margin:auto;pointer-events:auto;background:#100e12;color:#fff5df;border:1px solid #ffffff28;
+      width:min(1180px,96vw,calc(151dvh - 185px));min-width:min(460px,93vw);max-width:96vw;max-height:96dvh;
+      border-radius:18px;padding:0;overflow:auto;box-sizing:border-box;box-shadow:0 22px 100px #0009}
+    #ymc-story::backdrop{background:#070609dc}
+    #ymc-film{width:100%;height:auto;display:block}
+    #ymc-story footer{padding:10px 18px 14px}
+    #ymc-story .buttons{align-items:center;margin:5px 0;gap:6px}
+    #ymc-story .btn{font:600 13px Arial;color:#fff5df;background:#2d2930;border:0;border-radius:12px;padding:9px 13px}
+    #ymc-story .btn:hover{background:#514a55}
+    #ymc-story #ymc-story-play{background:#d5ff49;color:#100e12;min-width:92px}
+    #ymc-story-info{margin-right:auto;font:500 13px Arial}
+    #ymc-story-timeline{display:block;width:100%;margin:0 0 9px;accent-color:#d5ff49;cursor:pointer}
+    #ymc-story details{margin-top:9px;font:14px Arial;color:#e4dfd7}
+    #ymc-story summary{cursor:pointer}
+    #ymc-story-slots{display:grid;gap:10px;padding:8px 0;overflow-wrap:anywhere}
+    #ymc-story-slots input{display:block;margin-top:5px}
+    #ymc-admin-notice{overflow-wrap:anywhere}
+    #ymc-admin-body{white-space:pre-wrap;line-height:1.5;max-height:48vh;overflow:auto;user-select:text}
+    #ymc-admin-close{min-width:145px;font-variant-numeric:tabular-nums}
+    #ymc-recap input[type=date]{min-width:0;width:100%;font:inherit;background:var(--control);color:var(--fg);border:1px solid var(--border);border-radius:7px;padding:6px}
     .release-dialog::backdrop{background:#08061177}
     .release-dialog h2{margin:6px 0;font-size:24px}
     .release-dialog li+li{margin-top:8px}
@@ -8308,7 +8338,7 @@
     lyrics: ['Текст трека', 'Источники, синхронизация и оформление текста.'],
     theme: ['Тема', 'Цвета по обложке, эквалайзер и узоры на фоне.'],
     layout: ['Главная', 'Всё, что видно на экране «Моей волны».'],
-    player: ['Плеер', 'Нижняя панель, расширенное окно и Discord.'],
+    player: ['Плеер', 'Статистика, нижняя панель, расширенное окно и Discord.'],
     playlists: ['Плейлисты', 'Шапка, кнопки и поиск. Настройки действуют и на «Мне нравится».'],
     library: ['Магазин и CSS', 'Готовые темы, ваши сохранения и файлы. Редактор CSS находится в соседнем разделе этой вкладки.'],
     files: ['CSS и файлы', 'Свои правила, совместимый CSS Next Music и обмен файлами темы.']
@@ -8875,6 +8905,21 @@
             <button class="btn primary" id="ymc-player-preview">Открыть плеер</button>
             <p id="ymc-player-status" class="muted"></p>`)}
           </section>
+          <section id="ymc-recap"><h3>Статистика прослушиваний</h3>
+            <div class="line"><label for="ymc-recap-enabled">Собирать статистику на устройстве</label>
+              <input type="checkbox" id="ymc-recap-enabled" data-find="Итоги года · статистика прослушиваний" disabled></div>
+            <p class="muted">С 1 января 2027 года Customizer учитывает время воспроизведения, треки, реакции и оформление. История общая для профиля приложения. На сервер она не отправляется.</p>
+            <div class="grid"><label>С<input type="date" id="ymc-recap-from" min="2027-01-01"></label>
+              <label>По<input type="date" id="ymc-recap-to" min="2027-01-01"></label></div>
+            <div class="buttons"><button class="btn" data-recap="story" disabled>Смотреть итоги</button>
+              <button class="btn" id="ymc-story-demo">Посмотреть пример</button></div>
+            <div class="buttons"><button class="btn" data-recap="report" disabled>Сохранить отчёт за период</button></div>
+            <p class="muted">Резервная копия содержит всю историю в открытом виде. При импорте записи объединяются. Удаление истории отключит сбор.</p>
+            <div class="buttons"><button class="btn" data-recap="export" disabled>Создать копию</button>
+              <button class="btn" data-recap="import" disabled>Объединить с копией</button>
+              <button class="btn" data-recap="clear" disabled>Удалить историю</button></div>
+            <p class="muted" role="status" id="ymc-recap-status"></p>
+          </section>
           <section id="ymc-discord"><h3>Discord Rich Presence</h3>
             <p class="muted">Показывает текущий трек в Discord. Кнопка ведёт на этот трек в Яндекс Музыке и видна посетителям профиля.</p>
             <label>Application ID<input type="text" id="ymc-discord-id" data-find="Discord Application ID" inputmode="numeric" maxlength="22" autocomplete="off" placeholder="123456789012345678"></label>
@@ -9060,6 +9105,31 @@
       </div>
       <button id="ymc-update-toast-open" class="btn primary" type="button">Посмотреть обновление</button>
     </div>
+    <dialog id="ymc-story" aria-label="Музыкальные итоги">
+      <canvas id="ymc-film" width="1280" height="800" aria-label="Итоги прослушиваний"></canvas>
+      <footer>
+        <input type="range" min="0" max="60" step="0.1" id="ymc-story-timeline" aria-label="Позиция в секундах">
+        <div class="buttons">
+          <button class="btn" id="ymc-story-back" aria-label="Предыдущая сцена">←</button>
+          <button class="btn" id="ymc-story-play" autofocus>Смотреть</button>
+          <button class="btn" id="ymc-story-next" aria-label="Следующая сцена">→</button>
+          <span id="ymc-story-info"></span>
+          <button class="btn" id="ymc-story-sound">Звук</button>
+          <button class="btn" id="ymc-story-save">Сохранить карточку</button>
+          <button class="btn" id="ymc-story-close">Закрыть</button>
+        </div>
+        <details id="ymc-story-mix"><summary>Музыка из моего топа</summary>
+          <p id="ymc-story-help">Выберите свои аудиофайлы для трёх частей по 20 секунд. Остальное заполнит встроенная музыка. Файлы остаются на устройстве до закрытия итогов.</p>
+          <div id="ymc-story-slots"></div>
+        </details>
+      </footer>
+    </dialog>
+    <dialog id="ymc-admin-notice" class="release-dialog" aria-labelledby="ymc-admin-title" aria-describedby="ymc-admin-body" closedby="none">
+      <strong>YMusic Customizer · Сообщение администратора</strong>
+      <h2 id="ymc-admin-title"></h2>
+      <p id="ymc-admin-body"></p>
+      <button class="btn primary" type="button" id="ymc-admin-close" disabled>Закрыть через 5 с</button>
+    </dialog>
     <dialog id="ymc-whats-new" class="release-dialog" aria-labelledby="ymc-release-title">
       <header><span class="pill" id="ymc-release-version"></span><button id="ymc-release-close" class="btn" type="button" aria-label="Закрыть">×</button></header>
       <h2 id="ymc-release-title">Что нового</h2>
@@ -9187,6 +9257,7 @@
     'ymc-player-layout': ['Размер, расположение и полоса прогресса'],
     'ymc-player-buttons': ['Видимые элементы и их цвета'],
     'ymc-player-overlay': ['Отдельное окно управления', 'playerOverlay'],
+    'ymc-recap': ['Итоги года, локальная история и резервные копии'],
     'ymc-discord': ['Показывать трек в профиле Discord'],
     'ymc-playlists-gradient': ['Цвет за обложкой и заголовком'],
     'ymc-playlists-buttons': ['Воспроизведение, меню и фильтры', 'playlistButtons'],
@@ -10318,6 +10389,8 @@
       'Включите фон нижнего плеера. Задайте непрозрачность или загрузите картинку. «Уместить целиком» показывает её полностью, а положение выбирает, какую часть показывать при обрезке.'],
     ['player', 'ymc-player-overlay', 'Расширенный плеер',
       'Галочка разрешает открыть окно с обложкой, названием, перемоткой и управлением текущим треком. Его можно открыть здесь или кнопкой «Плеер» вверху. Настройки визуализатора находятся во вкладке «Тема».'],
+    ['player', 'ymc-recap', 'Статистика прослушиваний',
+      'История с 1 января 2027 года хранится на устройстве. Выберите даты для отчёта. Чтобы объединить историю с другого устройства, сначала сохраните там копию, затем откройте её здесь. Отключение учёта сохранит уже собранные записи.'],
     ['player', 'ymc-discord', 'Статус в Discord',
       'Вставьте Application ID из своего приложения на портале Discord и включите активность. Альбом появляется, если у него отдельное название. Выберите поведение на паузе и проверьте карточку ниже. Кнопка открывает текущий трек, когда известна его ссылка. Сохраните подключение.', 'discord'],
     ['playlists', 'ymc-playlists-gradient', 'Фон шапки плейлиста',
@@ -10340,6 +10413,16 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.15.10', notes:[
+      'С 1 января 2027 года включён локальный учёт прослушиваний. Его можно отключить и удалить историю.',
+      'В разделе «Плеер → Статистика прослушиваний» появились анимированные итоги за выбранные даты. Можно посмотреть пример и сохранить финальную карточку.',
+      'Для фона доступны встроенная музыка и переходы между вашими локальными файлами. Смены палитры по обложке считаются отдельно от ручных правок.'
+    ], steps:['ymc-recap'] },
+    { version:'0.15.9', notes:[
+      'С 1 января 2027 года Customizer ведёт локальную статистику прослушиваний. Учёт включён по умолчанию. Данные остаются на устройстве.',
+      'В разделе «Плеер → Статистика прослушиваний» можно отключить сбор, удалить историю, объединить копии и сохранить отчёт за период.',
+      'Появились подписанные сообщения администратора. Их можно закрыть через пять секунд.'
+    ], steps:['ymc-recap'] },
     { version:'0.15.8', notes:[
       'Умная тема меняет оттенки по короткой дуге цветового круга. При переходе между яркими обложками промежуточные цвета остаются насыщенными.',
       'Для перехода «Спектр» в разделе «Умная тема по обложке» можно выбрать от 15 до 500 FPS. По умолчанию 30 FPS.',
@@ -10907,6 +10990,7 @@
             version = result.version;
             instance = factories.get(id)({
               database: () => invoke('database'), cache, changed:redraw, media:currentMedia,
+              playlistAdded:count=>recap?.playlistAdded(count),
               track: () => discordTrack(nativePlayer())
             });
             installedPlugins.set(id,instance);
@@ -10944,10 +11028,844 @@
   }
 
 
+  // One clock per player, not per <audio>. Preloads and overlapping outgoing
+  // elements must not add listening time twice. No timers or animation frames.
+  function recapTracker(uuid,write,flush) {
+    let play,row,last,checkpoint=0;
+    const finish=reason=>{
+      if (row && reason) {row.end=reason;write(row);}
+      row=last=null;
+    };
+    function sample(s) {
+      const {now,pos,rate,track,media,event}=s;
+      const stopped=['pause','ended','waiting','emptied','seeking'].includes(event);
+      if (last && media!==last.media && (stopped || event!=='playing')) return;
+      const same=play && track && (play.key===track.key ||
+        ((!track.meta.trackId || !play.meta.trackId) && play.meta.title===track.meta.title &&
+          play.meta.artist===track.meta.artist && play.meta.album===track.meta.album));
+      if (same && track.meta.trackId && !play.meta.trackId) {
+        play.key=track.key;play.meta=track.meta;
+        if(row) Object.assign(row,track.meta);
+      }
+      const tail=last && same && last.pos>0 &&
+        last.duration>0 && last.duration-last.pos<1500 && pos<1000 && pos<last.pos;
+      // HTMLMediaElement.loop seeks to zero without emitting ended.
+      const loop=tail && ((!stopped && event!=='seeked' && !s.seeking) ||
+        (media.loop && event==='seeking' && pos<250 && !s.paused));
+      if (!same || loop || play?.done || (event==='playing' && play && now-play.at>300000)) {
+        if (play && !play.done) {
+          const completed=loop || (play.duration>0 && play.duration-play.pos<Math.min(1200,play.duration*.1));
+          finish(completed?'ended':now-play.at<300000?'skip':'');
+        } else finish('');
+        if (play && !play.done) flush();
+        if (!track || stopped && !loop) {play=null;return;}
+        play={id:uuid(),key:track.key,meta:track.meta,repeat:!!same && now-play.at<300000 && (loop || play.done || pos<1500),
+          liked:track.liked,at:now,pos,duration:s.duration};
+      }
+      if (!play || !track) return;
+      if (last && media===last.media && !s.seeking && !['seeking','emptied','seeked'].includes(event)) {
+        const wall=now-last.now,elapsed=s.tick-last.tick,advance=pos-last.pos;
+        // A seek, suspend, clock change or stall must never create minutes.
+        if (wall>0 && elapsed>0 && Math.abs(wall-elapsed)<1500 && elapsed<=30000 &&
+            advance>0 && advance<=elapsed*last.rate+350 && last.rate>0) {
+          // Media clocks are quantized. Do not lose a few ms on every
+          // event when audio and monotonic time agree within one frame.
+          const audioMs=advance/last.rate;
+          const ms=Math.abs(wall-audioMs)<25 && Math.abs(elapsed-wall)<25 ? wall :
+            Math.round(Math.min(wall,elapsed,audioMs));
+          const at=Math.max(now-ms,Date.UTC(2027,0,1)-s.offset*60000);
+          const credit=now-at;
+          if (credit>0) {
+            if (!row || row.offset!==s.offset || Math.abs(row.at+row.ms-at)>300 ||
+                row.ms+credit>3600000 || row.theme!==s.theme || row.source!==track.source) {
+              row={...track.meta,kind:'music',id:uuid(),play:play.id,at,offset:s.offset,ms:0,
+                repeat:play.repeat,like:false,end:'',duration:s.duration,source:track.source,
+                lyrics:0,theme:s.theme,color:s.color};
+              checkpoint=0;
+            }
+            row.ms+=credit;
+            if(s.lyrics) row.lyrics+=credit;
+            if(track.liked===true && play.liked===false) row.like=true;
+            if(track.liked!=null) play.liked=track.liked;
+            if(s.duration) row.duration=s.duration;
+            if(s.color) row.color=s.color;
+            play.at=now;
+            write(row);
+            if(row.ms-checkpoint>=30000) {flush();checkpoint=row.ms;}
+          }
+        }
+      }
+      if(event!=='emptied') {play.pos=pos;play.duration=s.duration || play.duration;}
+      if(event==='ended') {finish('ended');play.done=true;flush();return;}
+      if (stopped || s.seeking || s.paused) {
+        last=null;
+        if (event==='pause' || event==='emptied') flush();
+      } else last=s;
+    }
+    return {sample,reset(){play=row=last=null;}};
+  }
+
+  const recapEvents=['playing','timeupdate','pause','ended','waiting','seeking','seeked','emptied','ratechange'];
+  let recap;
+  // Only store normalized, public artwork keys. Never persist arbitrary URLs from metadata.
+  function recapArt(...values) {
+    for (const value of values) {
+      if(typeof value!=='string') continue;
+      const match=value.match(/^(?:https?:\/\/|\/\/)?avatars\.yandex\.net\/(get-(?:music-(?:content|artist|user-playlist)|ymusic-content)\/[\w-]+\/[\w.-]+)(?:\/[^/]*)?$/i);
+      if(match && match[1].length<=180 && match[1].startsWith('get-')) return match[1];
+    }
+  }
+
+  function recapExample() {
+    const names=['FACE','SALUKI','Boulevard Depo'];
+    return {from:'2027-01-01',to:'2027-12-31',ms:84372*60000,days:347,longest:102,unique:1243,newArtists:418,
+      calendar:Array.from({length:365},(_,j)=>j).filter(j=>j*97%365>=18).map(j=>new Date(Date.UTC(2027,0,j+1)).toISOString().slice(0,10)),
+      smartChanges:18427,edits:147,plugin:9640*60000,
+      artists:names.map((name,j)=>({name,ms:[12486,9130,6231][j]*60000})),
+      tracks:['Спасательный круг','WILD EA$T','OLD BLOOD'].map((title,j)=>({title,artist:names[j],plays:[286,231,192][j]})),
+      albums:[{title:'SLIME',artist:'FACE',ms:3812*60000}]};
+  }
+
+  function recapPainter(canvas,report,demo) {
+    const W=1280,H=800,c=canvas.getContext('2d',{alpha:false});
+    const {tracks,artists,albums}=report,artist=artists[0],track=tracks[0],album=albums[0];
+    const items=[tracks[0],tracks[1],tracks[2],artist,artists[1],artists[2],album];
+    const images=[],motion=!reducedMotion();
+    const year=report.from.slice(0,4),sameYear=year===report.to.slice(0,4);
+    const label=sameYear?year:year+'–'+report.to.slice(2,4);
+    const dates=[report.from,report.to].map(s=>s.split('-').reverse().join('.')).join(' — ');
+    const days=new Set(report.calendar);
+    const span=1+(Date.parse(report.to)-Date.parse(report.from))/86400000;
+    const calendar=Array.from({length:Math.min(span,366)},(_,j)=>
+      days.has(new Date(Date.parse(report.from)+86400000*j).toISOString().slice(0,10)));
+    const format=n=>n.toLocaleString('ru-RU');
+    const minutes=ms=>ms && ms<30000?'< 1':format(Math.round(ms/60000));
+    const words=(n,a,b,d)=>n%100>=11 && n%100<=14?d:n%10===1?a:[2,3,4].includes(n%10)?b:d;
+    const K='#100e12',C='#fff5df',R='#ff482d',L='#d5ff49',P='#b29aff',pi=Math.PI;
+    const ease=x=>1-(1-Math.max(0,Math.min(1,x)))**4;
+    let levels=[],particles,failed=false;
+    function load(images64,redraw) {
+      items.forEach((item,j)=>{
+        if(!item || demo && j===6) return;
+        const key=item.art || item.fallback;
+        const src=demo ? images64?.[j] && 'data:image/jpeg;base64,'+images64[j] :
+          key && /^get-(?:music-(?:content|artist|user-playlist)|ymusic-content)\/[\w-]+\/[\w.-]+$/.test(key) &&
+          'https://avatars.yandex.net/'+key+'/600x600';
+        if(!src) return;
+        const img=new Image();
+        img.referrerPolicy='no-referrer';
+        img.crossOrigin='anonymous';
+        img.onload=()=>{images[j]=img;redraw();};
+        img.src=src;
+      });
+    }
+    function box(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h);}
+    function txt(s,x,y,z,col=C,w=1180,align='left',weight=900) {
+      c.fillStyle=col;c.textAlign=align;c.font=weight+' '+z+'px Arial';
+      c.letterSpacing=(-z*(z>65?.055:.014))+'px';
+      let text=String(s);
+      const width=c.measureText(text).width;
+      if(width>w*1.6 && text.length>6) text=Array.from(text).slice(0,Math.max(5,Math.floor(text.length*w*1.5/width))).join('')+'…';
+      c.fillText(text,x,y,w);
+    }
+    function pic(j,x,y,w,h=w) {
+      const a=images[demo && j===6?0:j];
+      if(a) {
+        const d=Math.min(a.width/w,a.height/h);
+        c.drawImage(a,(a.width-d*w)/2,(a.height-d*h)/2,w*d,h*d,x,y,w,h);
+        return;
+      }
+      const gradient=c.createLinearGradient(x,y,x+w,y+h);
+      gradient.addColorStop(0,[P,R,L][j%3]);gradient.addColorStop(1,['#392072','#a50055','#1e6153'][j%3]);
+      box(x,y,w,h,gradient);
+      const name=items[j]?.name || items[j]?.title || '♫';
+      txt(Array.from(name.toUpperCase()).slice(0,2).join(''),x+w/2,y+h*.64,Math.min(w,h)*.48,C,w*.9,'center');
+    }
+    function turn(x,y,r,fn){c.save();c.translate(x,y);c.rotate(r);fn();c.restore();}
+    function fade(y,h){
+      const g=c.createLinearGradient(0,y,0,y+h);
+      g.addColorStop(0,'#0a080b00');g.addColorStop(1,'#0a080bfa');box(0,y,W,h,g);
+    }
+    function circle(x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,pi*2);c.fill();}
+    function star(x,y,r,a,col){turn(x,y,a,()=>{for(let j=0;j<10;j++){box(-r,-r*.095,r*2,r*.19,col);c.rotate(pi/10);}});}
+    function scene(t) {
+      const i=Math.min(11,Math.floor(t/5)),u=motion?t-i*5:3,p=ease(u/.87),dy=85*(1-p);
+      const num=n=>format(Math.round(n*ease(u/1.9)));
+      const amp=j=>motion?(levels[j]??(.34+.22*Math.sin(t*6-j*.3))):.32;
+      let fg=C;
+      box(0,0,W,H,K);
+      if(i===0) {
+        turn(640,400,-.21,()=>{
+          for(let j=-2;j<=1;j++) for(let k=-4;k<=3;k++)
+            pic((k+12+j*2)%6,k*360+(j%2?1:-1)*(u*58+240*(1-p)),j*360,354);
+        });
+        box(0,0,W,H,'#09060987');
+        txt('ТВОЯ МУЗЫКА',640,199+dy,37,L,900,'center');
+        txt(label,623,582+dy,sameYear?480:300,C,1110,'center');
+        star(1112,252,66+amp(0)*20,u,L);
+        txt('YMusic Customizer    /    '+dates,640,691,30,C,1050,'center');
+      } else if(i===1) {
+        fg=K;box(0,0,W,H,L);
+        for(let j=0;j<76;j++){
+          const h=(25+amp(j)*206)*ease(u-j*.008);
+          box(j*17,H-h,13,h,K);
+        }
+        const min=Math.round(report.ms/60000);
+        txt('Музыка звучала',53,173+dy,56,K);
+        txt(!min?'< 1':num(min),39,450,354,K,1190);
+        txt(!min?'минуты':words(min,'минуту','минуты','минут'),1198,540,72,K,600,'right');
+      } else if(i===2) {
+        box(0,0,W,H,P);fg=K;
+        txt(format(report.days),34,426+dy,330,K,590);
+        txt(words(report.days,'день','дня','дней')+' с музыкой',58,505+dy,59,K,590);
+        txt('Рекорд — '+report.longest+' '+words(report.longest,'день','дня','дней')+' подряд',59,639,32,K);
+        if(span>366) txt('Первые 366 дней',716,718,24,K);
+        const cols=Math.ceil(Math.sqrt(calendar.length)),size=501/cols;
+        calendar.forEach((on,j)=>{
+          if(j<calendar.length*ease(u/2.2)) circle(696+(j%cols+.5)*size,127+(Math.floor(j/cols)+.5)*size,size*(on?.37:.12),on?K:'#5e488d');
+        });
+      } else if(i===3) {
+        const order=artists.length===3?[1,0,2]:artists.map((_,j)=>j);
+        const w=W/(order.length||1);
+        if(!order.length) txt('Сколько раз звучала музыка',48,443,78);
+        order.forEach((id,j)=>pic(3+id,j*w,800*(1-ease((u-j*.13)/.95)),w-4,800));
+        fade(338,462);box(0,0,W,88,K);
+        order.forEach((id,j)=>{
+          txt('0'+(id+1),j*w+26,637,96,id===0?L:C);
+          txt(artists[id].name,j*w+26,706,49,C,w-46);
+        });
+        if(!order.length) txt(format(report.plays)+' запусков',48,600,80,L);
+      } else if(i===4) {
+        pic(artist?3:0,438,0,842,800);
+        const g=c.createLinearGradient(385,0,768,0);
+        g.addColorStop(0,K);g.addColorStop(1,'#100e1200');box(0,0,780,H,g);
+        txt(artist?'ЛЮБИМЫЙ АРТИСТ':'ЛЮБИМЫЙ ТРЕК',58,225,33,L);
+        txt(artist?.name || track.title,34,454,214,C,638);
+        const ms=artist?.ms || track.ms;
+        txt(minutes(ms)+' мин',58,557,62);
+        txt(Math.round(ms*100/report.ms)+'% времени с музыкой',58,623,30);
+        star(587,205,55,u*.45,L);
+      } else if(i===5) {
+        box(0,0,W,H,R);fg=K;
+        turn(831+p*120,393,u*1.35,()=>{
+          circle(0,0,270,K);
+          for(let r=100;r<270;r+=6){c.strokeStyle='#373135';c.beginPath();c.arc(0,0,r,.1,5.8);c.stroke();}
+          circle(0,0,95,C);star(0,44,29,0,R);circle(0,0,9,K);
+        });
+        pic(0,520-360*(1-p),144,496);
+        const title=track.title.split(' '),mid=Math.ceil(title.length/2);
+        txt('ТРЕК № 1',48,140,27,K);txt(track.artist,48,194,40,K,430);
+        txt(title.slice(0,mid).join(' '),42,317,78,K,449);
+        txt(title.slice(mid).join(' '),42,406,90,K,449);
+        txt(format(track.plays),41,615,172,K,441);
+        txt(words(track.plays,'прослушивание','прослушивания','прослушиваний'),49,666,33,K);
+      } else if(i===6) {
+        txt('Топ по времени',49,182+dy,94);
+        tracks.forEach((song,j)=>{
+          const x=53+j*399+(3-tracks.length)*199,y=232+590*(1-ease((u-.14*j)/.94));
+          pic(j,x,y,372);txt(song.title,x,y+423,36,C,371);txt(song.artist+'   /   '+song.plays,x,y+467,25,L,370);
+        });
+      } else if(i===7) {
+        pic(artists[1]?4:3,0,0,827,800);fade(500,300);
+        txt((artists[1] || artist)?.name || '',46,731,44,C,640);
+        box(745+550*(1-p),0,535,H,P);
+        txt('Открытия',790,225+dy,63,K,440);txt(num(report.newArtists),773,463,224,K,455);
+        txt('Впервые в истории',791,538,44,K,450);txt('Всего артистов — '+format(report.unique),793,610,31,K,445);
+      } else if(i===8) {
+        for(let j=0;j<48;j++){
+          const hue=(u*85+j*4+40*Math.sin(u*3+j*.13))%360;
+          box(j*27,0,28,H,'hsl('+hue+',89%,66%)');
+        }
+        box(0,0,W,H,'#11081a86');
+        txt('УМНАЯ ТЕМА',640,197,38,C,900,'center');
+        txt(num(report.smartChanges),629,495+dy,309,C,1160,'center');
+        txt('Смен палитры по обложке',640,592,61,C,1150,'center');
+        txt('Ручных правок — '+format(report.edits),640,697,30,C,1160,'center');
+      } else if(i===9) {
+        const name=report.plugin?'F_ckCensor':report.lyricsMs?'Тексты':'После полуночи';
+        const ms=report.plugin || report.lyricsMs || report.nightMs;
+        for(let j=0;j<9;j++) turn(640,400,-.19,()=>{
+          txt((name+'    ').repeat(4),-1100+(j%2?1:-1)*u*80,j*147-500,143,'#322b3c',4000);
+        });
+        box(0,210,W,380,L);txt(minutes(ms),41,490,245,K,678);
+        txt(report.plugin?'минут с':report.lyricsMs?'минут с текстом':'минут ночью',780,395,58,K,450);
+        txt(report.plugin?name:report.lyricsMs?'на экране':'00–06 ч',780,480,70,K,450);
+      } else if(i===10) {
+        const art=album?6:0;
+        pic(art,0,0,1280,800);box(0,0,W,H,'#260409cb');
+        turn(363,400,-.12+u*.034,()=>{box(-276,-276,552,552,C);pic(art,-267,-267,534);});
+        txt(album?'ЛЮБИМЫЙ АЛЬБОМ':'ВРЕМЯ С МУЗЫКОЙ',709,256,33,C);
+        txt(album?.title || (album?'Без названия':format(report.plays)),694,443+dy,162,C,529);
+        txt(album?album.artist:'запусков',707,528,56,C,510);
+        txt(minutes(album?.ms || report.ms)+' мин',709,628,37,L);
+      } else {
+        fg=K;box(0,0,W,H,C);
+        txt('Твой '+label,43,214+dy,149,K,894);star(1113,159,81,u,R);
+        [3,0,tracks[1]?1:3,album?6:0].forEach((id,j)=>pic(id,54+295*j,264+(1-ease((u-j*.087)/.7))*460,284));
+        [['МИНУТ',minutes(report.ms)],['АРТИСТ',artist?.name || '—'],['ТРЕК',track.title],['АЛЬБОМ',album?.title || '—']].forEach(([a,z],j)=>{
+          const x=54+295*j;txt(a,x,609,20,K);txt(z,x,660,36,K,271);
+        });
+        txt('YMusic Customizer   /   '+dates,54,754,24,K);
+      }
+      if(i===4) box(0,0,W,83,'#100e12a0');
+      if(i!==11 && i!==0){
+        txt('YMusic Customizer    /    '+label,52,55,23,fg);
+        for(let j=0;j<16;j++){const h=5+amp(j)*29;box(592+j*6,47-h/2,4,h,fg);}
+      }
+      txt((demo?'ДЕМО     ':'')+String(i+1).padStart(2,'0')+' / 12',1224,55,21,fg,250,'right');
+      if(i!==4 && i!==0 && u<.38 || i!==3 && i!==11 && u>4.62){
+        const q=u<.38?u:u-5;
+        turn(640,400,(q<0?i:i-1)%2?.11:-.11,()=>box(-750-Math.sign(q)*(q/.38)**2*1500,-520,1500,1040,[P,R,L][(q<0?i:i+2)%3]));
+      }
+    }
+
+    // One point per pixel per scene, derived on the GPU without a JS particle array.
+    function burst() {
+      const layer=document.createElement('canvas');
+      layer.width=W;layer.height=H;
+      const gl=layer.getContext('webgl2',{antialias:false,alpha:false,failIfMajorPerformanceCaveat:true});
+      if(!gl) throw Error('No hardware renderer');
+      const program=gl.createProgram();
+      function shader(type,body) {
+        const s=gl.createShader(type);
+        gl.shaderSource(s,'#version 300 es\nprecision highp float;\n'+body);
+        gl.compileShader(s);
+        gl.attachShader(program,s);gl.deleteShader(s);
+      }
+      shader(gl.VERTEX_SHADER,`
+        uniform sampler2D photo;
+        uniform float phase;
+        out vec4 color;
+        void main(){
+          ivec2 pixel=ivec2(gl_VertexID%1280,gl_VertexID/1280);
+          vec2 p=vec2(pixel)+.5-vec2(640.,400.);
+          uint id=uint(gl_VertexID)*747796405u+2891336453u;
+          id=((id>>((id>>28u)+4u))^id)*277803737u;
+          vec2 random=vec2(id>>16u,id&65535u)/65535.;
+          float a=random.x*6.283185;
+          vec2 drift=620.*random.y*random.y*vec2(cos(a),sin(a));
+          drift+=vec2(-.52*p.x-.66*p.y,-.85*p.y+115.*sin(p.x*.007));
+          gl_Position=vec4((p+phase*drift)/vec2(640.,-400.),0.,1.);
+          gl_PointSize=1.;
+          color=phase>.22 && gl_VertexID%19==0 ? vec4(.84,1.,.29,1.) : texelFetch(photo,pixel,0);
+        }`);
+      shader(gl.FRAGMENT_SHADER,'in vec4 color;out vec4 frag;void main(){frag=color;}');
+      gl.linkProgram(program);
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error('No particle shader');
+      gl.useProgram(program);
+      const phase=gl.getUniformLocation(program,'phase');
+      const frames=[19,21].map(time=>{
+        scene(time);
+        const tex=gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D,tex);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+        return tex;
+      });
+      return {
+        draw(t) {
+          if(gl.isContextLost()) throw Error('Lost context');
+          gl.clearColor(.06,.05,.06,1);gl.clear(gl.COLOR_BUFFER_BIT);
+          for(const j of t<20?[1,0]:[0,1]){
+            gl.bindTexture(gl.TEXTURE_2D,frames[j]);
+            gl.uniform1f(phase,(j?21-t:t-19)**3);
+            gl.drawArrays(gl.POINTS,0,W*H);
+          }
+          c.drawImage(layer,0,0);
+        },
+        dispose(){gl.getExtension('WEBGL_lose_context')?.loseContext();}
+      };
+    }
+    function dispose(){particles?.dispose();particles=null;}
+    function paint(t,bins){
+      levels=bins;
+      if(!motion || t<=19 || t>=21){dispose();scene(t);return;}
+      if(!failed) {
+        try{particles??=burst();particles.draw(t);return;}
+        catch{failed=true;dispose();}
+      }
+      // Reuse two small snapshots on devices without accelerated WebGL.
+      if(!particles) {
+        const w=384,h=240,n=w*h,layer=document.createElement('canvas');
+        layer.width=w;layer.height=h;
+        const ctx=layer.getContext('2d',{willReadFrequently:true});
+        const frames=[19,21].map(t=>{
+          scene(t);ctx.drawImage(canvas,0,0,w,h);
+          return new Uint32Array(ctx.getImageData(0,0,w,h).data.buffer);
+        });
+        const out=ctx.createImageData(w,h),pixels=new Uint32Array(out.data.buffer);
+        const dx=new Float32Array(n),dy=new Float32Array(n);
+        for(let j=0;j<n;j++){
+          const x=j%w-w/2,y=Math.floor(j/w)-h/2,r=((j*7919%997)/997)**2*180;
+          dx[j]=Math.cos(j)*r-.52*x-.66*y;
+          dy[j]=Math.sin(j)*r-.85*y+34*Math.sin(x*.023);
+        }
+        particles={dispose(){},draw(t){
+          pixels.fill(0xff120e10);
+          for(const i of t<20?[1,0]:[0,1]){
+            const z=(i?21-t:t-19)**3;
+            for(let j=0;j<n;j++){
+              const x=Math.round(j%w+z*dx[j]),y=Math.round(Math.floor(j/w)+z*dy[j]);
+              if(x>=0 && x<w && y>=0 && y<h) pixels[y*w+x]=z>.22 && j%19===0?0xff49ffd5:frames[i][j];
+            }
+          }
+          ctx.putImageData(out,0,0);c.drawImage(layer,0,0,W,H);
+        }};
+      }
+      particles.draw(t);
+    }
+    return {load,paint,dispose,poster(){
+      scene(59);
+      canvas.toBlob(b=>{if(b) download('YMusic-'+report.from+'-'+report.to+'.png',b,'image/png');});
+    }};
+  }
+
+  async function openRecap(report,demo,assets) {
+    const dialog=$('ymc-story'),canvas=$('ymc-film'),seek=$('ymc-story-timeline'),play=$('ymc-story-play');
+    const sound=$('ymc-story-sound'),mix=$('ymc-story-mix'),slots=$('ymc-story-slots'),status=$('ymc-story-info');
+    if(dialog.open || $('ymc-admin-notice').open) return;
+    const painter=recapPainter(canvas,report,demo);
+    $('ymc-story-help').textContent='Выберите аудиофайлы для частей по 20 секунд. Остальное заполнит встроенная музыка. Файлы не копируются и не отправляются на сервер.';
+    seek.value=0;
+    play.textContent='Смотреть';
+    const lifetime=new AbortController(),signal=lifetime.signal;
+    const on=(node,event,handler)=>node.addEventListener(event,handler,{signal});
+    let time=0,start=0,frame,last=-Infinity,running=false,interacted=false,ctx,analyser,master,background,buffer,bed;
+    let muted=currentMedia()?.paused===false || navigator.mediaSession?.playbackState==='playing';
+    const samples=new Uint8Array(128),levels=new Float32Array(76),files=[];
+    const dates=[report.from,report.to].map(s=>s.split('-').reverse().join('.')).join(' — ');
+    slots.replaceChildren();
+    mix.open=false;
+    dialog.showModal();
+    function clearBed(){bed?.stop();bed=null;}
+    function stopSound(){
+      clearBed();
+      for(const file of files) file?.audio.pause();
+    }
+    function volume(){
+      if(master) master.gain.setTargetAtTime(muted?0:.52,ctx.currentTime,.02);
+      sound.textContent=muted?'Включить звук':'Выключить звук';
+      sound.setAttribute('aria-pressed',String(!muted));
+    }
+    function syncAudio() {
+      if(!running || !ctx || muted) return;
+      let amount=0;
+      files.forEach((file,j)=>{
+        if(!file) return;
+        const {audio,gain}=file,local=time-j*20;
+        // Two seconds centered on each cut. Missing slots fade into the original bed.
+        const offset=Math.max(0,j?local+1:local);
+        const weight=Math.max(0,Math.min(1,j?(1+local)/2:1,j===2?60-time:(21-local)/2,
+          (audio.duration||0)-offset));
+        amount+=weight;
+        if(file.weight!==weight) gain.gain.setTargetAtTime(weight,ctx.currentTime,.03);
+        file.weight=weight;
+        if(!weight){audio.pause();return;}
+        if(audio.paused && !file.waiting) {
+          audio.currentTime=offset;
+          file.waiting=true;
+          audio.play().catch(()=>{if(!signal.aborted && running && audio.error) file.error();})
+            .finally(()=>{file.waiting=false;});
+        }
+      });
+      const backing=Math.max(0,1-amount);
+      if(background.gain.value!==backing) background.gain.setTargetAtTime(backing,ctx.currentTime,.04);
+      if(buffer && !bed && time<buffer.duration) {
+        bed=ctx.createBufferSource();bed.buffer=buffer;bed.connect(background);bed.start(0,time);
+      }
+    }
+    function releaseFile(j){
+      const file=files[j];
+      if(!file) return;
+      files[j]=null;
+      file.audio.onerror=null;file.audio.pause();file.audio.removeAttribute('src');file.audio.load();
+      file.source.disconnect();file.gain.disconnect();URL.revokeObjectURL(file.url);
+    }
+    function slot(track,j) {
+      const line=document.createElement('label'),input=document.createElement('input');
+      line.textContent=(j+1)+'. '+track.artist+' — '+track.title;
+      input.type='file';input.accept='audio/*';line.append(input);slots.append(line);
+      on(input,'change',()=>{
+        const file=input.files[0];
+        releaseFile(j);
+        if(!file) return;
+        const audio=new Audio();
+        localSounds.add(audio);
+        const source=ctx.createMediaElementSource(audio),gain=ctx.createGain();
+        source.connect(gain);gain.connect(analyser);
+        const url=URL.createObjectURL(file);
+        const error=()=>{line.firstChild.textContent='Файл не читается. Выберите другой для «'+track.title+'»';releaseFile(j);};
+        files[j]={audio,source,gain,url,error};
+        audio.onerror=error;audio.src=url;
+      });
+    }
+    function redraw(){
+      if(signal.aborted) return;
+      if(analyser && !muted) {
+        analyser.getByteFrequencyData(samples);
+        for(let j=0;j<levels.length;j++) levels[j]=samples[j]/255;
+      }
+      painter.paint(time,muted || !analyser?[]:levels);
+      seek.value=time;
+      const name=(demo?'Демо · ':'')+dates+'  ·  '+Math.min(12,Math.floor(time/5)+1)+' / 12';
+      if(status.textContent!==name) status.textContent=name;
+    }
+    function pause(){
+      running=false;cancelAnimationFrame(frame);stopSound();
+      play.textContent=time>=60?'Сначала':'Смотреть';
+    }
+    function tick(now) {
+      if(!running) return;
+      time=Math.min(60,Math.max(0,(now-start)/1000));
+      if(now-last>=1000/32 || time===60){
+        last=now;syncAudio();redraw();
+      }
+      if(time>=60) pause();
+      else frame=requestAnimationFrame(tick);
+    }
+    function resume(){
+      if(running || signal.aborted || document.hidden) return;
+      if(time>=60) time=0;
+      if(!muted) ctx?.resume().catch(()=>{muted=true;volume();});
+      running=true;play.textContent='Пауза';start=performance.now()-time*1000;
+      tick(performance.now());
+    }
+    function jump(t){
+      stopSound();time=Math.min(60,Math.max(0,t));start=performance.now()-time*1000;
+      if(time===60 || !running) pause();
+      redraw();
+    }
+    function close(){
+      lifetime.abort();pause();files.forEach((_,j)=>releaseFile(j));
+      ctx?.close().catch(()=>{});painter.dispose();slots.replaceChildren();
+      canvas.width=canvas.width;status.textContent='';
+    }
+    on(dialog,'close',close);
+    on(dialog,'click',()=>{interacted=true;});
+    on(seek,'input',()=>{interacted=true;});
+    on(window,'pagehide',()=>dialog.close());
+    on(document,'visibilitychange',()=>{if(document.hidden) pause();});
+    on($('ymc-story-close'),'click',()=>dialog.close());
+    on(play,'click',()=>running?pause():resume());
+    on($('ymc-story-back'),'click',()=>jump((Math.floor(time/5)-1)*5+.6));
+    on($('ymc-story-next'),'click',()=>jump((Math.floor(time/5)+1)*5+.6));
+    on($('ymc-story-save'),'click',()=>{pause();painter.poster();redraw();});
+    on(seek,'input',()=>jump(Number(seek.value)));
+    on(mix,'toggle',()=>{if(mix.open) pause();});
+    on(sound,'click',()=>{
+      muted=!muted;
+      if(muted) stopSound();else ctx?.resume().catch(()=>{muted=true;volume();});
+      volume();
+    });
+    on(dialog,'keydown',e=>{
+      if(e.target===seek || e.target.tagName==='INPUT') return;
+      if(e.key==='ArrowRight' || e.key==='ArrowLeft'){
+        e.preventDefault();$('ymc-story-'+(e.key==='ArrowRight'?'next':'back')).click();
+      }
+    });
+    volume();redraw();
+    painter.load(assets.images,()=>{if(!running) redraw();});
+    try {
+      ctx=new AudioContext();
+      analyser=ctx.createAnalyser();analyser.fftSize=256;
+      master=ctx.createGain();background=ctx.createGain();
+      background.connect(analyser);analyser.connect(master);master.connect(ctx.destination);
+      volume();report.tracks.forEach(slot);
+      if(assets.audio) buffer=await ctx.decodeAudioData(Uint8Array.from(atob(assets.audio),s=>s.charCodeAt(0)).buffer);
+    } catch {
+      if(!signal.aborted) $('ymc-story-help').textContent='Встроенный фон недоступен. Можно выбрать свои файлы.';
+    }
+    if(!signal.aborted && !interacted && !mix.open && !reducedMotion()) resume();
+  }
+
+  function setupRecap() {
+    const control=$('ymc-recap-enabled'),status=$('ymc-recap-status');
+    const message=text=>setText(status,text);
+    const buttons=[...shadow.querySelectorAll('[data-recap]')];
+    $('ymc-story-demo').onclick=async()=>{
+      const assets=await discordBridge?.recap?.('story-assets',true).catch(()=>null);
+      await openRecap(recapExample(),true,assets || {});
+    };
+    if (!discordBridge?.recap) {
+      message('Для статистики нужен загрузчик Customizer 0.15.10 или новее.');
+      return;
+    }
+    const request=(action,data)=>discordBridge.recap(action,data);
+    function uuid() {
+      if (crypto.randomUUID) return crypto.randomUUID();
+      // Some custom application schemes expose only getRandomValues.
+      const bytes=crypto.getRandomValues(new Uint8Array(16));
+      bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+      return Array.from(bytes,(v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('');
+    }
+    const pending=new Map();
+    let token,enabled=false,saving,editorTimer,previousEdit=0,active,cache;
+    let textVisible=false;
+    function write(row) {
+      pending.set(row.id,row);
+      if (pending.size>=16) flush();
+      if (pending.size>128) {
+        pending.delete(pending.keys().next().value);
+        message('Не удалось сохранить часть статистики. Проверьте место на диске.');
+      }
+    }
+    async function flush() {
+      if (!enabled || !pending.size) return;
+      const entries=[...pending.values()].slice(0,32).map(row=>({...row}));
+      for(const entry of entries) pending.delete(entry.id);
+      const ticket=token;
+      const task=request('append',{token,rows:entries});
+      saving=task;
+      try {
+        const result=await task;
+        if(token!==ticket) return;
+        if(result?.token) state(result);
+        else if(!result?.ok) throw Error();
+      } catch {
+        if (ticket!==token) return;
+        for(const entry of entries) if(!pending.has(entry.id)) pending.set(entry.id,entry);
+        message('Не удалось записать статистику. Повторю при следующем сохранении.');
+      } finally {if(saving===task) saving=null;}
+    }
+    const tracker=recapTracker(uuid,write,flush);
+    const clean=(s,n=240)=>typeof s==='string'?s.replace(/[\x00-\x1f]/g,' ').trim().slice(0,n):'';
+    const id=v=>typeof v==='number'||typeof v==='string'?clean(String(v),40):'';
+    function readTrack(media) {
+      const player=document.querySelector(SELECTOR.player) || activeHero;
+      const t=discordTrack(player);
+      if(!t.title) return null;
+      const entity=discordModelTrack(player,t.title).entity;
+      const album=entity?.albums?.[0];
+      const artists=[];
+      for(const person of Array.from(entity?.artists||[]).slice(0,20)) {
+        const name=clean(person?.name,120);
+        if(name) artists.push({name,id:id(person.id),art:recapArt(person.cover?.uri,person.coverUri,person.ogImage),country:clean(person.country?.name || person.country,80),
+          listeners:Number.isSafeInteger(person.monthlyListeners) && person.monthlyListeners>=0 ? person.monthlyListeners : -1});
+      }
+      const year=Number(album?.year || entity?.year);
+      const title=clean(t.title),artist=clean(t.artist || artists.map(a=>a.name).join(', '));
+      if(!title) return null;
+      const meta={title,artist,artists,art:recapArt(entity?.coverUri,entity?.cover?.uri,t.cover,album?.coverUri),
+        albumArt:recapArt(album?.coverUri,album?.cover?.uri),trackId:id(t.trackId),albumId:id(t.albumId),album:clean(t.album),
+        genre:clean(album?.genre || entity?.genre,80),year:Number.isInteger(year) && year>0 && year<=9999 ? year : 0};
+      const recording=t.recording;
+      if(recording && !meta.trackId) meta.trackId=id(recording.id);
+      const source=recording ? (recording.restored?'restored':'replacement') :
+        entity?.isLocal || entity?.isUgc || media.currentSrc?.startsWith('file:') ? 'local':'native';
+      return {key:meta.trackId || JSON.stringify([title,artist,meta.album]),source,meta,
+        button:player?.querySelector('[data-test-id="LIKE_BUTTON"]')};
+    }
+    function onAudio({type:event,target:media}) {
+      if(!enabled || localSounds.has(media)) return;
+      const now=Date.now();
+      const offset=-new Date(now).getTimezoneOffset();
+      if(now+offset*60000<Date.UTC(2027,0,1)) return;
+      if (media!==active) {
+        if(event!=='playing' && (event!=='timeupdate' || media.paused || active && !active.paused && !active.ended)) return;
+        active=media;
+        cache=null;
+      }
+      const metadata=navigator.mediaSession?.metadata;
+      const stop=['ended','emptied','pause'].includes(event);
+      if(!cache || !stop && (cache.title!==metadata?.title || cache.artist!==metadata?.artist ||
+          cache.album!==metadata?.album || cache.src!==media.currentSrc || event==='playing' || now>=cache.until)) {
+        let track;
+        try { track=readTrack(media); } catch { return; }
+        cache={track,title:metadata?.title,artist:metadata?.artist,album:metadata?.album,src:media.currentSrc,
+          until:now+(!track || !track.meta.trackId || event==='playing'?1500:10000)};
+      }
+      const track=cache.track;
+      if(track) {
+        const pressed=track.button?.getAttribute('aria-pressed');
+        track.liked=pressed==null?null:pressed==='true';
+      }
+      const style=isStyled();
+      tracker.sample({event,media,track,now,tick:performance.now(),offset,
+        pos:Math.round(media.currentTime*1000),rate:media.playbackRate,seeking:media.seeking,paused:media.paused,
+        duration:Number.isFinite(media.duration)?Math.min(86400000,Math.round(media.duration*1000)):0,
+        lyrics:!document.hidden && textVisible,
+        theme:style?clean(theme.name,100)||'Своя тема':'Оригинал',
+        color:style && theme.smartTheme && smartDestination?.accent || ''});
+      if(event==='emptied' || event==='ended') {active=null;cache=null;}
+      else if(event==='pause' && track) track.button=null;
+    }
+    function listen(media,add=enabled) {
+      if (!add && media===active) {active=cache=null;tracker.reset();}
+      for(const event of recapEvents) media[add?'addEventListener':'removeEventListener'](event,onAudio);
+    }
+    function state(result) {
+      if(!result?.token) {message(result?.error || 'Статистика недоступна.');return;}
+      if(token!==result.token) {
+        pending.clear();tracker.reset();active=cache=null;
+        token=result.token;enabled=result.enabled;
+        for(const media of rememberedMedia()) listen(media);
+      }
+      control.checked=enabled;
+      message(enabled?'Учёт включён. Данные хранятся только на этом устройстве.':'Учёт выключен.');
+    }
+    const localDay=new Date();
+    localDay.setMinutes(localDay.getMinutes()-localDay.getTimezoneOffset());
+    const today=localDay.toISOString().slice(0,10);
+    const from=$('ymc-recap-from'),to=$('ymc-recap-to');
+    from.value=today<'2027'?'2027-01-01':today.slice(0,4)+'-01-01';
+    to.value=today<'2027'?'2027-01-01':today;
+    async function run(action,period) {
+      const data=action==='toggle'?control.checked:period || {from:from.value,to:to.value};
+      if((action==='story' || action==='report') && (!data.from || !data.to || data.from<'2027-01-01' || data.from>data.to)) {
+        message('Выберите период с 1 января 2027 года.');return;
+      }
+      control.disabled=true;
+      for(const button of buttons) button.disabled=true;
+      try {
+        await flush();
+        if(saving) await saving;
+        if(action==='story') message('Собираю итоги…');
+        const result=await request(action,data);
+        if(result?.error) {message(result.error);return;}
+        if(result?.cancelled) {message('Операция отменена.');return;}
+        if(action==='story') {
+          if(!result?.story?.ms){message('В этом периоде пока нет прослушиваний. Выберите другие даты или посмотрите пример.');return;}
+          message('Итоги готовы.');
+          await openRecap(result.story,false,await request('story-assets'));
+          return;
+        }
+        if(result?.token) state(result);
+        else message(action==='import'?'Добавлено или обновлено записей: '+result.added:'Файл сохранён.');
+      } catch {message('Не удалось связаться с локальной базой.');}
+      finally {
+        control.checked=enabled;
+        for(const button of buttons) button.disabled=!token;
+        control.disabled=!token;
+      }
+    }
+    recap={listen,lyrics(visible){textVisible=visible;},
+      yearToDate(){
+        const day=new Date();
+        day.setMinutes(day.getMinutes()-day.getTimezoneOffset());
+        const to=day.toISOString().slice(0,10);
+        return run('story',{from:to.slice(0,4)+'-01-01',to});
+      },
+      smartChange() {
+        const now=new Date();
+        if(!enabled || now.getFullYear()<2027) return;
+        write({kind:'smart',id:uuid(),at:now.getTime(),offset:-now.getTimezoneOffset(),ms:0});
+        clearTimeout(editorTimer);editorTimer=setTimeout(flush,3000);
+      },
+      playlistAdded(count) {
+        const now=new Date();
+        if(!enabled || now.getFullYear()<2027 || !Number.isInteger(count) || count<1 || count>10000) return;
+        write({kind:'addition',id:uuid(),at:now.getTime(),offset:-now.getTimezoneOffset(),ms:0,count});
+        clearTimeout(editorTimer);editorTimer=setTimeout(flush,3000);
+      },
+      observePlaylist(input,body,response) {
+        if(!enabled) return;
+        try {
+          const url=new URL(input?.url ?? input,location.href);
+          if(!/(^|\.)yandex\.(ru|net|com)$/i.test(url.hostname) || !/\/playlists\/\d+\/change-relative\/?$/.test(url.pathname)) return;
+          // Only the number of successful inserts is retained. Never clone
+          // the response, serialize playlists or retain request credentials.
+          const raw=typeof body==='string' && body.length<=500000 ?
+            (body.startsWith('{')?JSON.parse(body).diff:new URLSearchParams(body).get('diff')):body.get?.('diff');
+          const changes=typeof raw==='string'?JSON.parse(raw):raw;
+          if(!Array.isArray(changes)) return;
+          const count=changes.reduce((n,op)=>n+(op?.op==='insert' && Array.isArray(op.tracks)?op.tracks.length:0),0);
+          if(count) response.then(result=>{if(result.ok) recap.playlistAdded(count);},()=>{});
+        } catch {}
+      },
+      edit(){
+      if(!enabled) return;
+      const now=new Date();
+      if(now.getFullYear()<2027 || now.getTime()-previousEdit<850) return;
+      previousEdit=now.getTime();
+      write({kind:'edit',id:uuid(),at:previousEdit,offset:-now.getTimezoneOffset(),ms:0});
+      clearTimeout(editorTimer);editorTimer=setTimeout(flush,3000);
+    }};
+    window.addEventListener('pagehide',()=>{flush();tracker.reset();active=cache=null;});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden) flush();});
+    control.onchange=()=>run('toggle');
+    for(const button of buttons) button.onclick=()=>run(button.dataset.recap);
+    run('status');
+  }
+
+  function setupAdminNotice() {
+    if(!discordBridge?.adminNotice) return;
+    const dialog=$('ymc-admin-notice'),close=$('ymc-admin-close'),notes=$('ymc-whats-new');
+    const storageKey='ymc:admin-notices:seen';
+    let message,visibleAt,remaining,clock,loading=false;
+    function seen() {
+      try {
+        const items=JSON.parse(localStorage.getItem(storageKey)||'[]');
+        if(Array.isArray(items)) return items;
+      } catch {}
+      return [];
+    }
+    function tick() {
+      clearTimeout(clock);
+      const now=performance.now();
+      if(visibleAt!=null) remaining=Math.max(0,remaining-(now-visibleAt));
+      visibleAt=document.hidden?null:now;
+      close.disabled=remaining>0;
+      setText(close,remaining>0?'Закрыть через '+Math.ceil(remaining/1000)+' с':'Закрыть');
+      if(remaining && !document.hidden) clock=setTimeout(tick,remaining%1000 || 1000);
+      else if(!remaining && !document.hidden) close.focus({preventScroll:true});
+    }
+    function show() {
+      if(!message || document.hidden || notes.open || dialog.open || message.expires<=Date.now() || seen().includes(message.id)) return;
+      setText($('ymc-admin-title'),message.title);
+      setText($('ymc-admin-body'),message.body);
+      remaining=5000;
+      visibleAt=null;
+      close.disabled=true;
+      dialog.showModal();
+      tick();
+    }
+    function dismiss() {
+      if(remaining>0 || !dialog.open) return;
+      try {localStorage.setItem(storageKey,JSON.stringify([...seen().slice(-127),message.id]));} catch {}
+      dialog.close();
+      message=null;
+    }
+    dialog.addEventListener('cancel',e=>{e.preventDefault();dismiss();});
+    close.onclick=dismiss;
+    notes.addEventListener('close',show);
+    document.addEventListener('visibilitychange',()=>dialog.open?tick():show());
+    async function check() {
+      if(loading || dialog.open) return;
+      loading=true;
+      try {message=await discordBridge.adminNotice();show();} catch {}
+      finally {loading=false;}
+    }
+    setTimeout(check,2500);
+    setInterval(check,30*60*1000);
+  }
+
   function setupUpdates() {
     if (!discordBridge?.checkUpdate || !discordBridge?.installUpdate) return;
     const trigger = $('ymc-update-summary'), label = $('ymc-update-label'), card = $('ymc-update-card');
     const check = $('ymc-update-check'), install = $('ymc-update-install');
+    if(discordBridge.localTools) {
+      trigger.addEventListener('click',async()=>{
+        if(!card.hidden || $('ymc-local-tools')) return;
+        if(!await discordBridge.localTools('available').catch(()=>false) || $('ymc-local-tools')) return;
+        const button=document.createElement('button');
+        button.id='ymc-local-tools';button.className='btn';button.type='button';
+        button.textContent='Управление';
+        check.parentElement.append(button);
+        button.onclick=async event=>{
+          if(!event.isTrusted || button.disabled) return;
+          button.disabled=true;
+          try {
+            const result=await discordBridge.localTools('open');
+            if(result==='story') {
+              const info=$('ymc-recap-status');
+              if(recap) await recap.yearToDate();
+              if(!info || !recap || info.textContent!=='Итоги готовы.') setText(status,info?.textContent || 'Статистика недоступна.');
+            } else if(!result) setText(status,'Локальный модуль недоступен.');
+          } catch {setText(status,'Не удалось открыть локальный модуль.');}
+          finally {button.disabled=false;}
+        };
+      });
+    }
     const status = $('ymc-update-status'), notes = $('ymc-update-notes'), toast = $('ymc-update-toast');
     let latest = '', dismissed, swipe;
     try { dismissed = localStorage.getItem(UPDATE_DISMISSED_KEY); } catch {}
@@ -14203,6 +15121,8 @@
     syncLyricTools(activeHero,true,track);
     if (regular) syncLyricTools(regular,false,fullscreenTrack(null,discordTrack(regular)),true);
     const lyricRoot=stageLyrics || (waveLyrics?.hasAttribute('data-visible') ? waveLyrics : null);
+    recap?.lyrics(Boolean(lyricRoot && !lyricRoot.hasAttribute('data-ymc-lyrics-notice') &&
+      !lyricRoot.hasAttribute('data-ymc-lyrics-exiting')));
     if (lyricRoot?.hasAttribute('data-ymc-lyrics-exiting') || lyricRoot && lyricRoot===stage && !fullscreenTextOpen(stage)) {
       cancelAnimationFrame(lyricFrame);
       lyricFrame=undefined;
@@ -14351,6 +15271,12 @@
     }, true);
 
     document.addEventListener('keydown', e => {
+      if ($('ymc-story').open && !$('ymc-admin-notice').open) return;
+      if ($('ymc-admin-notice').open) {
+        if(e.key==='Escape') {e.preventDefault();$('ymc-admin-close').click();}
+        e.stopPropagation();
+        return;
+      }
       if (e.isTrusted && spectrumContext?.state === 'suspended' && spectrumFrame !== undefined) {
         spectrumContext.resume().catch(() => {});
       }
@@ -14890,6 +15816,8 @@
       refresh();
     });
     setupUpdates();
+    setupRecap();
+    setupAdminNotice();
     let mountFrame;
     const scheduleMounts = () => {
       if (document.hidden || mountFrame !== undefined || editorRefresh!==undefined) return;

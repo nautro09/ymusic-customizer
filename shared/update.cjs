@@ -7,7 +7,8 @@ const path = require('node:path');
 const { promisify } = require('node:util');
 
 const run = promisify(execFile);
-const VERSION = '0.15.8';
+const VERSION = '0.15.10';
+const attachRecap = /* YMC_RECAP */ null;
 const attachPlugins = /* YMC_PLUGINS */ null;
 const localCatalog = /* YMC_LOCAL_CATALOG */ null;
 const pluginKey = /* YMC_PLUGIN_KEY */ null;
@@ -104,9 +105,58 @@ function powershell(script, args, extraEnv = {}) {
     { windowsHide: true, timeout: 180000, env: { ...process.env, ...extraEnv } });
 }
 
+// The optional macOS companion lives outside the application and the profile.
+// No command, arguments, credentials or message text come from the WebView.
+function attachCompanion(app, ipcMain, trusted) {
+  if (process.platform !== 'darwin') return;
+  const folder=path.join(app.getPath('appData'),'YMusic Customizer','Owner');
+  const executable=path.join(folder,'Console');
+  let active=false;
+  async function available() {
+    const [dir,file,sig]=await Promise.all([folder,executable,executable+'.sig'].map(p=>fs.lstat(p)));
+    if(!dir.isDirectory() || !file.isFile() || !sig.isFile() || file.size>8*1024*1024 || sig.size>1024 ||
+       [dir,file,sig].some(s=>s.uid!==process.getuid() || (s.mode & 0o077))) return false;
+    const digest=createHash('sha256').update(await fs.readFile(executable)).digest('hex');
+    return verify('sha256',Buffer.from('ymc-local-console-v1:'+digest),KEY,await fs.readFile(executable+'.sig'));
+  }
+  ipcMain.handle('ymc:local-tools',async(event,action)=>{
+    if(!trusted(event) || active || !['available','open'].includes(action)) return false;
+    active=true;
+    try {
+      if(!await available()) return false;
+      if(action==='available') return true;
+      if(!event.sender.isFocused()) return false;
+      const {stdout}=await run(executable,[],{cwd:folder,maxBuffer:4096,
+        env:{HOME:app.getPath('home'),PATH:'/usr/bin:/bin',TMPDIR:app.getPath('temp')}});
+      if(!trusted(event)) return false;
+      return stdout.trim()==='story'?'story':'closed';
+    } catch {return false;}
+    finally {active=false;}
+  });
+}
+
 function attachUpdater(app, ipcMain, trusted) {
   const packageName = PACKAGE[process.platform];
   if (!packageName) return;
+  attachCompanion(app, ipcMain, trusted);
+  attachRecap?.(app, ipcMain, trusted);
+  let nextCheck=0;
+  ipcMain.handle('ymc:admin-notice',async event=>{
+    if(!trusted(event) || localCatalog || Date.now()<nextCheck) return null;
+    nextCheck=Date.now()+29*60*1000;
+    try {
+      const bytes=await download('https://raw.githubusercontent.com/nautro09/ymusic-customizer/main/notices/current.json',16384);
+      const envelope=JSON.parse(bytes.toString('utf8'));
+      if (!envelope || typeof envelope.payload!=='string' || typeof envelope.signature!=='string' ||
+          !verify('sha256',Buffer.from(envelope.payload),KEY,Buffer.from(envelope.signature,'base64'))) return null;
+      const {type,id,title,body,expires}=JSON.parse(envelope.payload);
+      if(type!=='ymc-admin-v1' || typeof id!=='string' || !/^[a-z0-9-]{1,64}$/i.test(id) ||
+          !Number.isSafeInteger(expires) || expires<=Date.now() ||
+          typeof title!=='string' || !title.trim() || title.length>100 ||
+          typeof body!=='string' || !body.trim() || body.length>2000) return null;
+      return {id,title,body,expires};
+    } catch {return null;}
+  });
   attachMornye?.(app, ipcMain, trusted);
   attachPlugins?.(app, ipcMain, trusted, { key: pluginKey || KEY, local: localCatalog, download, releases: RELEASES });
   if (localCatalog) {

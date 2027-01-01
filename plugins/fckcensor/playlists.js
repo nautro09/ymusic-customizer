@@ -68,7 +68,9 @@
                 const ids=(op.tracks || []).map(idOf);
                 if (needsLocal) {
                     if (!restore() || ids.some(id=>!local(id) || !database.replacements[id])) throw Error('Запись недоступна');
-                    saveList(key,[...new Set([...ids,...saved])]);
+                    const merged=[...new Set([...ids,...saved])];
+                    saveList(key,merged);
+                    host.playlistAdded?.(merged.length-saved.length);
                     return ok;
                 }
                 op.at=Math.max(0,op.at-count);

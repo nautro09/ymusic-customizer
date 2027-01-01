@@ -75,6 +75,8 @@ function Edit-UpdateLoader([string]$Text, [string]$Updater = '', [switch]$Preloa
         $anchor = '    getState: () => ipcRenderer.invoke("ymmods:get"),'
         $block = @'
     // BEGIN YMC_UPDATE
+    recap: (action, data) => ipcRenderer.invoke('ymc:recap', action, data),
+    adminNotice: () => ipcRenderer.invoke('ymc:admin-notice'),
     checkUpdate: () => ipcRenderer.invoke("ymc:update:check"),
     installUpdate: () => ipcRenderer.invoke("ymc:update:install"),
     plugin: (action, id) => ipcRenderer.invoke('ymc:plugin', action, id),
