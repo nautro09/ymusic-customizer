@@ -18,7 +18,7 @@ await page.exposeFunction('saveTestRows',rows=>{
 });
 await page.route(/^https?:/,r=>r.abort());
 await page.addInitScript(token=>{
- localStorage.setItem('ymc:last-version','0.15.10');
+ localStorage.setItem('ymc:last-version','0.15.11');
  window.ymcMac={recap:(action,data)=>action==='append'?saveTestRows(data.rows):Promise.resolve({enabled:true,token})};
  window.bench={calls:0,sum:0,max:0};
 },token);

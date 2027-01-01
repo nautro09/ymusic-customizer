@@ -1,5 +1,5 @@
 /*
- * YMusic Customizer v0.15.10 for Windows and macOS. MIT.
+ * YMusic Customizer v0.15.11 for Windows and macOS. MIT.
  * Copyright (c) 2026 YMusic Customizer contributors.
  * See licenses/Next-Music-Client-MIT.txt for the scaling tokens.
  */
@@ -11,7 +11,7 @@
   const mac = Boolean(window.ymcMac) || /Mac/i.test(window.navigator?.platform ?? '');
   const discordBridge = window.ymcMac ?? window.ymMods;
   const shortcut = mac ? '⌘⇧Y' : 'Ctrl+Shift+Y';
-  const version = '0.15.10';
+  const version = '0.15.11';
   const discordName = 'Я. Музыка · nautro';
   const LEGACY_KEY = 'ymc:theme:v1';
   const KEY = 'ymc:theme:v2';
@@ -8214,17 +8214,26 @@
       border:1px solid var(--border,#8887);border-radius:22px;padding:24px;color:var(--fg,#f8f6ff);background:var(--bg,#21182e);
       box-shadow:0 20px 80px #0006;}
     #ymc-story{margin:auto;pointer-events:auto;background:#100e12;color:#fff5df;border:1px solid #ffffff28;
-      width:min(1180px,96vw,calc(151dvh - 185px));min-width:min(460px,93vw);max-width:96vw;max-height:96dvh;
+      width:min(1180px,96vw,calc(151dvh - 209px));min-width:min(460px,93vw);max-width:96vw;max-height:96dvh;
       border-radius:18px;padding:0;overflow:auto;box-sizing:border-box;box-shadow:0 22px 100px #0009}
     #ymc-story::backdrop{background:#070609dc}
-    #ymc-film{width:100%;height:auto;display:block}
+    #ymc-story-card{width:100%;height:auto;display:block;touch-action:pan-y pinch-zoom;cursor:grab;user-select:none}
+    #ymc-story-card:active{cursor:grabbing}
+    #ymc-story{overscroll-behavior:contain}
     #ymc-story footer{padding:10px 18px 14px}
     #ymc-story .buttons{align-items:center;margin:5px 0;gap:6px}
     #ymc-story .btn{font:600 13px Arial;color:#fff5df;background:#2d2930;border:0;border-radius:12px;padding:9px 13px}
     #ymc-story .btn:hover{background:#514a55}
-    #ymc-story #ymc-story-play{background:#d5ff49;color:#100e12;min-width:92px}
+    #ymc-story #ymc-story-next:not(:disabled){background:#d5ff49;color:#100e12}
+    #ymc-story .btn:disabled{opacity:.38;cursor:default}
+    #ymc-story #ymc-story-back,#ymc-story #ymc-story-next{font:600 20px/1 Arial;padding:8px 16px}
+    #ymc-story button:focus-visible{outline:2px solid #d5ff49;outline-offset:2px}
     #ymc-story-info{margin-right:auto;font:500 13px Arial}
-    #ymc-story-timeline{display:block;width:100%;margin:0 0 9px;accent-color:#d5ff49;cursor:pointer}
+    #ymc-story-nav{display:flex;gap:5px;align-items:center}
+    #ymc-story-nav button{display:block;flex:1;height:23px;padding:0;border:0;background:transparent;cursor:pointer}
+    #ymc-story-nav button::after{content:'';display:block;height:4px;border-radius:5px;background:#ffffff42;transition:background .16s}
+    #ymc-story-nav button:hover::after{background:#fff5df}
+    #ymc-story-nav button[aria-current=true]::after{background:#d5ff49}
     #ymc-story details{margin-top:9px;font:14px Arial;color:#e4dfd7}
     #ymc-story summary{cursor:pointer}
     #ymc-story-slots{display:grid;gap:10px;padding:8px 0;overflow-wrap:anywhere}
@@ -9106,16 +9115,15 @@
       <button id="ymc-update-toast-open" class="btn primary" type="button">Посмотреть обновление</button>
     </div>
     <dialog id="ymc-story" aria-label="Музыкальные итоги">
-      <canvas id="ymc-film" width="1280" height="800" aria-label="Итоги прослушиваний"></canvas>
+      <canvas id="ymc-story-card" width="1280" height="800" aria-label="Итоги прослушиваний"></canvas>
       <footer>
-        <input type="range" min="0" max="60" step="0.1" id="ymc-story-timeline" aria-label="Позиция в секундах">
+        <nav id="ymc-story-nav" aria-label="Карточки итогов"></nav>
         <div class="buttons">
-          <button class="btn" id="ymc-story-back" aria-label="Предыдущая сцена">←</button>
-          <button class="btn" id="ymc-story-play" autofocus>Смотреть</button>
-          <button class="btn" id="ymc-story-next" aria-label="Следующая сцена">→</button>
-          <span id="ymc-story-info"></span>
+          <button class="btn" id="ymc-story-back" aria-label="Предыдущая карточка">←</button>
+          <button class="btn" id="ymc-story-next" aria-label="Следующая карточка">→</button>
+          <span id="ymc-story-info" aria-live="polite"></span>
           <button class="btn" id="ymc-story-sound">Звук</button>
-          <button class="btn" id="ymc-story-save">Сохранить карточку</button>
+          <button class="btn" id="ymc-story-save" title="Сохранить итоговую карточку в PNG">Сохранить итог</button>
           <button class="btn" id="ymc-story-close">Закрыть</button>
         </div>
         <details id="ymc-story-mix"><summary>Музыка из моего топа</summary>
@@ -10413,6 +10421,10 @@
       'JSON сохраняет параметры оформления, CSS выгружает правила. Импорт JSON применяет сохранённые параметры. Кнопка «Сбросить» здесь возвращает все параметры оформления и убирает активный фон.']
   ];
   const RELEASES = [
+    { version:'0.15.11', notes:[
+      'Итоги теперь можно листать как карточки. Проведите по экрану, потяните мышью или нажмите стрелку. Музыка играет независимо от перелистывания.',
+      'Портреты и обложки загружаются и для прошлых прослушиваний с ID. Длинные имена и названия помещаются целиком. Число минут и подпись выровнены по центру.'
+    ], steps:['ymc-recap'] },
     { version:'0.15.10', notes:[
       'С 1 января 2027 года включён локальный учёт прослушиваний. Его можно отключить и удалить историю.',
       'В разделе «Плеер → Статистика прослушиваний» появились анимированные итоги за выбранные даты. Можно посмотреть пример и сохранить финальную карточку.',
@@ -11111,7 +11123,7 @@
   function recapArt(...values) {
     for (const value of values) {
       if(typeof value!=='string') continue;
-      const match=value.match(/^(?:https?:\/\/|\/\/)?avatars\.yandex\.net\/(get-(?:music-(?:content|artist|user-playlist)|ymusic-content)\/[\w-]+\/[\w.-]+)(?:\/[^/]*)?$/i);
+      const match=value.match(/^(?:https?:\/\/|\/\/)?avatars\.(?:mds\.)?yandex\.(?:net|ru)\/(get-(?:music-(?:content|artist|user-playlist)|ymusic-content)\/[\w-]+\/[\w.-]+)(?:\/[^/]*)?$/i);
       if(match && match[1].length<=180 && match[1].startsWith('get-')) return match[1];
     }
   }
@@ -11144,29 +11156,99 @@
     const K='#100e12',C='#fff5df',R='#ff482d',L='#d5ff49',P='#b29aff',pi=Math.PI;
     const ease=x=>1-(1-Math.max(0,Math.min(1,x)))**4;
     let levels=[],particles,failed=false;
-    function load(images64,redraw) {
-      items.forEach((item,j)=>{
+    async function load(images64,redraw,signal) {
+      const demoArt=[
+        'https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/10/73/3b/10733baf-053a-8a7c-62f3-643cc5a7d495/cover.jpg/600x600bb.jpg',
+        '19035207/aab9e55a.a.25511786-8','2397565/a81cdd12.a.10882562-1',
+        'https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages116/v4/55/43/ae/5543ae8f-fa61-31ab-f3b4-5f03df00cdae/1bd1efc2-f665-41d0-a82e-28c583f8086f_file_cropped.png/600x600bb.jpg',
+        '16464214/19530d9c.p.4439056','18172800/a50711f1.p.4480055'
+      ];
+      await Promise.allSettled(items.map(async(item,j)=>{
         if(!item || demo && j===6) return;
-        const key=item.art || item.fallback;
-        const src=demo ? images64?.[j] && 'data:image/jpeg;base64,'+images64[j] :
-          key && /^get-(?:music-(?:content|artist|user-playlist)|ymusic-content)\/[\w-]+\/[\w.-]+$/.test(key) &&
-          'https://avatars.yandex.net/'+key+'/600x600';
-        if(!src) return;
+        let src;
+        if(demo) {
+          const art=demoArt[j];
+          src=images64?.[j]?'data:image/jpeg;base64,'+images64[j]:
+            art.startsWith('https:')?art:'https://avatars.yandex.net/get-music-content/'+art+'/600x600';
+        } else if(report.ticket) {
+          src=await discordBridge.recap('story-art',{ticket:report.ticket,slot:j});
+          if(typeof src!=='string' || !src.startsWith('data:image/')) return;
+        } else {
+          const key=item.art || item.fallback;
+          if(!key || !/^get-[\w-]+\/[\w-]+\/[\w.-]+$/.test(key)) return;
+          src='https://avatars.yandex.net/'+key+'/600x600';
+        }
+        if(signal.aborted) return;
         const img=new Image();
-        img.referrerPolicy='no-referrer';
-        img.crossOrigin='anonymous';
-        img.onload=()=>{images[j]=img;redraw();};
-        img.src=src;
-      });
+        img.referrerPolicy='no-referrer';img.crossOrigin='anonymous';img.src=src;
+        const timer=setTimeout(()=>img.removeAttribute('src'),7000);
+        try{await img.decode();} finally{clearTimeout(timer);}
+        if(!signal.aborted){images[j]=img;redraw();}
+      }));
     }
     function box(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h);}
+    const sizes=new Map();
+    function font(z,weight) {
+      c.font=weight+' '+z+'px Arial, sans-serif';
+      c.letterSpacing=(-z*(z>65?.035:.012))+'px';
+    }
+    function width(text) {
+      const m=c.measureText(text);
+      return Math.max(m.width,m.actualBoundingBoxLeft+m.actualBoundingBoxRight);
+    }
+    // Measure first. Passing maxWidth to fillText squashes the glyphs.
+    function fit(text,size,limit,weight=900) {
+      const key=[size,weight,limit,text].join('|');
+      let z=sizes.get(key);
+      if(!z){
+        z=size;font(z,weight);
+        for(let step=0;step<4;step++){
+          const pixels=width(text);
+          if(pixels<=limit) break;
+          z*=limit/pixels*.995;
+          font(z,weight);
+        }
+        if(sizes.size>512) sizes.clear();
+        sizes.set(key,z);
+      } else font(z,weight);
+      return z;
+    }
     function txt(s,x,y,z,col=C,w=1180,align='left',weight=900) {
-      c.fillStyle=col;c.textAlign=align;c.font=weight+' '+z+'px Arial';
-      c.letterSpacing=(-z*(z>65?.055:.014))+'px';
-      let text=String(s);
-      const width=c.measureText(text).width;
-      if(width>w*1.6 && text.length>6) text=Array.from(text).slice(0,Math.max(5,Math.floor(text.length*w*1.5/width))).join('')+'…';
-      c.fillText(text,x,y,w);
+      const text=String(s);
+      c.fillStyle=col;c.textAlign=align;
+      fit(text,z,w,weight);
+      c.fillText(text,x,y);
+    }
+    const layouts=new Map();
+    function titleBlock(s,x,center,size,w,h,maxLines=2,col=C) {
+      const text=String(s).trim(),key=[size,w,h,maxLines,text].join('|');
+      let layout=layouts.get(key);
+      if(!layout){
+        const single=fit(text,size,w);
+        layout={lines:[text],z:single};
+        if(single<size && single<h/2){
+          const words=text.split(/\s+/);
+          for(let n=2;n<=Math.min(maxLines,words.length);n++){
+            const lines=[],cap=Math.min(size,h/(n*1.04));
+            let start=0;
+            font(cap,900);
+            for(let row=0;row<n;row++){
+              const remaining=n-row;
+              if(remaining===1){lines.push(words.slice(start).join(' '));break;}
+              const target=width(words.slice(start).join(' '))/remaining;
+              let end=start+1;
+              while(end<words.length-remaining+1 &&
+                Math.abs(width(words.slice(start,end+1).join(' '))-target)<Math.abs(width(words.slice(start,end).join(' '))-target)) end++;
+              lines.push(words.slice(start,end).join(' '));start=end;
+            }
+            const z=Math.min(...lines.map(line=>fit(line,cap,w)));
+            if(z>layout.z*1.06) layout={lines,z};
+          }
+        }
+        layouts.set(key,layout);
+      }
+      const {lines,z}=layout;
+      lines.forEach((line,j)=>txt(line,x,center+z*(.34+1.04*(j-(lines.length-1)/2)),z,col,w));
     }
     function pic(j,x,y,w,h=w) {
       const a=images[demo && j===6?0:j];
@@ -11188,16 +11270,16 @@
     }
     function circle(x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,pi*2);c.fill();}
     function star(x,y,r,a,col){turn(x,y,a,()=>{for(let j=0;j<10;j++){box(-r,-r*.095,r*2,r*.19,col);c.rotate(pi/10);}});}
-    function scene(t) {
-      const i=Math.min(11,Math.floor(t/5)),u=motion?t-i*5:3,p=ease(u/.87),dy=85*(1-p);
+    function scene(i,elapsed) {
+      const u=motion?elapsed:3,p=ease(u/.87),dy=85*(1-p);
       const num=n=>format(Math.round(n*ease(u/1.9)));
-      const amp=j=>motion?(levels[j]??(.34+.22*Math.sin(t*6-j*.3))):.32;
+      const amp=j=>motion?(levels[j]??(.34+.22*Math.sin(u*6-j*.3))):.32;
       let fg=C;
       box(0,0,W,H,K);
       if(i===0) {
         turn(640,400,-.21,()=>{
-          for(let j=-2;j<=1;j++) for(let k=-4;k<=3;k++)
-            pic((k+12+j*2)%6,k*360+(j%2?1:-1)*(u*58+240*(1-p)),j*360,354);
+          for(let j=-2;j<=1;j++) for(let k=-6;k<=5;k++)
+            pic((k+18+j*2)%6,k*360+(j%2?1:-1)*((u*58+240*(1-p)+1080)%2160-1080),j*360,354);
         });
         box(0,0,W,H,'#09060987');
         txt('ТВОЯ МУЗЫКА',640,199+dy,37,L,900,'center');
@@ -11211,9 +11293,9 @@
           box(j*17,H-h,13,h,K);
         }
         const min=Math.round(report.ms/60000);
-        txt('Музыка звучала',53,173+dy,56,K);
-        txt(!min?'< 1':num(min),39,450,354,K,1190);
-        txt(!min?'минуты':words(min,'минуту','минуты','минут'),1198,540,72,K,600,'right');
+        txt('Музыка звучала',640,172+dy,56,K,1150,'center');
+        txt(!min?'< 1':num(min),640,429,308,K,1170,'center');
+        txt(!min?'минуты':words(min,'минуту','минуты','минут'),640,520,72,K,1000,'center');
       } else if(i===2) {
         box(0,0,W,H,P);fg=K;
         txt(format(report.days),34,426+dy,330,K,590);
@@ -11232,7 +11314,7 @@
         fade(338,462);box(0,0,W,88,K);
         order.forEach((id,j)=>{
           txt('0'+(id+1),j*w+26,637,96,id===0?L:C);
-          txt(artists[id].name,j*w+26,706,49,C,w-46);
+          titleBlock(artists[id].name,j*w+26,701,49,w-50,104);
         });
         if(!order.length) txt(format(report.plays)+' запусков',48,600,80,L);
       } else if(i===4) {
@@ -11240,7 +11322,7 @@
         const g=c.createLinearGradient(385,0,768,0);
         g.addColorStop(0,K);g.addColorStop(1,'#100e1200');box(0,0,780,H,g);
         txt(artist?'ЛЮБИМЫЙ АРТИСТ':'ЛЮБИМЫЙ ТРЕК',58,225,33,L);
-        txt(artist?.name || track.title,34,454,214,C,638);
+        titleBlock(artist?.name || track.title,52,371,214,626,222,3);
         const ms=artist?.ms || track.ms;
         txt(minutes(ms)+' мин',58,557,62);
         txt(Math.round(ms*100/report.ms)+'% времени с музыкой',58,623,30);
@@ -11253,17 +11335,17 @@
           circle(0,0,95,C);star(0,44,29,0,R);circle(0,0,9,K);
         });
         pic(0,520-360*(1-p),144,496);
-        const title=track.title.split(' '),mid=Math.ceil(title.length/2);
         txt('ТРЕК № 1',48,140,27,K);txt(track.artist,48,194,40,K,430);
-        txt(title.slice(0,mid).join(' '),42,317,78,K,449);
-        txt(title.slice(mid).join(' '),42,406,90,K,449);
+        titleBlock(track.title,46,321,88,447,192,3,K);
         txt(format(track.plays),41,615,172,K,441);
         txt(words(track.plays,'прослушивание','прослушивания','прослушиваний'),49,666,33,K);
       } else if(i===6) {
         txt('Топ по времени',49,182+dy,94);
         tracks.forEach((song,j)=>{
           const x=53+j*399+(3-tracks.length)*199,y=232+590*(1-ease((u-.14*j)/.94));
-          pic(j,x,y,372);txt(song.title,x,y+423,36,C,371);txt(song.artist+'   /   '+song.plays,x,y+467,25,L,370);
+          pic(j,x,y,372);
+          titleBlock(song.title,x,y+423,36,371,78);
+          titleBlock(song.artist+'   /   '+song.plays,x,y+496,25,370,54,2,L);
         });
       } else if(i===7) {
         pic(artists[1]?4:3,0,0,827,800);fade(500,300);
@@ -11285,7 +11367,7 @@
         const name=report.plugin?'F_ckCensor':report.lyricsMs?'Тексты':'После полуночи';
         const ms=report.plugin || report.lyricsMs || report.nightMs;
         for(let j=0;j<9;j++) turn(640,400,-.19,()=>{
-          txt((name+'    ').repeat(4),-1100+(j%2?1:-1)*u*80,j*147-500,143,'#322b3c',4000);
+          txt((name+'    ').repeat(8),-1600+(j%2?1:-1)*Math.sin(u*.5)*360,j*147-500,143,'#322b3c',10000);
         });
         box(0,210,W,380,L);txt(minutes(ms),41,490,245,K,678);
         txt(report.plugin?'минут с':report.lyricsMs?'минут с текстом':'минут ночью',780,395,58,K,450);
@@ -11293,9 +11375,9 @@
       } else if(i===10) {
         const art=album?6:0;
         pic(art,0,0,1280,800);box(0,0,W,H,'#260409cb');
-        turn(363,400,-.12+u*.034,()=>{box(-276,-276,552,552,C);pic(art,-267,-267,534);});
+        turn(363,400,-.055+.065*Math.sin(u*.56),()=>{box(-276,-276,552,552,C);pic(art,-267,-267,534);});
         txt(album?'ЛЮБИМЫЙ АЛЬБОМ':'ВРЕМЯ С МУЗЫКОЙ',709,256,33,C);
-        txt(album?.title || (album?'Без названия':format(report.plays)),694,443+dy,162,C,529);
+        titleBlock(album?.title || (album?'Без названия':format(report.plays)),706,375+dy*.4,162,520,181,3);
         txt(album?album.artist:'запусков',707,528,56,C,510);
         txt(minutes(album?.ms || report.ms)+' мин',709,628,37,L);
       } else {
@@ -11303,7 +11385,7 @@
         txt('Твой '+label,43,214+dy,149,K,894);star(1113,159,81,u,R);
         [3,0,tracks[1]?1:3,album?6:0].forEach((id,j)=>pic(id,54+295*j,264+(1-ease((u-j*.087)/.7))*460,284));
         [['МИНУТ',minutes(report.ms)],['АРТИСТ',artist?.name || '—'],['ТРЕК',track.title],['АЛЬБОМ',album?.title || '—']].forEach(([a,z],j)=>{
-          const x=54+295*j;txt(a,x,609,20,K);txt(z,x,660,36,K,271);
+          const x=54+295*j;txt(a,x,609,20,K);titleBlock(z,x,662,36,271,77,2,K);
         });
         txt('YMusic Customizer   /   '+dates,54,754,24,K);
       }
@@ -11313,10 +11395,6 @@
         for(let j=0;j<16;j++){const h=5+amp(j)*29;box(592+j*6,47-h/2,4,h,fg);}
       }
       txt((demo?'ДЕМО     ':'')+String(i+1).padStart(2,'0')+' / 12',1224,55,21,fg,250,'right');
-      if(i!==4 && i!==0 && u<.38 || i!==3 && i!==11 && u>4.62){
-        const q=u<.38?u:u-5;
-        turn(640,400,(q<0?i:i-1)%2?.11:-.11,()=>box(-750-Math.sign(q)*(q/.38)**2*1500,-520,1500,1040,[P,R,L][(q<0?i:i+2)%3]));
-      }
     }
 
     // One point per pixel per scene, derived on the GPU without a JS particle array.
@@ -11354,8 +11432,8 @@
       if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error('No particle shader');
       gl.useProgram(program);
       const phase=gl.getUniformLocation(program,'phase');
-      const frames=[19,21].map(time=>{
-        scene(time);
+      const frames=[3,4].map(index=>{
+        scene(index,3);
         const tex=gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D,tex);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
@@ -11366,9 +11444,9 @@
         draw(t) {
           if(gl.isContextLost()) throw Error('Lost context');
           gl.clearColor(.06,.05,.06,1);gl.clear(gl.COLOR_BUFFER_BIT);
-          for(const j of t<20?[1,0]:[0,1]){
+          for(const j of t<1?[1,0]:[0,1]){
             gl.bindTexture(gl.TEXTURE_2D,frames[j]);
-            gl.uniform1f(phase,(j?21-t:t-19)**3);
+            gl.uniform1f(phase,(j?2-t:t)**3);
             gl.drawArrays(gl.POINTS,0,W*H);
           }
           c.drawImage(layer,0,0);
@@ -11377,9 +11455,8 @@
       };
     }
     function dispose(){particles?.dispose();particles=null;}
-    function paint(t,bins){
-      levels=bins;
-      if(!motion || t<=19 || t>=21){dispose();scene(t);return;}
+    function drawParticles(progress){
+      const t=progress*2;
       if(!failed) {
         try{particles??=burst();particles.draw(t);return;}
         catch{failed=true;dispose();}
@@ -11389,8 +11466,8 @@
         const w=384,h=240,n=w*h,layer=document.createElement('canvas');
         layer.width=w;layer.height=h;
         const ctx=layer.getContext('2d',{willReadFrequently:true});
-        const frames=[19,21].map(t=>{
-          scene(t);ctx.drawImage(canvas,0,0,w,h);
+        const frames=[3,4].map(index=>{
+          scene(index,3);ctx.drawImage(canvas,0,0,w,h);
           return new Uint32Array(ctx.getImageData(0,0,w,h).data.buffer);
         });
         const out=ctx.createImageData(w,h),pixels=new Uint32Array(out.data.buffer);
@@ -11402,8 +11479,8 @@
         }
         particles={dispose(){},draw(t){
           pixels.fill(0xff120e10);
-          for(const i of t<20?[1,0]:[0,1]){
-            const z=(i?21-t:t-19)**3;
+          for(const i of t<1?[1,0]:[0,1]){
+            const z=(i?2-t:t)**3;
             for(let j=0;j<n;j++){
               const x=Math.round(j%w+z*dx[j]),y=Math.round(Math.floor(j/w)+z*dy[j]);
               if(x>=0 && x<w && y>=0 && y<h) pixels[y*w+x]=z>.22 && j%19===0?0xff49ffd5:frames[i][j];
@@ -11414,23 +11491,39 @@
       }
       particles.draw(t);
     }
+    function paint(index,age,bins,move) {
+      levels=bins;
+      if(!move || !motion){dispose();scene(index,age);return;}
+      const {target,fraction,elapsed}=move;
+      if(index+target===7 && Math.abs(index-target)===1 && fraction>0 && fraction<1) {
+        drawParticles(target===4?fraction:1-fraction);
+        return;
+      }
+      dispose();
+      const dir=Math.sign(target-index);
+      function layer(id,u,x){
+        c.save();c.translate(x,0);c.beginPath();c.rect(0,0,W,H);c.clip();
+        scene(id,u);c.restore();
+      }
+      const shift=Math.round(-dir*fraction*W);
+      layer(index,age,shift);
+      layer(target,elapsed,shift+dir*W);
+    }
     return {load,paint,dispose,poster(){
-      scene(59);
+      scene(11,3);
       canvas.toBlob(b=>{if(b) download('YMusic-'+report.from+'-'+report.to+'.png',b,'image/png');});
     }};
   }
 
   async function openRecap(report,demo,assets) {
-    const dialog=$('ymc-story'),canvas=$('ymc-film'),seek=$('ymc-story-timeline'),play=$('ymc-story-play');
+    const dialog=$('ymc-story'),canvas=$('ymc-story-card'),nav=$('ymc-story-nav');
     const sound=$('ymc-story-sound'),mix=$('ymc-story-mix'),slots=$('ymc-story-slots'),status=$('ymc-story-info');
     if(dialog.open || $('ymc-admin-notice').open) return;
     const painter=recapPainter(canvas,report,demo);
     $('ymc-story-help').textContent='Выберите аудиофайлы для частей по 20 секунд. Остальное заполнит встроенная музыка. Файлы не копируются и не отправляются на сервер.';
-    seek.value=0;
-    play.textContent='Смотреть';
     const lifetime=new AbortController(),signal=lifetime.signal;
-    const on=(node,event,handler)=>node.addEventListener(event,handler,{signal});
-    let time=0,start=0,frame,last=-Infinity,running=false,interacted=false,ctx,analyser,master,background,buffer,bed;
+    const on=(node,event,handler,options)=>node.addEventListener(event,handler,{...options,signal});
+    let frame,last=-Infinity,ctx,analyser,master,background,buffer,bed,soundStart=0,cycle=-1;
     let muted=currentMedia()?.paused===false || navigator.mediaSession?.playbackState==='playing';
     const samples=new Uint8Array(128),levels=new Float32Array(76),files=[];
     const dates=[report.from,report.to].map(s=>s.split('-').reverse().join('.')).join(' — ');
@@ -11448,7 +11541,10 @@
       sound.setAttribute('aria-pressed',String(!muted));
     }
     function syncAudio() {
-      if(!running || !ctx || muted) return;
+      if(signal.aborted || document.hidden || !ctx || muted) return;
+      // The soundtrack loops independently. It never changes the selected card.
+      const elapsed=ctx.currentTime-soundStart,round=Math.floor(elapsed/60),time=elapsed%60;
+      if(round!==cycle){stopSound();cycle=round;}
       let amount=0;
       files.forEach((file,j)=>{
         if(!file) return;
@@ -11464,14 +11560,14 @@
         if(audio.paused && !file.waiting) {
           audio.currentTime=offset;
           file.waiting=true;
-          audio.play().catch(()=>{if(!signal.aborted && running && audio.error) file.error();})
+          audio.play().catch(()=>{if(!signal.aborted && audio.error) file.error();})
             .finally(()=>{file.waiting=false;});
         }
       });
       const backing=Math.max(0,1-amount);
       if(background.gain.value!==backing) background.gain.setTargetAtTime(backing,ctx.currentTime,.04);
       if(buffer && !bed && time<buffer.duration) {
-        bed=ctx.createBufferSource();bed.buffer=buffer;bed.connect(background);bed.start(0,time);
+        bed=ctx.createBufferSource();bed.buffer=buffer;bed.loop=true;bed.connect(background);bed.start(0,time);
       }
     }
     function releaseFile(j){
@@ -11496,75 +11592,164 @@
         const url=URL.createObjectURL(file);
         const error=()=>{line.firstChild.textContent='Файл не читается. Выберите другой для «'+track.title+'»';releaseFile(j);};
         files[j]={audio,source,gain,url,error};
-        audio.onerror=error;audio.src=url;
+        audio.onerror=error;audio.src=url;schedule();
       });
     }
+    const headings=['Твоя музыка','Минуты','Дни с музыкой','Топ артистов','Любимый артист','Любимый трек',
+      'Топ по времени','Открытия','Умная тема',report.plugin?'F_ckCensor':report.lyricsMs?'Тексты':'Ночью','Любимый альбом','Итог'];
+    const end=headings.length-1,back=$('ymc-story-back'),next=$('ymc-story-next');
+    const motion=!reducedMotion();
+    let index=0,entered=performance.now(),move=null,drag=null,selected=0;
+    const steps=headings.map((title,i)=>{
+      const button=document.createElement('button');
+      button.type='button';button.title=title;button.setAttribute('aria-label',(i+1)+'. '+title);
+      on(button,'click',()=>go(i));
+      return button;
+    });
+    nav.replaceChildren(...steps);
+    function mark(i){
+      selected=i;
+      back.disabled=i===0;next.disabled=i===end;
+      steps.forEach((node,n)=>node.setAttribute('aria-current',String(n===i)));
+      status.textContent=(demo?'Демо · ':'')+dates+'  ·  '+(i+1)+' / '+steps.length;
+      canvas.setAttribute('aria-label',headings[i]+'. Перелистывайте карточки свайпом или стрелками.');
+    }
+    function finish(){
+      if(!move) return;
+      if(move.target===selected){index=selected;entered=move.entered;}
+      move=null;
+    }
+    function settle(target,fraction=0,commit=true){
+      if(target<0 || target>end || target===index) {move=null;redraw();return;}
+      const now=performance.now(),hero=index+target===7 && Math.abs(index-target)===1;
+      const since=move?.target===target?move.entered:now;
+      mark(commit?target:index);
+      move={target,entered:hero?now-3000:since,from:fraction,to:commit?1:0,start:now,
+        duration:(hero?840:310)*(commit?1-fraction:fraction)};
+      if(!motion || !move.duration) finish();
+      redraw();
+    }
+    function go(i){
+      if(drag || i===selected || i<0 || i>end) return;
+      finish();settle(i);
+    }
     function redraw(){
-      if(signal.aborted) return;
+      if(signal.aborted || document.hidden) return;
+      const now=performance.now();
+      if(move){
+        if(move.duration!=null){
+          const p=Math.min(1,(now-move.start)/move.duration);
+          const easing=move.duration>450?p*p*(3-2*p):1-(1-p)**3;
+          move.fraction=move.from+(move.to-move.from)*easing;
+          if(p===1) finish();
+        }
+        if(move) move.elapsed=Math.max(0,(now-move.entered)/1000);
+      }
       if(analyser && !muted) {
         analyser.getByteFrequencyData(samples);
         for(let j=0;j<levels.length;j++) levels[j]=samples[j]/255;
       }
-      painter.paint(time,muted || !analyser?[]:levels);
-      seek.value=time;
-      const name=(demo?'Демо · ':'')+dates+'  ·  '+Math.min(12,Math.floor(time/5)+1)+' / 12';
-      if(status.textContent!==name) status.textContent=name;
+      painter.paint(index,(now-entered)/1000,muted || !analyser?[]:levels,move);
+      schedule();
     }
-    function pause(){
-      running=false;cancelAnimationFrame(frame);stopSound();
-      play.textContent=time>=60?'Сначала':'Смотреть';
+    function schedule(){
+      if(frame!=null || signal.aborted || document.hidden) return;
+      const animated=motion && (move || ![1,2,3,6,7].includes(index) || performance.now()-entered<2400 || !muted);
+      if(animated || !muted && files.some(Boolean)) frame=requestAnimationFrame(tick);
     }
-    function tick(now) {
-      if(!running) return;
-      time=Math.min(60,Math.max(0,(now-start)/1000));
-      if(now-last>=1000/32 || time===60){
-        last=now;syncAudio();redraw();
-      }
-      if(time>=60) pause();
-      else frame=requestAnimationFrame(tick);
-    }
-    function resume(){
-      if(running || signal.aborted || document.hidden) return;
-      if(time>=60) time=0;
-      if(!muted) ctx?.resume().catch(()=>{muted=true;volume();});
-      running=true;play.textContent='Пауза';start=performance.now()-time*1000;
-      tick(performance.now());
-    }
-    function jump(t){
-      stopSound();time=Math.min(60,Math.max(0,t));start=performance.now()-time*1000;
-      if(time===60 || !running) pause();
-      redraw();
+    function tick(now){
+      frame=null;
+      if(now-last<(move?14:31)){schedule();return;}
+      last=now;
+      if(!muted) syncAudio();
+      if(motion) redraw();else schedule();
     }
     function close(){
-      lifetime.abort();pause();files.forEach((_,j)=>releaseFile(j));
-      ctx?.close().catch(()=>{});painter.dispose();slots.replaceChildren();
+      lifetime.abort();cancelAnimationFrame(frame);stopSound();files.forEach((_,j)=>releaseFile(j));
+      if(report.ticket) discordBridge.recap('story-close',{ticket:report.ticket}).catch(()=>{});
+      ctx?.close().catch(()=>{});painter.dispose();slots.replaceChildren();nav.replaceChildren();
       canvas.width=canvas.width;status.textContent='';
     }
     on(dialog,'close',close);
-    on(dialog,'click',()=>{interacted=true;});
-    on(seek,'input',()=>{interacted=true;});
     on(window,'pagehide',()=>dialog.close());
-    on(document,'visibilitychange',()=>{if(document.hidden) pause();});
-    on($('ymc-story-close'),'click',()=>dialog.close());
-    on(play,'click',()=>running?pause():resume());
-    on($('ymc-story-back'),'click',()=>jump((Math.floor(time/5)-1)*5+.6));
-    on($('ymc-story-next'),'click',()=>jump((Math.floor(time/5)+1)*5+.6));
-    on($('ymc-story-save'),'click',()=>{pause();painter.poster();redraw();});
-    on(seek,'input',()=>jump(Number(seek.value)));
-    on(mix,'toggle',()=>{if(mix.open) pause();});
-    on(sound,'click',()=>{
-      muted=!muted;
-      if(muted) stopSound();else ctx?.resume().catch(()=>{muted=true;volume();});
-      volume();
-    });
-    on(dialog,'keydown',e=>{
-      if(e.target===seek || e.target.tagName==='INPUT') return;
-      if(e.key==='ArrowRight' || e.key==='ArrowLeft'){
-        e.preventDefault();$('ymc-story-'+(e.key==='ArrowRight'?'next':'back')).click();
+    on(document,'visibilitychange',()=>{
+      if(document.hidden){
+        drag=null;finish();cancelAnimationFrame(frame);frame=null;stopSound();
+        ctx?.suspend().catch(()=>{});
+      }else{
+        if(!muted) ctx?.resume().catch(()=>{muted=true;volume();});
+        syncAudio();redraw();
       }
     });
-    volume();redraw();
-    painter.load(assets.images,()=>{if(!running) redraw();});
+    on($('ymc-story-close'),'click',()=>dialog.close());
+    on(back,'click',()=>go(selected-1));
+    on(next,'click',()=>go(selected+1));
+    const save=$('ymc-story-save');
+    on(save,'click',()=>{painter.poster();redraw();});
+    on(mix,'toggle',()=>{if(mix.open) mix.scrollIntoView({block:'nearest'});});
+    on(sound,'click',()=>{
+      muted=!muted;
+      if(muted) stopSound();
+      else ctx?.resume().then(syncAudio).catch(()=>{muted=true;volume();});
+      volume();redraw();
+    });
+    on(dialog,'keydown',e=>{
+      if(e.target.tagName==='INPUT' || e.altKey || e.metaKey || e.ctrlKey) return;
+      const keys={ArrowLeft:selected-1,ArrowRight:selected+1,Home:0,End:end};
+      if(Object.hasOwn(keys,e.key)){
+        e.preventDefault();e.stopPropagation();go(keys[e.key]);
+      }
+    });
+    on(canvas,'pointerdown',e=>{
+      if(drag || e.button!==0 || !e.isPrimary) return;
+      finish();
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now(),width:canvas.clientWidth};
+      canvas.setPointerCapture(e.pointerId);
+    });
+    on(canvas,'pointermove',e=>{
+      if(!drag || drag.id!==e.pointerId) return;
+      const dx=drag.x-e.clientX,dy=drag.y-e.clientY;
+      if(!drag.horizontal){
+        if(Math.abs(dx)<6 || Math.abs(dx)<Math.abs(dy)) return;
+        drag.horizontal=true;
+      }
+      const target=index+Math.sign(dx);
+      if(target<0 || target>end || !dx) move=null;
+      else move={target,entered:move?.target===target?move.entered:performance.now()-2400,
+        fraction:Math.min(1,Math.abs(dx)/drag.width),elapsed:3};
+      schedule();
+    });
+    function release(e){
+      if(!drag || drag.id!==e.pointerId) return;
+      const {x,y,width,at}=drag,dx=x-e.clientX,dy=y-e.clientY;
+      drag=null;
+      const cancel=e.type!=='pointerup';
+      if(!cancel && Math.hypot(dx,dy)<6){
+        const part=(e.clientX-canvas.getBoundingClientRect().left)/width;
+        if(part<.33 || part>.67) go(index+(part<.33?-1:1));
+        return;
+      }
+      const target=cancel?move?.target:index+Math.sign(dx);
+      if(target==null) return;
+      const travel=Math.abs(dx);
+      const commit=!cancel && travel>Math.abs(dy) && (travel>width*.18 || travel>32 && travel/(performance.now()-at)>.38);
+      settle(target,move?.target===target?move.fraction:0,commit);
+    }
+    for(const event of ['pointerup','pointercancel','lostpointercapture']) on(canvas,event,release);
+    let scroll=0,wheelAt=-Infinity,locked=false;
+    on(canvas,'wheel',e=>{
+      if(e.ctrlKey || e.metaKey || !e.shiftKey && Math.abs(e.deltaX)<=Math.abs(e.deltaY)) return;
+      e.preventDefault();e.stopPropagation();
+      const now=performance.now();
+      if(now-wheelAt>180){scroll=0;locked=false;}
+      wheelAt=now;
+      if(locked || drag) return;
+      scroll+=(e.deltaX || e.deltaY)*(e.deltaMode===1?18:e.deltaMode===2?canvas.clientWidth:1);
+      if(Math.abs(scroll)>=44){go(selected+Math.sign(scroll));locked=true;}
+    },{passive:false});
+    mark(0);volume();redraw();
+    save.disabled=true;
+    painter.load(assets.images,redraw,signal).finally(()=>{if(!signal.aborted) save.disabled=false;});
     try {
       ctx=new AudioContext();
       analyser=ctx.createAnalyser();analyser.fftSize=256;
@@ -11575,7 +11760,10 @@
     } catch {
       if(!signal.aborted) $('ymc-story-help').textContent='Встроенный фон недоступен. Можно выбрать свои файлы.';
     }
-    if(!signal.aborted && !interacted && !mix.open && !reducedMotion()) resume();
+    if(signal.aborted || !ctx) return;
+    soundStart=ctx.currentTime;
+    if(!muted && !document.hidden) ctx.resume().then(syncAudio).catch(()=>{muted=true;volume();});
+    schedule();
   }
 
   function setupRecap() {
@@ -11639,14 +11827,14 @@
       const artists=[];
       for(const person of Array.from(entity?.artists||[]).slice(0,20)) {
         const name=clean(person?.name,120);
-        if(name) artists.push({name,id:id(person.id),art:recapArt(person.cover?.uri,person.coverUri,person.ogImage),country:clean(person.country?.name || person.country,80),
+        if(name) artists.push({name,id:id(person.id),art:recapArt(person.cover?.uri,person.coverUri,person.cover?.url,person.coverUrl,person.ogImage,person.cover),country:clean(person.country?.name || person.country,80),
           listeners:Number.isSafeInteger(person.monthlyListeners) && person.monthlyListeners>=0 ? person.monthlyListeners : -1});
       }
       const year=Number(album?.year || entity?.year);
       const title=clean(t.title),artist=clean(t.artist || artists.map(a=>a.name).join(', '));
       if(!title) return null;
-      const meta={title,artist,artists,art:recapArt(entity?.coverUri,entity?.cover?.uri,t.cover,album?.coverUri),
-        albumArt:recapArt(album?.coverUri,album?.cover?.uri),trackId:id(t.trackId),albumId:id(t.albumId),album:clean(t.album),
+      const meta={title,artist,artists,art:recapArt(entity?.coverUri,entity?.cover?.uri,entity?.coverUrl,entity?.cover,t.cover,album?.coverUri,album?.cover?.uri),
+        albumArt:recapArt(album?.coverUri,album?.cover?.uri,album?.coverUrl,album?.cover),trackId:id(t.trackId),albumId:id(t.albumId),album:clean(t.album),
         genre:clean(album?.genre || entity?.genre,80),year:Number.isInteger(year) && year>0 && year<=9999 ? year : 0};
       const recording=t.recording;
       if(recording && !meta.trackId) meta.trackId=id(recording.id);

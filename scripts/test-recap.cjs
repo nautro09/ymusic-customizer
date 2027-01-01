@@ -155,3 +155,31 @@ test('story worker limits output to the selected dates, three leaders and safe a
   assert.equal(r.tracks[0].id,undefined);
   assert.equal((await story('2027-01-02')).ms,0);
 });
+
+test('card art resolves older histories from catalogue IDs and only reads the expected image hosts',async()=>{
+  const calls=[];
+  const media='avatars.yandex.net/get-music-content/123/';
+  const images=require('../shared/recap.cjs').recapArtwork([
+    {id:'1'},{id:'https://untrusted.example/'},{art:'get-music-content/123/a.1'},
+    {id:'2'},{id:'3',fallback:'get-music-content/123/a.1'},{id:'4'},{id:'5'}
+  ],async(url,options)=>{
+    calls.push(url);
+    assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit');
+    if(url.startsWith('https://avatars.yandex.net/get-music-content/123/'))
+      return new Response('photo',{headers:{'Content-Type':'image/png'}});
+    const results={
+      '/artists/2':{artist:{id:2,cover:{uri:media+'p.2/%%'}}},
+      '/tracks/1':[{id:1,coverUri:media+'a.1/%%'}],
+      '/artists/3':{artist:{id:3,cover:{uri:'https://example.com/get-music-content/123/fake/%%'}}},
+      '/artists/4':{artist:{id:777,cover:{uri:media+'other/%%'}}},
+      '/albums/5':{id:5,coverUri:media+'a.5-1/%%'}
+    };
+    return Response.json({result:results[new URL(url).pathname]});
+  });
+  for(const i of [0,2,3,4,6])assert.match(await images.read(i),/^data:image\/png;base64,/);
+  for(const i of [1,5,7,-1,0.5,'4'])assert.equal(await images.read(i),null);
+  assert.equal(calls.filter(s=>s.includes('/a.1/600x600')).length,1);
+  assert(calls.every(s=>/^https:\/\/(api\.music|avatars)\.yandex\.net\//.test(s)));
+  assert(!calls.some(s=>s.includes('fake') || s.includes('other')));
+  images.close();assert.equal(await images.read(0),null);
+});

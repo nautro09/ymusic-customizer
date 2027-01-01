@@ -264,7 +264,9 @@ async function recapJob({file,action,target,from,to}) {
       const r=recapReport(store.entries(Date.parse(to)+2*86400000),from,to);
       // Send only the fields shown in the viewer, never the history or raw rows.
       const {ms,plays,lyricsMs,smartChanges,edits}=r.total;
-      return {story:{from,to,ms,plays,lyricsMs,smartChanges,edits,days:r.days,
+      const artwork=[0,1,2].map(i=>r.topTracks[i]).concat([0,1,2].map(i=>r.topArtists[i]),r.topAlbums[0])
+        .map(item=>item && {id:item.id || item.key,art:item.art,fallback:item.fallback});
+      return {artwork,story:{from,to,ms,plays,lyricsMs,smartChanges,edits,days:r.days,
         calendar:Object.keys(r.calendar),longest:r.longestStreak,unique:r.unique.artists,
         newArtists:r.newArtists,nightMs:r.nightMs,plugin:r.sources.restored.ms+r.sources.replacement.ms,
         tracks:r.topTracks.slice(0,3).map(({title,artist,art,plays,ms})=>({title,artist,art,plays,ms})),
@@ -302,10 +304,70 @@ function runRecapJob(options) {
   });
 }
 
+// Only the seven slots in a confirmed report may resolve metadata. Never accept
+// a network address, search term or arbitrary catalogue ID from the renderer.
+function recapArtwork(refs,request=(...args)=>fetch(...args)) {
+  const abort=new AbortController(),pending=new Map();
+  async function get(url,image) {
+    const res=await request(url,{redirect:'error',credentials:'omit',
+      signal:AbortSignal.any([abort.signal,AbortSignal.timeout(6500)])});
+    const type=res.headers.get('content-type')?.split(';')[0];
+    const max=image?2*1024*1024:1024*1024;
+    if(!res.ok || image && !['image/png','image/jpeg','image/webp'].includes(type) ||
+       Number(res.headers.get('content-length'))>max){
+      await res.body?.cancel();
+      return;
+    }
+    const chunks=[];
+    let size=0;
+    for await(const chunk of res.body){
+      size+=chunk.length;
+      if(size>max) return;
+      chunks.push(chunk);
+    }
+    const bytes=Buffer.concat(chunks);
+    if(image) return 'data:'+type+';base64,'+bytes.toString('base64');
+    return JSON.parse(bytes.toString()).result;
+  }
+  function cover(key) {
+    if(typeof key!=='string' || !/^get-(?:music-(?:content|artist|user-playlist)|ymusic-content)\/[\w-]+\/[\w-][\w.-]*$/.test(key)) return;
+    if(!pending.has(key)) pending.set(key,get('https://avatars.yandex.net/'+key+'/600x600',true).catch(()=>null));
+    return pending.get(key);
+  }
+  async function resolve(slot) {
+    const ref=refs[slot];
+    if(!ref) return null;
+    const cached=await cover(ref.art);
+    if(cached) return cached;
+    if(typeof ref.id==='string' && /^[1-9]\d{0,19}$/.test(ref.id)){
+      const kind=slot<3?'tracks':slot<6?'artists':'albums';
+      const result=await get('https://api.music.yandex.net/'+kind+'/'+ref.id,false).catch(()=>null);
+      const item=Array.isArray(result)?result[0]:(kind==='artists'?result?.artist || result:result);
+      if(item && String(item.id)===ref.id) {
+        const uri=item.cover?.uri || item.coverUri || item.ogImage || item.albums?.[0]?.coverUri;
+        const key=typeof uri==='string' && uri.match(/^(?:https?:\/\/|\/\/)?avatars\.(?:mds\.)?yandex\.(?:net|ru)\/(get-[\w-]+\/[\w-]+\/[\w.-]+)(?:\/|$)/)?.[1];
+        const fresh=await cover(key);
+        if(fresh) return fresh;
+      }
+    }
+    return await cover(ref.fallback) || null;
+  }
+  return {
+    read(slot) {
+      if(!Number.isInteger(slot) || slot<0 || slot>6 || abort.signal.aborted) return null;
+      if(!pending.has(slot)) pending.set(slot,resolve(slot).catch(()=>null));
+      return pending.get(slot);
+    },
+    close(){abort.abort();pending.clear();}
+  };
+}
+
 function attachRecap(app,ipcMain,trusted) {
+  let viewer;
+  function endViewer(){viewer?.images.close();viewer=undefined;}
   const path=require('node:path');
   let store,busy=false;
-  app.once('will-quit',()=>store?.db.close());
+  app.once('will-quit',()=>{endViewer();store?.db.close();});
   ipcMain.handle('ymc:recap',async(event,action,data)=>{
     if (!trusted(event)) return {error:'Нет доступа.'};
     const file=path.join(app.getPath('userData'),'ymc-listening.sqlite');
@@ -315,6 +377,11 @@ function attachRecap(app,ipcMain,trusted) {
         const {enabled,token}=store.prefs();
         return {enabled:!!enabled,token};
       };
+      if(action==='story-art' || action==='story-close'){
+        if(!viewer || event.sender!==viewer.sender || data?.ticket!==viewer.ticket) return null;
+        if(action==='story-close'){endViewer();return null;}
+        return viewer.images.read(data.slot);
+      }
       if(action==='story-assets') {
         const assets=/* YMC_STORY_ASSETS */ {};
         return data===true ? assets : {audio:assets.audio};
@@ -332,10 +399,16 @@ function attachRecap(app,ipcMain,trusted) {
           recapReport([],from,to); // validate before showing dates in the native prompt
           const answer=await dialog.showMessageBox({type:'question',title:'YMusic Customizer',
             message:'Показать итоги за период '+from+' — '+to+'?',
-            detail:'Откроется сводка по профилю на этом устройстве. Обложки и фото загружаются с серверов Яндекса.',
+            detail:'Для фото и обложек запрашиваются изображения у Яндекса, при необходимости по ID артистов, треков и альбома. Время прослушивания и рейтинги остаются на устройстве.',
             buttons:['Отмена','Показать'],defaultId:1,cancelId:0});
           if(answer.response!==1) return {cancelled:true};
-          return await runRecapJob({file,action,from,to});
+          const {story,artwork}=await runRecapJob({file,action,from,to});
+          endViewer();
+          if(story.ms){
+            story.ticket=require('node:crypto').randomUUID();
+            viewer={sender:event.sender,ticket:story.ticket,images:recapArtwork(artwork)};
+          }
+          return {story};
         }
         if(action==='clear') {
           const answer=await dialog.showMessageBox({type:'warning',title:'YMusic Customizer',
@@ -343,6 +416,7 @@ function attachRecap(app,ipcMain,trusted) {
             detail:'Сохранённые отдельно копии останутся. Отменить удаление нельзя.',
             buttons:['Отмена','Удалить историю'],defaultId:0,cancelId:0});
           if(answer.response!==1) return {cancelled:true};
+          endViewer();
           store.toggle(false);
           await runRecapJob({file,action});
           return state();
@@ -362,4 +436,4 @@ function attachRecap(app,ipcMain,trusted) {
     }
   });
 }
-module.exports={attachRecap,recapStorage,recapReport,runRecapJob};
+module.exports={attachRecap,recapArtwork,recapStorage,recapReport,runRecapJob};

@@ -14,8 +14,8 @@ async function smoke(browser,platform) {
   await page.route(/^https?:/,r=>r.abort());
   await page.route('https://api.music.yandex.net/users/0/playlists/1/change-relative',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},body:'{}'}));
   await page.addInitScript(platform=>{
-    localStorage.setItem('ymc:last-version','0.15.10');
-    localStorage.setItem('ymc:guide:seen','0.15.10');
+    localStorage.setItem('ymc:last-version','0.15.11');
+    localStorage.setItem('ymc:guide:seen','0.15.11');
     Object.defineProperty(navigator,'platform',{value:platform==='win32'?'Win32':'MacIntel'});
     const RealDate=Date,shift=Math.max(0,RealDate.UTC(2027,0,1,15)-RealDate.now());
     window.Date=class extends RealDate {
